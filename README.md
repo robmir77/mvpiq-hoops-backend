@@ -8,7 +8,11 @@ Backend Quarkus di MVPiQ Hoops. La documentazione tecnica è raccolta in [Docume
 - [Architettura backend](Documentazione/ARCHITETTURA_BACKEND.md)
 - [API REST](Documentazione/API_REST.md)
 - [DTO e contratti workout](Documentazione/DTO_E_CONTRATTI_WORKOUT.md)
+- [Modello dati e migrazioni](Documentazione/MODELLO_DATI_E_MIGRAZIONI.md)
+- [WebSocket workout live](Documentazione/WEBSOCKET_WORKOUT.md)
+- [AI e Computer Vision](Documentazione/AI_E_COMPUTER_VISION.md)
 - [Sicurezza e configurazione](Documentazione/SICUREZZA_E_CONFIGURAZIONE.md)
+- [Deployment e operatività](Documentazione/DEPLOYMENT_E_OPERATIVITA.md)
 
 L'analisi storica contenuta in `ANALISI_BACKEND.md` è in fase di scomposizione e riallineamento. Non usarla come fonte autorevole per gli endpoint o per la pipeline AI live.
 
