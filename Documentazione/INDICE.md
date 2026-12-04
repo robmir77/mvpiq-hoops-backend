@@ -8,8 +8,8 @@ I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la ve
 
 | Documento previsto | Contenuto | Stato |
 |---|---|---|
-| `ARCHITETTURA_BACKEND.md` | Strati applicativi, componenti e flussi effettivi | Da redigere |
-| `API_REST.md` | Endpoint effettivi ricavati dalle Resource | Da redigere |
+| [Architettura backend](ARCHITETTURA_BACKEND.md) | Strati applicativi, componenti e flussi effettivi | Prima versione verificata sui sorgenti |
+| [API REST](API_REST.md) | Inventario delle route dichiarate dalle Resource | Prima versione; payload e permessi da completare |
 | `DTO_E_CONTRATTI.md` | Request, response, enum, validazioni e payload | Da redigere |
 | `MODELLO_DATI_E_MIGRAZIONI.md` | Entità, relazioni, schema e migrazioni | Da redigere |
 | `WEBSOCKET_WORKOUT.md` | Connessioni, messaggi, broadcast e limiti | Da redigere |
