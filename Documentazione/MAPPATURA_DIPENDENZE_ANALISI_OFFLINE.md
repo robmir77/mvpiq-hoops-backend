@@ -1,0 +1,210 @@
+# Mappatura dipendenze — analisi tiro offline legacy
+
+- Branch esaminato: `Validation-1.0`
+- Commit backend esaminato: `978dfa2e76d3c9c9a8e18a8d33f7c5b4eda9bfbd`
+- Commit mobile esaminato: `16220a66da243639d60031d87f7d1c3c8770f33d`
+- Stato: **audit statico in corso — mappa dei percorsi principali ricostruita; verifiche globali, dati remoti e consumer esterni ancora aperti**
+- Autorizzazione: **sola analisi/documentazione**. Nessun codice applicativo, endpoint, dato o asset è stato modificato o rimosso.
+
+## 1. Scopo e perimetro
+
+Questa mappa separa il sistema storico di analisi video/tiro offline dal workout live attuale. L'obiettivo è recuperare e valutare gli algoritmi di parabola e metriche prima di dismettere il vecchio flusso offline, senza coinvolgere la pipeline live, i dati workout o i servizi media condivisi.
+
+La verifica è stata eseguita sui sorgenti e sull'albero Git dei due repository al commit indicato. Non è stata eseguita sull'app installata, sul backend in esecuzione, sul database remoto, sul bucket Supabase di produzione o su eventuali servizi esterni non versionati. Il code search GitHub non ha restituito risultati utili per una ricerca globale affidabile: i call-site qui descritti derivano quindi dall'ispezione dei file e dei collegamenti espliciti, non da una prova runtime né da una scansione locale completa.
+
+## 2. Mappa sintetica dei flussi
+
+### 2.1 Flusso mobile video offline
+
+```text
+DynamicTabNavigator / SCREEN_MAP["video_analysis"]
+  -> VideoAnalysisHomeScreen
+  -> GET /api/analysis/types
+  -> VideoAnalysisRecorderScreen
+       -> selezione video da galleria
+       -> POST /api/videos/upload
+            -> MediaResource
+            -> MediaService
+            -> MediaAsset + SupabaseStorageService (com.mvpiq.service)
+            -> restituisce storageUrl
+       -> VideoAnalysisProcessingScreen
+            -> POST /api/analysis/sessions
+                 -> VideoAnalysisResource
+                 -> VideoAnalysisService.createSession
+                 -> VideoAnalysisSession persistita
+                 -> VideoAnalysisProcessor.processSessionAsync (chiamata sincrona)
+                      -> download video
+                      -> VideoAnalysisFrameService.extractFrames (FFmpeg)
+                      -> VideoAnalysisFrameService.persistFrames
+                      -> VideoAnalysisAIService.analyzeFrames
+                           -> ShotAnalysisService.analyzeShot
+                                -> tracking palla / ferro / pose / eventi
+                                -> traiettorie / metriche / overlay
+                           -> VideoAnalysisAIService.saveResult
+                      -> elimina oggetto video da Supabase
+       -> navigation.replace("VideoResult", sessionId)
+            -> route non registrata nello stack root attivo
+```
+
+La registrazione da camera non è operativa: il componente segnala che l'API di registrazione di VisionCamera v5 deve ancora essere migrata. Il percorso effettivamente implementato nel recorder è la selezione dalla galleria e l'upload.
+
+### 2.2 Endpoint offline backend
+
+`VideoAnalysisResource` espone `/api/analysis`:
+- `GET /types`: restituisce i tipi attivi da `VideoAnalysisTypeRepository`.
+- `POST /sessions`: crea la sessione e invoca direttamente il processor.
+- `POST /analyze`: seconda via di elaborazione, che scarica, estrae frame e analizza.
+- `GET /sessions/{id}/result`: legge il risultato persistito.
+
+Il client mobile corrente usa types, sessions e result. La funzione FE `analyzeVideo()` esiste ma non è stata individuata nel flusso UI esaminato come call-site attivo.
+
+### 2.3 Flusso workout live da preservare
+
+Il percorso live è distinto:
+- `WorkoutResource` e `WorkoutService` gestiscono sessioni, eventi tiro, frame batch, calibrazione e `PoseAnalysis`.
+- `ShotAnalyticsResource` e `ShotAnalyticsService` leggono `ShotEvent` e `WorkoutSession` per statistiche, zone e shot chart.
+- `PoseAnalysis`, `PoseAnalysisRepository`, `PoseAnalysisRequest/Response` sono collegati all'endpoint workout `POST /sessions/{sessionId}/pose-analysis`.
+- `WorkoutFrameData` e la relativa migration sono parte del tracking live.
+
+Questi elementi non sono la pipeline offline `ShotAnalysisService` e non vanno rimossi insieme ad essa.
+
+## 3. Grafo backend offline — classi e responsabilità
+
+| Componente | Collegamento verificato | Dipendenze / responsabilità | Stato preliminare |
+|---|---|---|---|
+| `VideoAnalysisResource` | Espone le 4 route offline | `VideoAnalysisService`, `VideoAnalysisTypeRepository` | Esclusivo offline |
+| `VideoAnalysisService` | Crea sessione, chiama processor; contiene anche percorso `analyzeVideo` duplicato e `getResult` | Session/type/result repository, processor, frame service, AI service, JWT, `service.storage.SupabaseStorageService` | Esclusivo offline |
+| `VideoAnalysisProcessor` | Chiamato da `createSession` | Session repository, frame service, AI service, storage download/delete | Esclusivo offline |
+| `VideoAnalysisFrameService` | Chiamato da processor e `analyzeVideo` | FFmpeg/JavaCV, frame repository, config dimensioni; persiste path temporanei | Esclusivo offline |
+| `VideoAnalysisAIService` | Chiamato dopo estrazione frame | Result repository, `ShotAnalysisService` | Esclusivo offline |
+| `ShotAnalysisService` | Chiamato dall'AI service per tre tipi basket | Hoop, ball, trajectory, metrics, overlay, pose, stabilization | Orchestratore algoritmico offline |
+| `BallTrackingService` | Iniettato da `ShotAnalysisService` | DJL/ONNX `models/yolov5s.onnx`, `KalmanBallFilterDTO`, stabilizzazione | Esclusivo offline nel call graph verificato |
+| `PoseTrackingService` | Iniettato da `ShotAnalysisService` e usato da `ShotMetricsService` | DJL/ONNX `models/model.onnx`, keypoints e shooting hand | Esclusivo offline nel call graph verificato |
+| `HoopDetectionService` | Iniettato da `ShotAnalysisService` | Analisi immagine/ferro | Esclusivo offline nel call graph verificato |
+| `VideoStabilizationService` | Iniettato da `ShotAnalysisService` e `BallTrackingService` | Trasformazioni per frame e punti | Esclusivo offline nel call graph verificato |
+| `TrajectoryService` | Iniettato da `ShotAnalysisService` e `ShotMetricsService` | smoothing, filtri, release, arco, fit polinomiale, arco fisico | Algoritmi candidati al recupero; non portare senza validazione |
+| `ShotMetricsService` | Iniettato da `ShotAnalysisService` | release/eventi, angoli, arco ideale, velocità, difficoltà, make/miss e qualità | Algoritmi candidati al recupero; unità/soglie da verificare |
+| `OverlayDrawerService` | Iniettato da `ShotAnalysisService`; anche campo in `VideoAnalysisFrameService` (non usato nel metodo di estrazione esaminato) | Disegno traiettoria, ferro, palla e pose sui frame | Esclusivo offline nel call graph verificato |
+| `ShotContext` | Creato da `ShotAnalysisService` | Stato e trasformazioni frame/pixel/normalizzato/world | Nucleo delle assunzioni dimensionali da validare |
+| `KalmanBallFilterDTO` | Istanza locale in `BallTrackingService.trackBallAI` | Predizione a velocità costante e aggiornamento a guadagno fisso 0.6 | Non è il tracking live FE e non è un Kalman classico completo |
+| `Candidate`, `Hoop`, `LegendItem`, `PoseMathUtils` | Tipi/helper del package `service.ia` | Ranking detection, geometria ferro, overlay, distanze/angoli | Verificare singoli call-site prima della rimozione |
+| `AnalisysType` | VideoAnalysis type, service e AI | Tipi basket e fitness | Enum offline; tipi fitness non implementati dal ramo AI esaminato |
+
+### 3.1 Modelli e librerie
+
+- `models/yolov5s.onnx`: caricato esplicitamente da `BallTrackingService`.
+- `models/model.onnx`: caricato esplicitamente da `PoseTrackingService`; il log lo chiama MoveNet, ma il codice carica un ONNX generico. Non è dimostrato che modello e preprocessing siano coerenti con MoveNet.
+- `models/basketball.onnx`, `models/yolov8n-pose.onnx`, `models/synset.txt`: presenti nell'albero, ma non è stato trovato un riferimento diretto nei file ispezionati. Non eliminarli finché non è completata la ricerca globale.
+- `ffmpeg-platform`: usato direttamente da `VideoAnalysisFrameService`.
+- `commons-math3`: usato da fit polinomiale e metriche.
+- DJL/ONNX: usati dai servizi di tracking e pose; `ShotDetectionService` è un ulteriore servizio DJL distinto.
+- Dipendenze TensorFlow nel `pom.xml`: presenza verificata, ma utilizzo effettivo non certificato in questa mappatura.
+
+## 4. Problemi tecnici del flusso offline emersi dall'ispezione
+
+Questi punti non sono modifiche da applicare ora: sono evidenze da considerare prima del porting o della rimozione.
+
+1. **Il processor non è asincrono nel codice esaminato.** Il metodo si chiama `processSessionAsync`, ma è invocato direttamente da `createSession` e non dichiara `@Asynchronous`, executor, `CompletionStage` o altro meccanismo di dispatch. L'elaborazione viene quindi eseguita nella chiamata che crea la sessione, non è dimostrato un job asincrono.
+2. **Il processing viene duplicato.** `createSession` usa `VideoAnalysisProcessor`; `POST /analyze` esegue un secondo percorso in `VideoAnalysisService.analyzeVideo`, con download, frame extraction e AI.
+3. **Il video caricato viene cancellato dal processor.** Il file uploadato è un `MediaAsset` creato da `MediaService`; dopo l'analisi `VideoAnalysisProcessor` chiama `deleteVideo` sullo storage. La riga `MediaAsset` non viene eliminata nello stesso percorso: può restare un riferimento a un oggetto storage non più presente. Anche `analyzeVideo` tenta la cancellazione in `finally`.
+4. **I file temporanei non hanno cleanup completo nel processor.** Il processor non elimina il file video temporaneo né la directory `frames-{sessionId}`. `VideoAnalysisService.analyzeVideo` elimina il video temporaneo, ma non la directory dei frame.
+5. **I frame persistiti puntano al filesystem temporaneo.** `VideoAnalysisFrame.frameUrl` riceve `File.getAbsolutePath()`; non è un URL persistente e non è dimostrato che i frame vengano caricati nel bucket `analysis-frames`.
+6. **Risultato AI e persistenza non combaciano.** `ShotAnalysisService.buildJson` produce `errors` e `suggestions`; `VideoAnalysisAIService.saveResult` legge invece `positions` per valorizzare `detectedErrors` e non copia `suggestions`. Il DTO risultato può quindi perdere gli errori e i suggerimenti prodotti dall'analisi.
+7. **Metriche dettagliate non esposte dal result DTO.** Il JSON del servizio include metriche annidate, ma `AnalysisResultDTO` espone solo sessionId, score, detectedErrors e suggestions.
+8. **Configurazione e tipo analisi non sono allineati.** `VideoAnalysisType.framesToExtract` è presente nel modello, ma l'estrazione usa `mvpiq.hoop.search-frames`; max durata/dimensione non risultano applicati nel percorso di creazione esaminato. Il ramo AI gestisce solo i tre tipi basket; i tipi fitness nell'enum non sono implementati.
+9. **Overlay e frame extraction.** `VideoAnalysisFrameService` inietta `OverlayDrawerService`, ma il campo non viene usato nel metodo di estrazione; l'overlay è invece disegnato dentro `ShotAnalysisService`.
+10. **Gestione casi insufficienti fragile.** Se il tracking restituisce una lista vuota, il flusso successivo di `detectShotEvents` può tentare di accedere all'indice 0. Inoltre `TrajectoryService.fitTrajectory` può restituire null; i chiamanti devono gestire esplicitamente il caso prima di usare i coefficienti.
+11. **Autorizzazione e ownership da verificare.** `VideoAnalysisResource` non dichiara direttamente `@Authenticated`/ruoli come `WorkoutResource`; `getResult` cerca la sessione per ID senza un controllo di ownership nel metodo esaminato. Va verificata la sicurezza globale prima di esporre o rimuovere queste route.
+
+## 5. Coordinate e metriche: motivi per non portare ancora il codice
+
+### 5.1 Coordinate
+
+`ShotContext` mescola più convenzioni:
+- `normToPixel` e `pixelToNorm` applicano un fattore di aspect ratio alla coordinata Y.
+- `normToWorld` calcola invece pixel da coordinate normalizzate senza lo stesso fattore di aspect ratio.
+- `initScale` stima i metri per pixel da un diametro ferro assunto pari a 0,45 m.
+- `normToWorld` assume altezza ferro 3,05 m e inverte l'asse Y.
+- `TrajectoryService.buildRealPhysicsArc` usa la posizione world, la distanza orizzontale, gravità 9,81 m/s² e una ricerca discreta di angolo/velocità.
+
+Queste formule non sono ancora dimensionalmente certificate tra loro. In particolare il fattore aspect ratio e il passaggio da pixel a metri devono essere confrontati con coordinate note e immagini reali prima di portare l'algoritmo.
+
+### 5.2 Metriche
+
+- Il fit quadratico è eseguito su coordinate normalizzate.
+- La velocità calcolata come distanza normalizzata divisa per secondi ha unità normalizzate/s, non m/s.
+- La lunghezza traiettoria e la deviazione dall'arco ideale sono in unità normalizzate.
+- `evaluateShotQuality` confronta `arcHeight` con 80 e `trajectoryDeviation` con 40/15, mentre i commenti e i calcoli definiscono queste quantità in scala normalizzata. Le soglie risultano quindi incompatibili con le unità dichiarate.
+- Le soglie angolari sono in gradi; vanno validate separatamente.
+- `calculateShotDifficulty` combina distanza normalizzata, velocità normalizzata e altezza arco normalizzata con coefficienti empirici: non è una metrica fisica certificata.
+
+Decisione: recuperare le formule come materiale di studio, non come implementazione pronta da copiare. Ogni metrica dovrà avere unità, coordinate, input e test sintetici dichiarati.
+
+## 6. Elementi da preservare perché condivisi o appartenenti al workout
+
+| Componente | Evidenza | Decisione |
+|---|---|---|
+| `MediaAsset` / `MediaAssetRepository` | `PlayerCvService.addHighlight` crea o recupera MediaAsset per i contenuti CV/highlight | **Preservare** |
+| `MediaService` / `MediaResource` | Upload video crea MediaAsset; l'asset può poi essere referenziato dal CV tramite mediaId | **Preservare e separare il ruolo upload generico dal processing offline** |
+| `com.mvpiq.service.SupabaseStorageService` | Usato da `MediaService` per video e da `PlayerResource` per immagini profilo | **Preservare** |
+| `com.mvpiq.service.storage.SupabaseStorageService` | Importato da `VideoAnalysisService` e `VideoAnalysisProcessor` per download/delete dell'input offline | Candidato alla rimozione solo dopo ricerca globale |
+| `PoseAnalysis` e `PoseAnalysisRepository` | Usati da `WorkoutService` e `WorkoutResource` | **Preservare** |
+| `ShotEvent`, `WorkoutSession`, `WorkoutFrameData` | Base dati e API del workout e analytics | **Preservare** |
+| `ShotAnalyticsResource` / `ShotAnalyticsService` | Analytics derivate dagli eventi workout | **Preservare** |
+| `V20260517__workout_ai_tracking.sql` | Crea `workout_frame_data` e `pose_analysis` | **Preservare** |
+
+Attenzione: esistono due classi con lo stesso nome semplice `SupabaseStorageService`, in package diversi. Non devono essere confuse.
+
+## 7. Frontend: call-site e mismatch verificati
+
+Repository mobile, branch `Validation-1.0`:
+- `DynamicTabNavigator` associa `video_analysis` a `VideoAnalysisHomeScreen`.
+- `AppNavigator` registra `video_analysis`, `VideoRecorder` e `VideoProcessing`, ma non registra `VideoResult`.
+- `TrainingNavigator` registra `VideoResult`, ma non risulta montato nel grafo root verificato.
+- `VideoAnalysisProcessingScreen` esegue `createSession` e poi `navigation.replace("VideoResult")`: il target non è disponibile nello stack root attivo.
+- `VideoAnalysisRecorderScreen` usa upload galleria; il record camera mostra un avviso di migrazione VisionCamera v5 non completata.
+- `videoUpload.api.ts` invia `POST /videos/upload` e restituisce `response.data.storageUrl`.
+- `videoAnalysis.api.ts` chiama types, sessions, analyze e result. `analyzeVideo()` è definita ma non è stata trovata nel flusso UI esaminato.
+- `VideoAnalysisResultScreen` usa `useAnalysisResult`, ma la schermata non è raggiungibile tramite la route root attualmente registrata.
+- Il client invia a `POST /analysis/analyze` anche `videoUrl` e `analysisType`, mentre `VideoAnalysisRequestDTO` backend dichiara solo `sessionId`. Mismatch non operativo nel flusso UI osservato perché la funzione non è chiamata.
+- Il tipo FE `VideoAnalysisSession` non coincide completamente con `AnalysisSessionResponseDTO` backend; il flusso corrente usa soprattutto `id` e `status`.
+
+Il prefisso `/api` è aggiunto da `apiClient`, quindi i path FE `/analysis/...` e `/videos/upload` corrispondono rispettivamente a `/api/analysis/...` e `/api/videos/upload`.
+
+## 8. Persistenza e migrazioni
+
+- Le entità offline sono `VideoAnalysisType`, `VideoAnalysisSession`, `VideoAnalysisFrame`, `VideoAnalysisResult` e i relativi repository.
+- Nell'albero delle migration versionate del repository non è stata trovata una migration che crei le tabelle `video_analysis_types`, `video_analysis_sessions`, `video_analysis_frames` o `video_analysis_results`.
+- `application.properties` dichiara Hibernate `database.generation=validate`; `import.sql` è vuoto/commentato. Non è quindi dimostrato dal repository come siano state create le tabelle offline negli ambienti remoti.
+- Le migration versionate includono invece tabelle workout come `workout_frame_data` e `pose_analysis`: non sono parte delle tabelle offline.
+- `MediaAsset` è condiviso con CV/highlight. La relativa tabella e i dati remoti non sono stati ispezionati.
+- Nessun accesso al database remoto è stato effettuato; non sono noti conteggi, righe storiche, foreign key effettive, policy, trigger o procedure di retention.
+
+**Blocco prima di qualsiasi DROP:** identificare lo schema reale e i dati delle quattro tabelle offline; verificare FK e consumer; produrre backup e piano reversibile. Nessuna migration distruttiva è autorizzata in questa fase.
+
+## 9. Candidati da approfondire — non autorizzati alla rimozione
+
+- `VideoAnalysisResource`, `VideoAnalysisService`, `VideoAnalysisProcessor`, `VideoAnalysisFrameService`, `VideoAnalysisAIService`.
+- Entità, repository e DTO `VideoAnalysis*`, `AnalysisResultDTO`, `AnalysisSessionResponseDTO`, `CreateAnalysisSessionRequestDTO`, `VideoAnalysisRequestDTO`, `AnalisysType`.
+- Package `service.ia`: `ShotAnalysisService`, `TrajectoryService`, `ShotMetricsService`, `BallTrackingService`, `PoseTrackingService`, `HoopDetectionService`, `OverlayDrawerService`, `VideoStabilizationService`, helper e DTO associati.
+- `KalmanBallFilterDTO`, `ShotFrameAnalysisDTO`, `ParabolaDTO`: verificare tutte le referenze prima di classificarli come orfani.
+- `ShotDetectionService`: servizio DJL separato, non trovato nel flusso `VideoAnalysisResource`/workout esaminato; caller esterni o injection in altri file da escludere.
+- Modelli ONNX, dipendenze Maven, proprietà di configurazione e bucket storage.
+
+## 10. Verifiche ancora necessarie per chiudere la Fase 0
+
+1. Ricerca globale conclusiva dei simboli e dei path su entrambi i repository (inclusi import indiretti, reflection, stringhe, test, script, CI e configurazioni), da completare con clone locale o indicizzazione code search funzionante.
+2. Verifica di tutte le referenze a `MediaAsset`, `MediaResource`, `MediaService` e ai due storage service; la relazione CV/highlight è già una dipendenza condivisa certa.
+3. Verifica delle tabelle e dei dati nel database remoto, delle FK e delle policy storage; non accessibile da questo audit statico.
+4. Verifica di consumer esterni: versioni mobile distribuite, servizi, dashboard, script, API gateway, job o chiamate di terze parti.
+5. Inventario di tutti i test: nel repository backend l'albero contiene solo i due test Greeting; non risultano test dedicati alla pipeline offline.
+6. Verifica runtime del flusso mobile e dell'API prima di disconnettere le schermate.
+
+## 11. Decisioni provvisorie
+
+- Preservare integralmente workout live, analytics basate su `ShotEvent`, `PoseAnalysis` e tracking FE.
+- Preservare `MediaAsset`, repository, CV/highlight e storage generico; non cancellare `MediaResource` come effetto collaterale della dismissione offline.
+- Trattare la pipeline `VideoAnalysis*` come candidata alla dismissione, subordinata alla disconnessione FE e alla verifica dei consumer esterni/dati.
+- Trattare gli algoritmi di parabola e metriche come materiale da validare e selezionare, non come codice pronto per il porting.
+- Non portare il `KalmanBallFilterDTO` come sostituto del tracking live.
+- Nessuna modifica applicativa, migrazione o cancellazione eseguita.
