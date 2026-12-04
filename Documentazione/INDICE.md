@@ -15,7 +15,7 @@ I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la ve
 | `DTO_E_CONTRATTI.md` | Contratti degli altri domini applicativi | Da redigere |
 | [Modello dati e migrazioni](MODELLO_DATI_E_MIGRAZIONI.md) | Entità principali, workout e migration SQL | Prima versione; ER completo e schema remoto da verificare |
 | [WebSocket workout live](WEBSOCKET_WORKOUT.md) | Connessioni, messaggi, broadcast e limiti | Prima versione; test d'integrazione aperti |
-| `AI_E_COMPUTER_VISION.md` | Componenti AI effettivi e distinzione dal sistema offline legacy | Da redigere |
+| [AI e Computer Vision](AI_E_COMPUTER_VISION.md) | Pipeline offline legacy, algoritmi e limiti di validazione | Prima ricognizione; porting non implementato |
 | `SICUREZZA_E_CONFIGURAZIONE.md` | Autenticazione, autorizzazione, CORS, TLS e gestione segreti | Da redigere |
 | `DEPLOYMENT_E_OPERATIVITA.md` | Build, avvio, profili, storage e monitoraggio | Da redigere |
 
