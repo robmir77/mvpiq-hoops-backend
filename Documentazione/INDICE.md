@@ -10,7 +10,8 @@ I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la ve
 |---|---|---|
 | [Architettura backend](ARCHITETTURA_BACKEND.md) | Strati applicativi, componenti e flussi effettivi | Prima versione verificata sui sorgenti |
 | [API REST](API_REST.md) | Inventario delle route dichiarate dalle Resource | Prima versione; payload e permessi da completare |
-| `DTO_E_CONTRATTI.md` | Request, response, enum, validazioni e payload | Da redigere |
+| [DTO e contratti workout](DTO_E_CONTRATTI_WORKOUT.md) | Request, response e contratti del dominio workout | Prima versione; confronto mobile ancora aperto |
+| `DTO_E_CONTRATTI.md` | Contratti degli altri domini applicativi | Da redigere |
 | `MODELLO_DATI_E_MIGRAZIONI.md` | Entità, relazioni, schema e migrazioni | Da redigere |
 | `WEBSOCKET_WORKOUT.md` | Connessioni, messaggi, broadcast e limiti | Da redigere |
 | `AI_E_COMPUTER_VISION.md` | Componenti AI effettivi e distinzione dal sistema offline legacy | Da redigere |
