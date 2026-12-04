@@ -133,6 +133,8 @@ Queste route appartengono al sistema legacy di analisi video/offline. È stata p
 | GET | `/api/event-locations` | `EventResource` |
 | POST | `/api/event-locations` | `EventResource` |
 | GET | `/api/conversations/{id}` | `ConversationResource` |
+| GET | `/api/videos/{athleteId}` | `MediaResource` |
+| POST | `/api/videos/upload` | `MediaResource` |
 | POST | `/api/conversations/{id}/messages` | `ConversationResource` |
 | GET | `/api/conversations/{id}/messages` | `ConversationResource` |
 | GET | `/api/conversations/{id}/participants` | `ConversationResource` |
@@ -143,7 +145,7 @@ Queste route appartengono al sistema legacy di analisi video/offline. È stata p
 | POST | `/api/conversations` | `ConversationResource` |
 | GET | `/api/messages/{userId}` | `MessageResource` |
 | POST | `/api/message` | `MessageResource` |
-| GET | `/api/journal/players/{playerId}/journal` | `JournalResource` |
+| GET | `/api/players/{playerId}/journal` | `JournalResource` |
 | GET | `/api/players/{playerId}/journal/{entryId}` | `JournalResource` |
 | POST | `/api/players/{playerId}/journal` | `JournalResource` |
 | DELETE | `/api/players/{playerId}/journal/{entryId}` | `JournalResource` |
