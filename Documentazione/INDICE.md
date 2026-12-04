@@ -9,6 +9,7 @@ I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la ve
 | Documento previsto | Contenuto | Stato |
 |---|---|---|
 | [Architettura backend](ARCHITETTURA_BACKEND.md) | Strati applicativi, componenti e flussi effettivi | Prima versione verificata sui sorgenti |
+| [Sicurezza e configurazione](SICUREZZA_E_CONFIGURAZIONE.md) | Profili, credenziali, CORS, TLS e JWT | Prima ricognizione; hardening non eseguito |
 | [API REST](API_REST.md) | Inventario delle route dichiarate dalle Resource | Prima versione; payload e permessi da completare |
 | [DTO e contratti workout](DTO_E_CONTRATTI_WORKOUT.md) | Request, response e contratti del dominio workout | Prima versione; confronto mobile ancora aperto |
 | `DTO_E_CONTRATTI.md` | Contratti degli altri domini applicativi | Da redigere |
