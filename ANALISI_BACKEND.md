@@ -1,5 +1,9 @@
 # Documento di Analisi Tecnica - Backend MVPiQ Hoops
 
+> **Documento storico in fase di dismissione come fonte canonica.**  
+> Il contenuto è stato scritto come analisi monolitica e contiene descrizioni API, AI e configurazione non tutte allineate ai sorgenti correnti. Per informazioni aggiornate consultare [Documentazione/INDICE.md](Documentazione/INDICE.md).  
+> Non usare questo file per implementare client, endpoint o pipeline AI senza prima verificare il codice. Il documento viene mantenuto temporaneamente per non perdere materiale non ancora migrato.
+
 Value Proposition
 “Intelligenza artificiale per migliorare la performance, senza bisogno di hardware professionale.”
 Smartphone → Computer Vision → AI → Performance insights → Personalized training
