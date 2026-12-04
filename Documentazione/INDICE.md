@@ -13,7 +13,7 @@ I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la ve
 | [API REST](API_REST.md) | Inventario delle route dichiarate dalle Resource | Prima versione; payload e permessi da completare |
 | [DTO e contratti workout](DTO_E_CONTRATTI_WORKOUT.md) | Request, response e contratti del dominio workout | Prima versione; confronto mobile ancora aperto |
 | `DTO_E_CONTRATTI.md` | Contratti degli altri domini applicativi | Da redigere |
-| `MODELLO_DATI_E_MIGRAZIONI.md` | Entità, relazioni, schema e migrazioni | Da redigere |
+| [Modello dati e migrazioni](MODELLO_DATI_E_MIGRAZIONI.md) | Entità principali, workout e migration SQL | Prima versione; ER completo e schema remoto da verificare |
 | `WEBSOCKET_WORKOUT.md` | Connessioni, messaggi, broadcast e limiti | Da redigere |
 | `AI_E_COMPUTER_VISION.md` | Componenti AI effettivi e distinzione dal sistema offline legacy | Da redigere |
 | `SICUREZZA_E_CONFIGURAZIONE.md` | Autenticazione, autorizzazione, CORS, TLS e gestione segreti | Da redigere |
