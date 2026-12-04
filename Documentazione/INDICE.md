@@ -17,7 +17,7 @@ I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la ve
 | [WebSocket workout live](WEBSOCKET_WORKOUT.md) | Connessioni, messaggi, broadcast e limiti | Prima versione; test d'integrazione aperti |
 | [AI e Computer Vision](AI_E_COMPUTER_VISION.md) | Pipeline offline legacy, algoritmi e limiti di validazione | Prima ricognizione; porting non implementato |
 | `SICUREZZA_E_CONFIGURAZIONE.md` | Autenticazione, autorizzazione, CORS, TLS e gestione segreti | Da redigere |
-| `DEPLOYMENT_E_OPERATIVITA.md` | Build, avvio, profili, storage e monitoraggio | Da redigere |
+| [Deployment e operatività](DEPLOYMENT_E_OPERATIVITA.md) | Build, container, profili, storage e workflow CI | Prima ricognizione; deploy remoto da verificare |
 
 ## Regole
 
