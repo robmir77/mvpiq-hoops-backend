@@ -1,0 +1,35 @@
+# Documentazione MVPiQ Hoops Backend
+
+Questa directory raccoglie la documentazione tecnica del backend. I sorgenti del branch `Validation-1.0`, le configurazioni e le migrazioni versionate sono le fonti autorevoli.
+
+## Documenti canonici
+
+I seguenti documenti sono previsti dal refactoring e saranno aggiunti dopo la verifica puntuale dei relativi sorgenti. Non considerarli ancora disponibili:
+
+| Documento previsto | Contenuto | Stato |
+|---|---|---|
+| `ARCHITETTURA_BACKEND.md` | Strati applicativi, componenti e flussi effettivi | Da redigere |
+| `API_REST.md` | Endpoint effettivi ricavati dalle Resource | Da redigere |
+| `DTO_E_CONTRATTI.md` | Request, response, enum, validazioni e payload | Da redigere |
+| `MODELLO_DATI_E_MIGRAZIONI.md` | Entità, relazioni, schema e migrazioni | Da redigere |
+| `WEBSOCKET_WORKOUT.md` | Connessioni, messaggi, broadcast e limiti | Da redigere |
+| `AI_E_COMPUTER_VISION.md` | Componenti AI effettivi e distinzione dal sistema offline legacy | Da redigere |
+| `SICUREZZA_E_CONFIGURAZIONE.md` | Autenticazione, autorizzazione, CORS, TLS e gestione segreti | Da redigere |
+| `DEPLOYMENT_E_OPERATIVITA.md` | Build, avvio, profili, storage e monitoraggio | Da redigere |
+
+## Regole
+
+- Non documentare endpoint o comportamenti dedotti dal nome di una classe.
+- Distinguere le route presenti da quelle effettivamente chiamate dal client.
+- Non presentare l'analisi offline del tiro come pipeline workout live.
+- Non riprodurre credenziali, token, chiavi o valori segreti.
+- Le istruzioni operative devono essere ricavate dai file di build e configurazione correnti.
+- Ogni documento canonico deve essere completo e aggiornato (WALL-SAFE).
+
+## Materiale precedente
+
+Il documento [`ANALISI_BACKEND.md`](../ANALISI_BACKEND.md) e il catalogo API storico contenuto nel [README](../README.md) sono in fase di ricognizione. Non vanno considerati contratti API aggiornati finché non completato il confronto con le Resource, i DTO e il client mobile.
+
+## Stato
+
+Indice iniziale creato. I documenti canonici sono ancora da redigere; consultare il piano di refactoring nel repository mobile per la matrice comune e lo stato delle verifiche.
