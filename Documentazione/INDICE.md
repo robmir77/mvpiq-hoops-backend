@@ -12,6 +12,7 @@ I sorgenti del branch `Validation-1.0`, le configurazioni e le migration version
 | [Modello dati e migrazioni](MODELLO_DATI_E_MIGRAZIONI.md) | Entità principali, workout e migration SQL | Prima versione; ER completo e schema remoto da verificare |
 | [WebSocket workout live](WEBSOCKET_WORKOUT.md) | Connessioni, messaggi, broadcast e limiti | Prima versione; test d'integrazione aperti |
 | [AI e Computer Vision](AI_E_COMPUTER_VISION.md) | Pipeline offline legacy, algoritmi e limiti di validazione | Prima ricognizione; porting non implementato |
+| [Piano di pulizia coordinata FE/BE](https://github.com/robmir77/mvpiq-hoops-mobile/blob/Validation-1.0/Documentazione/PIANO_PULIZIA_COORDINATA_FE_BE.md) | Sequenza condivisa per recupero algoritmi, dismissione offline e pulizia dei moduli legacy | Piano definito; esecuzione non iniziata |
 | [Sicurezza e configurazione](SICUREZZA_E_CONFIGURAZIONE.md) | Profili, credenziali, CORS, TLS e JWT | Prima ricognizione; hardening non eseguito |
 | [Deployment e operatività](DEPLOYMENT_E_OPERATIVITA.md) | Build, container, profili, storage e workflow CI | Prima ricognizione; deploy remoto da verificare |
 
