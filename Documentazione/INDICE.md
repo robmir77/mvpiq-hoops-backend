@@ -25,9 +25,10 @@ I sorgenti del branch `Validation-1.0`, le configurazioni e le migration version
 
 ## Materiale storico
 
-[`ANALISI_BACKEND.md`](../ANALISI_BACKEND.md) è mantenuto temporaneamente come materiale storico non canonico. Contiene informazioni non ancora migrate e affermazioni da verificare: non usarlo come fonte autorevole per endpoint, DTO, pipeline AI o configurazione.
+- [`ANALISI_BACKEND.md`](../ANALISI_BACKEND.md): documento monolitico mantenuto temporaneamente perché contiene materiale non ancora migrato e affermazioni da verificare.
+- [`README_API_STORICO.md`](README_API_STORICO.md): copia conservativa del vecchio README con esempi request/response e note API da migrare o scartare dopo verifica.
 
-Il [README](../README.md) è ora un documento operativo breve e rimanda a questo indice.
+Questi file non sono fonti autorevoli per endpoint, DTO, pipeline AI o configurazione. Il [README](../README.md) corrente è un documento operativo breve e rimanda a questo indice.
 
 ## Regole di manutenzione
 
