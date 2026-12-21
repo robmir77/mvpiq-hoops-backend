@@ -21,6 +21,10 @@ Verifiche post-applicazione: colonna `workout_sessions.session_type`, colonna `s
 
 Il backend usa Hibernate `database.generation=validate`; nel `pom.xml` non risulta configurato Flyway/Liquibase. Quindi la migrazione è stata applicata direttamente a Neon e non viene eseguita automaticamente all'avvio Render. Lo schema è stato aggiornato prima del prossimo avvio dell'applicazione.
 
+## Navigazione e menu atleta
+
+Sul database Neon `production` sono state attivate tutte le 34 sezioni censite (nessuna resta con `active=false`). Sono state aggiunte le voci `manual_workout` (Workout Manuale) e `game_scoreboard` (Tabellone), con accesso `PLAYER` e `ADMIN`. È stato inoltre corretto il permesso mancante su `ai_training_tools` per `PLAYER` e `ADMIN`. I permessi degli altri ruoli sono rimasti invariati: l'attivazione globale delle sezioni non concede automaticamente accessi a scout, trainer, creator o guest. La modifica è stata applicata direttamente al database e registrata nella migrazione `V20261221_1__enable_player_navigation_entries.sql`; come per le altre migrazioni, non viene eseguita automaticamente da Render.
+
 ## Verifiche automatiche
 
 - GitHub Actions backend: job `Unit and Quarkus tests (JDK 17)` concluso con successo sul commit `df4ee30edcd18103f01cce81262927c0d6f65aa2` (run 50895127033).
