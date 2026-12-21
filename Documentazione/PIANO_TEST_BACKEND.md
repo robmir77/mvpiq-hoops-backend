@@ -30,8 +30,8 @@ Riferimento: branch `Validation-1.0`, audit del repository e output locale condi
 | Test falliti / errori / saltati | 0 / 0 / 0 |
 | `GreetingResourceTest` | Verificato: GET `/mvpiq`, HTTP 200 e body `Hello RESTEasy` |
 | `GreetingResourceIT` | Classe template `@QuarkusIntegrationTest`; non eseguita da `mvn clean test` |
-| Configurazione test dedicata | `src/test/resources` non presente nell'esecuzione locale |
-| CI | Workflow presente solo su evento release; imposta JDK 17 e lancia `mvn package`; non è una pipeline di test su ogni push/PR |
+| Configurazione test dedicata | `src/test/resources/application.properties` aggiunto con datasource locale isolato e servizi esterni fittizi; esecuzione ancora da verificare |
+| CI | Workflow preesistente solo su release; aggiunto `backend-tests.yml` su push/PR/manuale per `Validation-1.0`, esito iniziale in corso |
 
 Il POM configura Surefire e Failsafe. La proprietà `skipITs` è impostata a `true`; il comportamento effettivo dei test IT va verificato con un'esecuzione Failsafe controllata, dopo aver preparato un profilo test isolato.
 
@@ -39,7 +39,7 @@ Il POM configura Surefire e Failsafe. La proprietà `skipITs` è impostata a `tr
 
 ### Livello 1 — Unit test
 
-JUnit 5 e Mockito (o strumenti già transitivamente disponibili, da verificare prima di aggiungere dipendenze).
+JUnit 5 e Mockito (`quarkus-junit5-mockito`), con test unitari senza avvio del runtime quando non necessario.
 
 Copertura prevista:
 - regole di business e calcoli puri;
@@ -103,7 +103,9 @@ Flussi prioritari:
 
 Le priorità sono iniziali: verranno aggiornate dopo la lettura delle implementazioni e dei contratti FE. Non implicano che ogni area abbia già un comportamento validato.
 
-## Test aggiunti nel branch\n\n- \`WorkoutEntityDefaultsTest\`: 4 test JUnit puri per i default del builder di \`WorkoutSession\`, \`WorkoutFrameData\` e \`ShotEvent\`, e per l'aggiornamento di \`updatedAt\` in \`WorkoutSession.preUpdate()\`.\n- \`WorkoutServiceTest\`: 8 test unitari isolati per pausa, ripresa, completamento sessione, transizioni non valide, sessione inesistente e calcolo delle statistiche workout (percentuale, medie, streak, zone e sessione vuota). I repository sono simulati con Mockito; nessun database viene usato.\n- Le entità interessate usano ora \`@Builder.Default\` per i campi con inizializzazioni che devono sopravvivere al builder.\n- Aggiunta dipendenza di test \`quarkus-junit5-mockito\` per simulare repository e dipendenze senza avviare un database.\n- La configurazione \`src/test/resources/application.properties\` evita di ereditare l'URL del database di produzione e reindirizza le integrazioni esterne a endpoint locali fittizi. Il datasource di test è configurato su \`127.0.0.1:5433/mvpiq_test\`, con pool iniziale/minimo a zero e senza creazione/validazione automatica dello schema.\n- Aggiunto workflow \`.github/workflows/backend-tests.yml\`: esegue \`mvn clean test\` su push, pull request e avvio manuale del branch \`Validation-1.0\`, con JDK 17.\n- **Stato esecuzione:** i nuovi test, la configurazione e il workflow sono stati aggiunti al repository remoto, ma non sono ancora stati eseguiti dopo queste modifiche. Non considerarli verdi finché non arriva il risultato locale/CI.\n\n## Sequenza di realizzazione
+## Test aggiunti nel branch
+
+- \`WorkoutEntityDefaultsTest\`: 4 test JUnit puri per i default del builder di \`WorkoutSession\`, \`WorkoutFrameData\` e \`ShotEvent\`, e per l'aggiornamento di \`updatedAt\` in \`WorkoutSession.preUpdate()\`.\n- \`WorkoutServiceTest\`: 8 test unitari isolati per pausa, ripresa, completamento sessione, transizioni non valide, sessione inesistente e calcolo delle statistiche workout (percentuale, medie, streak, zone e sessione vuota). I repository sono simulati con Mockito; nessun database viene usato.\n- Le entità interessate usano ora \`@Builder.Default\` per i campi con inizializzazioni che devono sopravvivere al builder.\n- Aggiunta dipendenza di test \`quarkus-junit5-mockito\` per simulare repository e dipendenze senza avviare un database.\n- La configurazione \`src/test/resources/application.properties\` evita di ereditare l'URL del database di produzione e reindirizza le integrazioni esterne a endpoint locali fittizi. Il datasource di test è configurato su \`127.0.0.1:5433/mvpiq_test\`, con pool iniziale/minimo a zero e senza creazione/validazione automatica dello schema.\n- Aggiunto workflow \`.github/workflows/backend-tests.yml\`: esegue \`mvn clean test\` su push, pull request e avvio manuale del branch \`Validation-1.0\`, con JDK 17.\n- **Stato esecuzione:** i nuovi test, la configurazione e il workflow sono stati aggiunti al repository remoto, ma non sono ancora stati eseguiti dopo queste modifiche. Non considerarli verdi finché non arriva il risultato locale/CI.\n\n## Sequenza di realizzazione
 
 1. **Inventario e harness**: verificare dipendenze, profili, configurazione test e workflow CI; definire convenzioni e fixture.
 2. **Workout e sicurezza**: unit/service test sulle regole centrali e test REST sui casi essenziali.
@@ -126,8 +128,10 @@ Non lanciare `mvn verify` contro servizi o database reali come scorciatoia per r
 | Data | Verifica | Ambiente | Esito |
 |---|---|---|---|
 | 2026-12-21 | `mvn clean test` | Locale, Windows 11, Oracle JDK 17.0.12, Maven 3.9.9 | 1 test superato; BUILD SUCCESS; output fornito dall'utente |
-| 2026-12-21 | Inventario statico test | GitHub, `Validation-1.0` | 2 classi test trovate: `GreetingResourceTest` e `GreetingResourceIT` |
+| 2026-12-21 | Inventario statico test | GitHub, `Validation-1.0` | 2 classi iniziali (`GreetingResourceTest`, `GreetingResourceIT`); aggiunte 2 classi unit test con 12 metodi complessivi |
 | 2026-12-21 | Inventario statico codice | GitHub, `Validation-1.0` | 31 REST resource, 39 classi `*Service`, 42 repository individuati dal nome file |
+| 2026-12-21 | Configurazione test | GitHub, `Validation-1.0` | Aggiunto profilo test con datasource locale isolato, nessuna generazione schema e endpoint esterni fittizi; da verificare in esecuzione |
+| 2026-12-21 | CI test | GitHub Actions, `Validation-1.0` | Workflow push/PR/manuale aggiunto; prima esecuzione non ancora conclusa |
 
 ## Limiti attuali
 
