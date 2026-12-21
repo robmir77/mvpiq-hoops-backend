@@ -295,3 +295,11 @@ La verifica del database Neon è completata per schema, conteggi, FK, indici, vi
 - Prima di dismettere endpoint offline, verificare nei log Render l'utilizzo recente delle route `/api/analysis/*` e `/api/videos/*`, distinguendo le route offline da quelle media condivise con MediaResource. Non rimuovere MediaResource o upload generico.
 - Verificare inoltre il base URL nelle build mobile distribuite e negli eventuali client esterni. Non copiare segreti o valori sensibili delle variabili d'ambiente nella documentazione.
 - Stato F0-04: **parziale**. Branch e commit del deployment verificati tramite dashboard e SHA; consumer esterni e dipendenze operative runtime ancora da verificare. Nessuna chiamata applicativa, modifica al servizio, al DB o alle variabili d'ambiente è stata eseguita.
+
+
+## 15. Prima ricognizione ricorsiva dell'albero Git backend
+
+- Branch: `Validation-1.0`; head consultato: `de59ff30e75720c8272e323d4783e5e64d6f5fa2`.
+- L'albero Git ricorsivo non troncato contiene 311 file tracciati.
+- È presente il percorso `src/main/resources/privateKey.pem`. Il solo nome non consente di stabilire se contenga una chiave privata attiva, una chiave di test o materiale non più utilizzato. Non è stato aperto né riportato il contenuto. Prima di qualunque pulizia va verificata la natura del file, il suo uso nella configurazione e l'eventuale esposizione; se fosse una chiave reale, la sola rimozione dal branch non sarebbe sufficiente a revocarla.
+- Questa tranche enumera i percorsi Git, ma non costituisce ancora una scansione ricorsiva completa dei contenuti e dei riferimenti. Non autorizza cancellazioni.
