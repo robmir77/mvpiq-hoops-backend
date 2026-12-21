@@ -71,6 +71,13 @@ public class FriendshipResource {
     }
 
     @DELETE
+    @Path("/{userId}/requests/{targetId}")
+    public Response cancelRequest(@PathParam("userId") UUID userId, @PathParam("targetId") UUID targetId) {
+        service.cancelRequest(userId, targetId);
+        return Response.noContent().build();
+    }
+
+    @DELETE
     @Path("/{userId}/{friendId}")
     public Response remove(@PathParam("userId") UUID userId, @PathParam("friendId") UUID friendId) {
         service.removeFriend(userId, friendId);

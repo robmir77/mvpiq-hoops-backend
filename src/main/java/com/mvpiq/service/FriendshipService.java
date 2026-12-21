@@ -155,6 +155,14 @@ public class FriendshipService {
         friendship.setStatus("DECLINED");
     }
 
+    public void cancelRequest(UUID requesterId, UUID recipientId) {
+        UserFriendship friendship = findPairOr404(requesterId, recipientId);
+        if (!"PENDING".equals(friendship.getStatus()) || !friendship.getRequester().getId().equals(requesterId)) {
+            throw new BadRequestException("Only the sender can cancel a pending request");
+        }
+        friendships.delete(friendship);
+    }
+
     public void removeFriend(UUID userId, UUID friendId) {
         UserFriendship friendship = findPairOr404(userId, friendId);
         if (!"ACCEPTED".equals(friendship.getStatus())) throw new NotFoundException("Friendship not found");
