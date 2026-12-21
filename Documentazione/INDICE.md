@@ -46,3 +46,6 @@ Questi file non sono fonti autorevoli per endpoint, DTO, pipeline AI o configura
 
 
 - [Tabellone partita e workout manuale](NUOVE_FUNZIONALITA_TABELLONE_WORKOUT_MANUALE.md) — modello dati, API, migrazione e verifiche ancora aperte.
+
+
+- [Eventi e Media](EVENTI_E_MEDIA.md) — inviti, chat evento, RSVP e lista d'attesa; raccolta video e feed pubblico, storage e limiti verificati.
