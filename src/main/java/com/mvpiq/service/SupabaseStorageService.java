@@ -25,16 +25,20 @@ public class SupabaseStorageService {
     String profileImagesBucket;
 
     public String uploadVideo(File file, String path) {
-        return uploadVideo(file, path, "video/mp4");
+        return uploadVideo(file, path, "video/mp4", bucket, true);
     }
 
     public String uploadVideo(File file, String path, String contentType) {
+        return uploadVideo(file, path, contentType, bucket, true);
+    }
+
+    public String uploadVideo(File file, String path, String contentType, String targetBucket, boolean isPublic) {
         try {
 
             HttpClient client = HttpClient.newHttpClient();
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + bucket + "/" + path))
+                     .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
                     .header("Authorization", "Bearer " + serviceKey)
                     .header("apikey", serviceKey)
                     .header("Content-Type", contentType == null ? "video/mp4" : contentType)
@@ -48,7 +52,9 @@ public class SupabaseStorageService {
                 throw new RuntimeException("Upload failed: " + response.body());
             }
 
-            return supabaseUrl + "/storage/v1/object/public/" + bucket + "/" + path;
+            return isPublic
+                    ? supabaseUrl + "/storage/v1/object/public/" + targetBucket + "/" + path
+                    : supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path;
 
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -56,10 +62,14 @@ public class SupabaseStorageService {
     }
 
     public String createSignedVideoUrl(String path, int expiresInSeconds) {
+        return createSignedVideoUrl(path, expiresInSeconds, bucket);
+    }
+
+    public String createSignedVideoUrl(String path, int expiresInSeconds, String targetBucket) {
         try {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(supabaseUrl + "/storage/v1/object/sign/" + bucket + "/" + path))
+                     .uri(URI.create(supabaseUrl + "/storage/v1/object/sign/" + targetBucket + "/" + path))
                     .header("Authorization", "Bearer " + serviceKey)
                     .header("apikey", serviceKey)
                     .header("Content-Type", "application/json")
@@ -81,10 +91,14 @@ public class SupabaseStorageService {
     }
 
     public void deleteVideo(String path) {
+        deleteVideo(path, bucket);
+    }
+
+    public void deleteVideo(String path, String targetBucket) {
         try {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + bucket + "/" + path))
+                     .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
                     .header("Authorization", "Bearer " + serviceKey)
                     .header("apikey", serviceKey)
                     .DELETE().build();

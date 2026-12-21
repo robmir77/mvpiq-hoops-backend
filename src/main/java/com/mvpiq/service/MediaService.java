@@ -9,6 +9,7 @@ import com.mvpiq.repositories.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
 import jakarta.ws.rs.ForbiddenException;
@@ -30,6 +31,9 @@ public class MediaService {
     @Inject
     UserRepository userRepository;
 
+    @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
+    String privateVideosBucket;
+
     public List<MediaAssetDTO> getPublicVideos() {
         return mediaRepo.findPublic().stream().map(asset -> toDto(asset, null)).toList();
     }
@@ -49,14 +53,15 @@ public class MediaService {
         if (!mime.startsWith("video/")) throw new BadRequestException("Only video files are supported");
         String safeName = file.getName() == null ? "video.mp4" : file.getName();
         String extension = safeName.contains(".") ? safeName.substring(safeName.lastIndexOf('.')) : ".mp4";
-        String path = userId + "/" + UUID.randomUUID() + extension;
-        String publicUrl = storageService.uploadVideo(file, path, mime);
         String safeVisibility = visibility == null || visibility.isBlank() ? "PRIVATE" : visibility.toUpperCase();
-        if (!List.of("PRIVATE", "PUBLIC", "FRIENDS").contains(safeVisibility)) throw new BadRequestException("Invalid media visibility");
+        if (!List.of("PRIVATE", "PUBLIC").contains(safeVisibility)) throw new BadRequestException("Invalid media visibility");
+        String targetBucket = "PUBLIC".equals(safeVisibility) ? "videos" : privateVideosBucket;
+        String path = userId + "/" + UUID.randomUUID() + extension;
+        String publicUrl = storageService.uploadVideo(file, path, mime, targetBucket, "PUBLIC".equals(safeVisibility));
         MediaAsset entity = MediaAsset.builder()
                 .ownerId(userId).title(title).description(description).storageUrl(publicUrl)
                 .mediaType(MediaType.user_upload.toString()).mimeType(mime).fileSizeBytes(file.length())
-                .visibility(safeVisibility).storageProvider("SUPABASE").storageBucket("videos").storagePath(path)
+                .visibility(safeVisibility).storageProvider("SUPABASE").storageBucket(targetBucket).storagePath(path)
                 .createdAt(OffsetDateTime.now()).build();
         mediaRepo.persist(entity);
         return toDto(entity, userId);
@@ -67,7 +72,7 @@ public class MediaService {
         MediaAsset media = mediaRepo.findById(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only edit your own media");
-        if (visibility != null && !List.of("PRIVATE", "PUBLIC", "FRIENDS").contains(visibility.toUpperCase())) {
+        if (visibility != null && !List.of("PRIVATE", "PUBLIC").contains(visibility.toUpperCase())) {
             throw new BadRequestException("Invalid media visibility");
         }
         media.setTitle(title);
@@ -82,16 +87,19 @@ public class MediaService {
         if (media == null) throw new NotFoundException("Media not found");
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only delete your own media");
         if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider()) && media.getStoragePath() != null) {
-            storageService.deleteVideo(media.getStoragePath());
+            storageService.deleteVideo(media.getStoragePath(), media.getStorageBucket() != null ? media.getStorageBucket() : "videos");
         }
         mediaRepo.delete(media);
     }
 
     private MediaAssetDTO toDto(MediaAsset m, UUID requesterId) {
         String resolvedUrl = m.getStorageUrl();
+        String bucketName = m.getStorageBucket() != null ? m.getStorageBucket() : "videos";
+        boolean isPrivateBucket = privateVideosBucket.equals(bucketName);
         if ("SUPABASE".equalsIgnoreCase(m.getStorageProvider()) && m.getStoragePath() != null
+                && isPrivateBucket
                 && ("PUBLIC".equalsIgnoreCase(m.getVisibility()) || (requesterId != null && requesterId.equals(m.getOwnerId())))) {
-            resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 86400);
+            resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 86400, bucketName);
         }
 
 
