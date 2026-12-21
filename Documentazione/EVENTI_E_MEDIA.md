@@ -57,7 +57,7 @@ La prima versione gestisce video, non immagini. Il picker mobile imposta una dur
 
 ### Storage e privacy
 
-- I nuovi video privati sono caricati nel bucket Supabase `private-videos`, configurato non pubblico. Il backend genera URL firmati con scadenza di 24 ore.
+- I nuovi video privati sono caricati nel bucket Supabase `private-videos`, creato e verificato in produzione con `public=false` e limite di 10 MB. Il backend genera URL firmati con scadenza di 24 ore.
 - I nuovi video pubblici sono caricati nel bucket `videos`, che resta pubblico.
 - Il client non riceve la service key Supabase.
 - `GET /api/videos/{athleteId}?requesterId=...` restituisce tutti i contenuti del proprietario quando il richiedente coincide; altrimenti restituisce solo contenuti pubblici.
@@ -76,7 +76,7 @@ Le due migration sono state applicate e verificate su un branch Neon di validazi
 ## Verifiche e limiti residui
 
 - Backend: workflow GitHub Actions run 61 completato con successo.
-- Mobile: workflow più recente da completare; i workflow precedenti hanno superato TypeScript e Jest prima degli ultimi aggiornamenti di navigazione notifiche/chat.
+- Mobile: workflow GitHub Actions run 48 completato con successo (TypeScript e Jest).
 - Non è stata eseguita una build Android né una prova su Samsung S21 Ultra.
-- Il deployment Render non è considerato verificato finché non viene eseguito uno smoke test API con accesso DB.
+- Il deployment Render finale è in corso; va considerato verificato soltanto dopo lo smoke test API con accesso DB.
 - I controlli identità/ownership seguono ancora il modello esistente del progetto basato su identificativi passati nelle route; il rafforzamento JWT/autorizzazioni resta nel backlog pre-produzione.
