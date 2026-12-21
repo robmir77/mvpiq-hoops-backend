@@ -421,8 +421,8 @@ public class EventService {
     }
 
     private void promoteWaitlist(Event event) {
-        if (event.getMaxParticipants() == null) return;
-        while (participantRepository.countGoingByEvent(event.getId()) < event.getMaxParticipants()) {
+        while (event.getMaxParticipants() == null
+                || participantRepository.countGoingByEvent(event.getId()) < event.getMaxParticipants()) {
             EventParticipant next = participantRepository.findNextWaitlistedByEvent(event.getId()).orElse(null);
             if (next == null) break;
             next.setRsvpStatus("GOING");

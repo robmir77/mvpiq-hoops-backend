@@ -12,7 +12,12 @@ import java.util.UUID;
 public class ConversationRepository implements PanacheRepositoryBase<Conversation, UUID> {
 
     public List<Conversation> findByParticipantId(UUID userId) {
-        return find("SELECT DISTINCT c FROM Conversation c JOIN c.participants p WHERE p.user.id = ?1", userId).list();
+        return getEntityManager().createQuery(
+                "select distinct c from Conversation c where c.id in " +
+                "(select cp.conversation.id from ConversationParticipant cp where cp.user.id = :userId) " +
+                "order by c.createdAt desc", Conversation.class)
+                .setParameter("userId", userId)
+                .getResultList();
     }
 
     public List<Conversation> findByTitleContaining(String title) {
