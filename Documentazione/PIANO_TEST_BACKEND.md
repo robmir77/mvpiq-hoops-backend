@@ -1,0 +1,138 @@
+# Piano test backend
+
+## Scopo
+
+Costruire una suite automatica affidabile per il backend MVPiQ Hoops, che protegga le regole applicative, i contratti FE/BE, la persistenza e soprattutto i flussi workout live durante il refactoring.
+
+La fonte del codice è il branch `Validation-1.0`. Questo piano non autorizza test distruttivi o modifiche al database remoto di produzione.
+
+## Regole
+
+- I test devono essere deterministici, ripetibili e indipendenti dai servizi esterni.
+- Nessun test deve usare Neon/Supabase/Firebase/Ollama di produzione o credenziali reali.
+- I test d'integrazione con PostgreSQL devono usare un database isolato (ad esempio Testcontainers, se compatibile con l'ambiente CI) oppure un servizio PostgreSQL dedicato ai test.
+- I test devono verificare comportamenti osservabili e casi limite, non dettagli implementativi fragili.
+- Ogni correzione di bug dovrebbe aggiungere un test di regressione.
+- I test per la vecchia analisi video offline sono esclusi dalla nuova copertura destinata al prodotto; i flussi legacy saranno testati solo quanto serve a dismetterli in sicurezza.
+- La pipeline workout live, i dati workout e i servizi media condivisi devono essere preservati e coperti.
+- Non dichiarare una verifica superata se non è stato eseguito il comando corrispondente; registrare separatamente audit statici, test locali, CI e verifiche runtime.
+
+## Baseline verificata
+
+Riferimento: branch `Validation-1.0`, audit del repository e output locale condiviso il 21 dicembre 2026.
+
+| Voce | Esito |
+|---|---|
+| Sorgenti Java in `src/main` | 265 compilati con Java release 17 nell'esecuzione locale |
+| Classi Java di test | 2 |
+| Test unit/integration effettivamente eseguiti con `mvn clean test` | 1 |
+| Test superati nell'esecuzione condivisa | 1 |
+| Test falliti / errori / saltati | 0 / 0 / 0 |
+| `GreetingResourceTest` | Verificato: GET `/mvpiq`, HTTP 200 e body `Hello RESTEasy` |
+| `GreetingResourceIT` | Classe template `@QuarkusIntegrationTest`; non eseguita da `mvn clean test` |
+| Configurazione test dedicata | `src/test/resources` non presente nell'esecuzione locale |
+| CI | Workflow presente solo su evento release; imposta JDK 17 e lancia `mvn package`; non è una pipeline di test su ogni push/PR |
+
+Il POM configura Surefire e Failsafe. La proprietà `skipITs` è impostata a `true`; il comportamento effettivo dei test IT va verificato con un'esecuzione Failsafe controllata, dopo aver preparato un profilo test isolato.
+
+## Architettura della suite
+
+### Livello 1 — Unit test
+
+JUnit 5 e Mockito (o strumenti già transitivamente disponibili, da verificare prima di aggiungere dipendenze).
+
+Copertura prevista:
+- regole di business e calcoli puri;
+- validazione, mapping e conversione DTO;
+- transizioni di stato e gestione errori;
+- algoritmi e servizi workout live lato backend, solo dove esiste logica effettivamente eseguita dal BE.
+
+### Livello 2 — Service test
+
+Servizi Quarkus con dipendenze simulate:
+- workout e shot events;
+- autenticazione, autorizzazione e ownership;
+- progressi, achievement e ranking;
+- subscription/limiti;
+- notifiche e storage tramite adapter simulati.
+
+I test devono verificare anche rollback e assenza di side effect quando un'operazione fallisce.
+
+### Livello 3 — Persistence/integration test
+
+Con PostgreSQL isolato:
+- repository e query;
+- mapping delle entità, relazioni e converter;
+- vincoli e transazioni;
+- migration SQL e compatibilità dello schema.
+
+Non usare il database Neon collegato all'applicazione reale.
+
+### Livello 4 — REST e WebSocket
+
+- endpoint REST: status, payload, validazione, errori, sicurezza e ownership;
+- contratti request/response confrontati con il client mobile;
+- WebSocket workout: connessione, autorizzazione, messaggi, gestione sessione e disconnessione.
+
+### Livello 5 — End-to-end
+
+Flussi prioritari:
+1. autenticazione e profilo;
+2. avvio e completamento workout;
+3. invio e persistenza degli eventi/risultati workout;
+4. lettura dello storico e sincronizzazione;
+5. autorizzazioni tra utenti e ruoli.
+
+## Matrice iniziale delle priorità
+
+| ID | Area | Cosa proteggere | Priorità | Stato |
+|---|---|---|---|---|
+| TST-001 | Build/test harness | profilo test, isolamento configurazione, Surefire/Failsafe | P0 | Da fare |
+| TST-002 | Workout | regole e transizioni di WorkoutSession/WorkoutService | P0 | Da analizzare |
+| TST-003 | Workout REST | contratti e autorizzazioni WorkoutResource | P0 | Da analizzare |
+| TST-004 | Shot events | validazione, persistenza e collegamento alla sessione | P0 | Da analizzare |
+| TST-005 | WebSocket live | handshake, ownership, messaggi e lifecycle | P0 | Da analizzare |
+| TST-006 | Sicurezza | autenticazione, ruoli, ownership e accesso negato | P0 | Da analizzare |
+| TST-007 | Persistence | repository, converter, transazioni e migration | P1 | Da analizzare |
+| TST-008 | DTO/contratti | serializzazione e compatibilità mobile | P1 | Da analizzare |
+| TST-009 | Subscription | limiti e casi di superamento quota | P1 | Da analizzare |
+| TST-010 | Gamification | progressi, achievement e ranking | P1 | Da analizzare |
+| TST-011 | Media/storage | adapter e riferimenti media condivisi | P1 | Da analizzare |
+| TST-012 | External services | Firebase, Supabase, Ollama e client HTTP simulati | P2 | Da analizzare |
+| TST-013 | Legacy video offline | test minimi per dismissione coordinata, poi rimozione | P2 | In dismissione |
+
+Le priorità sono iniziali: verranno aggiornate dopo la lettura delle implementazioni e dei contratti FE. Non implicano che ogni area abbia già un comportamento validato.
+
+## Sequenza di realizzazione
+
+1. **Inventario e harness**: verificare dipendenze, profili, configurazione test e workflow CI; definire convenzioni e fixture.
+2. **Workout e sicurezza**: unit/service test sulle regole centrali e test REST sui casi essenziali.
+3. **Persistence**: predisporre PostgreSQL di test e verificare repository, converter, migration e transazioni.
+4. **WebSocket**: test d'integrazione dei messaggi e del ciclo di vita della sessione.
+5. **Contratti e domini secondari**: API mobile, subscription, gamification, media e notifiche.
+6. **CI e regressione**: eseguire test su push/PR, mantenere report e soglie di qualità ragionevoli.
+7. **Manutenzione**: aggiornare questa matrice a ogni intervento significativo.
+
+## Comandi di riferimento
+
+- Unit e test Quarkus: `mvn clean test`
+- Verifica package: `mvn clean verify` (solo dopo aver configurato il profilo e l'ambiente d'integrazione)
+- Esecuzione Failsafe: da definire in modo esplicito dopo aver verificato `skipITs` e i requisiti dell'integrazione.
+
+Non lanciare `mvn verify` contro servizi o database reali come scorciatoia per rendere verdi i test.
+
+## Registro delle evidenze
+
+| Data | Verifica | Ambiente | Esito |
+|---|---|---|---|
+| 2026-12-21 | `mvn clean test` | Locale, Windows 11, Oracle JDK 17.0.12, Maven 3.9.9 | 1 test superato; BUILD SUCCESS; output fornito dall'utente |
+| 2026-12-21 | Inventario statico test | GitHub, `Validation-1.0` | 2 classi test trovate: `GreetingResourceTest` e `GreetingResourceIT` |
+| 2026-12-21 | Inventario statico codice | GitHub, `Validation-1.0` | 31 REST resource, 39 classi `*Service`, 42 repository individuati dal nome file |
+
+## Limiti attuali
+
+- L'inventario è statico e basato sui percorsi del repository; non equivale a copertura test.
+- Il numero di classi di servizio è basato sul suffisso del nome file, non su una classificazione semantica completa.
+- Non è stata eseguita una build o una suite nel runtime dell'assistente.
+- Non è ancora stata verificata la disponibilità/compatibilità di Testcontainers o di un PostgreSQL CI dedicato.
+- La singola esecuzione positiva non prova il corretto funzionamento di tutte le API o dei flussi di produzione.
