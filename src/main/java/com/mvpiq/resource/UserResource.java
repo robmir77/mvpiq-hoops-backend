@@ -60,7 +60,7 @@ public class UserResource {
         String q = "%" + query.trim().toLowerCase() + "%";
 
         List<User> users = userRepository
-                .find("lower(username) like ?1 or lower(displayName) like ?1 and deletedAt is null and status = 'ACTIVE'", q)
+                .find("(lower(username) like ?1 or lower(displayName) like ?1) and deletedAt is null and status = 'ACTIVE'", q)
                 .page(0, 20)
                 .list();
 
