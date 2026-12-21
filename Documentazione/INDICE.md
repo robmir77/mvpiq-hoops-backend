@@ -40,3 +40,6 @@ Questi file non sono fonti autorevoli per endpoint, DTO, pipeline AI o configura
 - Non riprodurre credenziali, token, chiavi o valori segreti.
 - Le istruzioni operative devono essere ricavate dai file di build e configurazione correnti.
 - Ogni documento canonico deve essere completo e aggiornato (WALL-SAFE).
+
+
+- [Dismissione analisi video offline](RIMOZIONE_ANALISI_VIDEO_OFFLINE.md) — componenti rimossi, algoritmi preservati e stato delle tabelle legacy.

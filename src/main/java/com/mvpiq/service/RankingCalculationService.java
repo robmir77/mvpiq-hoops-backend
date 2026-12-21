@@ -157,9 +157,7 @@ public class RankingCalculationService {
         List<TrainingSession> sessions = trainingSessionRepository.findByUserId(playerId);
         score += sessions.size() * 5; // 5 punti per sessione
         
-        // Punti da video analysis
-        List<VideoAnalysisSession> videoSessions = videoAnalysisSessionRepository.findByUserId(playerId);
-        score += videoSessions.size() * 10; // 10 punti per analisi video
+        // Le analisi video offline sono dismesse; il punteggio usa solo fonti attive.
         
         // Punti bonus per specializzazioni (scope-specific)
         if ("ROLE".equals(rankScope) && scopeValue != null) {
@@ -245,6 +243,4 @@ public class RankingCalculationService {
     @Inject
     TrainingSessionRepository trainingSessionRepository;
     
-    @Inject
-    VideoAnalysisSessionRepository videoAnalysisSessionRepository;
 }

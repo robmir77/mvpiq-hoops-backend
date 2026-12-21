@@ -354,3 +354,32 @@ Evidenze: output PowerShell fornito dall'utente e query read-only Neon. Non sono
 ## Stato aggiornato — 21 dicembre 2026
 
 Il frontend mobile ha rimosso la feature offline `videoAnalysis` e non chiama più il backend `/api/analysis`. La pipeline REST e i relativi servizi, modelli e repository backend sono però ancora presenti in `Validation-1.0`: la loro cancellazione non è inclusa in questo aggiornamento documentale. Prima di rimuoverli, mantenere la separazione fra pipeline offline e algoritmi di parabola/metriche che potrebbero essere recuperati per il workout live FE. Non rimuovere `MediaResource`, storage generico, registrazione workout o CV/highlights.
+
+
+## Dismissione pipeline di analisi video offline — 21 dicembre 2026
+
+La pipeline backend legacy di analisi video offline è stata rimossa dal codice applicativo su `Validation-1.0`.
+
+Rimossi:
+- risorsa REST `/api/analysis` e relativi endpoint di tipi, creazione sessione, analisi e recupero risultato;
+- orchestrazione `VideoAnalysisService` / `VideoAnalysisProcessor`, elaborazione AI e estrazione frame;
+- entità e repository dedicati a sessioni, risultati, frame e tipologie di analisi;
+- DTO esclusivi della vecchia API e servizio storage dedicato al download/cancellazione dei video di analisi;
+- endpoint e DTO dei limiti subscription per `video-analysis`;
+- criteri e nuove definizioni dei badge `VIDEO_ANALYSIS_FIRST` / `VIDEO_ANALYSIS_TEN`;
+- contributo delle sessioni offline al calcolo ranking.
+
+Preservati intenzionalmente:
+- upload e consultazione media generici (`MediaResource`, `MediaService`, `VideoUploadFormDTO` e storage generico);
+- registrazione video del workout e flussi live;
+- algoritmi e componenti riutilizzabili di tracking palla, rilevamento ferro, traiettoria e metriche nel package `service/ia`, inclusi `ShotAnalysisService`, `BallTrackingService`, `TrajectoryService` e `ShotMetricsService`. Sono mantenuti come materiale tecnico da rifattorizzare/portare nel workout, non come API offline attiva.
+
+Database:
+- nessuna tabella, riga, badge già persistito o dato è stato eliminato;
+- le tabelle legacy `video_analysis_*` restano nel database fino a una migrazione separata, dopo aver verificato quale database/branch è collegato a Render;
+- eventuali badge legacy già presenti restano nei dati ma non vengono più generati né valutati dal servizio.
+
+Verifiche:
+- il commit rimuove i riferimenti Java diretti alle entità/repository eliminate;
+- compilazione e test backend devono essere confermati dalla CI prima di considerare completata la verifica;
+- nessuna build Render o smoke test runtime è dichiarato da questo intervento.

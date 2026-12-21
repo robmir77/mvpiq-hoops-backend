@@ -540,3 +540,32 @@ Tutti i rilievi `WF-003`, `WF-006` e `SF-001`–`SF-003` sono mantenuti nel back
 - Il backend offline `/api/analysis` e i relativi service/entity/repository sono ancora presenti nel branch: il FE è stato disconnesso, ma la dismissione BE non è stata eseguita in questa passata. Gli algoritmi `TrajectoryService` e `ShotMetricsService` restano da preservare/valutare per un eventuale porting FE.
 - Idempotenza del `shotId` client non implementata: richiede una migrazione DB e cutover sul database corretto; non è stato eseguito alcun DDL/DML.
 - I test mobile aggiunti non sono ancora stati eseguiti localmente; il workflow mobile è stato introdotto ma la sua prima esecuzione non risulta nei run GitHub consultati.
+
+
+## Dismissione pipeline di analisi video offline — 21 dicembre 2026
+
+La pipeline backend legacy di analisi video offline è stata rimossa dal codice applicativo su `Validation-1.0`.
+
+Rimossi:
+- risorsa REST `/api/analysis` e relativi endpoint di tipi, creazione sessione, analisi e recupero risultato;
+- orchestrazione `VideoAnalysisService` / `VideoAnalysisProcessor`, elaborazione AI e estrazione frame;
+- entità e repository dedicati a sessioni, risultati, frame e tipologie di analisi;
+- DTO esclusivi della vecchia API e servizio storage dedicato al download/cancellazione dei video di analisi;
+- endpoint e DTO dei limiti subscription per `video-analysis`;
+- criteri e nuove definizioni dei badge `VIDEO_ANALYSIS_FIRST` / `VIDEO_ANALYSIS_TEN`;
+- contributo delle sessioni offline al calcolo ranking.
+
+Preservati intenzionalmente:
+- upload e consultazione media generici (`MediaResource`, `MediaService`, `VideoUploadFormDTO` e storage generico);
+- registrazione video del workout e flussi live;
+- algoritmi e componenti riutilizzabili di tracking palla, rilevamento ferro, traiettoria e metriche nel package `service/ia`, inclusi `ShotAnalysisService`, `BallTrackingService`, `TrajectoryService` e `ShotMetricsService`. Sono mantenuti come materiale tecnico da rifattorizzare/portare nel workout, non come API offline attiva.
+
+Database:
+- nessuna tabella, riga, badge già persistito o dato è stato eliminato;
+- le tabelle legacy `video_analysis_*` restano nel database fino a una migrazione separata, dopo aver verificato quale database/branch è collegato a Render;
+- eventuali badge legacy già presenti restano nei dati ma non vengono più generati né valutati dal servizio.
+
+Verifiche:
+- il commit rimuove i riferimenti Java diretti alle entità/repository eliminate;
+- compilazione e test backend devono essere confermati dalla CI prima di considerare completata la verifica;
+- nessuna build Render o smoke test runtime è dichiarato da questo intervento.

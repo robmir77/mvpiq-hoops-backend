@@ -151,22 +151,6 @@ public class SubscriptionResource {
     }
 
     /**
-     * Get video analysis limits for user
-     */
-    @GET
-    @Path("/video-analysis-limits")
-    public Response getVideoAnalysisLimits(@PathParam("userId") UUID userId) {
-        try {
-            SubscriptionService.VideoAnalysisLimits limits = subscriptionService.getVideoAnalysisLimits(userId);
-            return Response.ok(ApiResponse.success(limits, "Video analysis limits retrieved successfully")).build();
-        } catch (Exception e) {
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving video analysis limits: " + e.getMessage()))
-                    .build();
-        }
-    }
-
-    /**
      * Check if user can create official content
      */
     @GET

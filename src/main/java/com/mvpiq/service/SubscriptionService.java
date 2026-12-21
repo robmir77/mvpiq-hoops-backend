@@ -181,26 +181,6 @@ public class SubscriptionService {
     }
 
     /**
-     * Verifica limiti di analisi video per un utente
-     */
-    public VideoAnalysisLimits getVideoAnalysisLimits(UUID userId) {
-        SubscriptionPlan plan = getUserPlan(userId);
-        
-        switch (plan) {
-            case FREE:
-                return new VideoAnalysisLimits(10, 5); // 10 analisi/mese, max 5 minuti
-            case PREMIUM:
-                return new VideoAnalysisLimits(100, 10); // 100 analisi/mese, max 10 minuti
-            case SCOUT_PRO:
-                return new VideoAnalysisLimits(500, 15); // 500 analisi/mese, max 15 minuti
-            case ADMIN:
-                return new VideoAnalysisLimits(Integer.MAX_VALUE, 30); // Illimitate, max 30 minuti
-            default:
-                return new VideoAnalysisLimits(10, 5);
-        }
-    }
-
-    /**
      * Verifica se un utente può accedere a un determinato feature
      */
     public boolean canAccessFeature(UUID userId, String feature) {
@@ -208,8 +188,6 @@ public class SubscriptionService {
         
         switch (feature.toLowerCase()) {
             case "video_upload":
-                return plan != SubscriptionPlan.FREE;
-            case "video_analysis":
                 return plan != SubscriptionPlan.FREE;
             case "advanced_analytics":
                 return plan == SubscriptionPlan.SCOUT_PRO || plan == SubscriptionPlan.ADMIN;
@@ -265,19 +243,6 @@ public class SubscriptionService {
         public int getMaxVideosPerMonth() { return maxVideosPerMonth; }
         public int getMaxFileSizeMB() { return maxFileSizeMB; }
         public int getMaxTotalMinutesPerMonth() { return maxTotalMinutesPerMonth; }
-    }
-
-    public static class VideoAnalysisLimits {
-        private final int maxAnalysesPerMonth;
-        private final int maxVideoLengthMinutes;
-
-        public VideoAnalysisLimits(int maxAnalysesPerMonth, int maxVideoLengthMinutes) {
-            this.maxAnalysesPerMonth = maxAnalysesPerMonth;
-            this.maxVideoLengthMinutes = maxVideoLengthMinutes;
-        }
-
-        public int getMaxAnalysesPerMonth() { return maxAnalysesPerMonth; }
-        public int getMaxVideoLengthMinutes() { return maxVideoLengthMinutes; }
     }
 
     public static class SubscriptionDetails {
