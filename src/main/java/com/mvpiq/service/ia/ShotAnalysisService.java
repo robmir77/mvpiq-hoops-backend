@@ -4,7 +4,7 @@ import ai.djl.modality.cv.output.Point;
 import com.mvpiq.dto.BallPointDTO;
 import com.mvpiq.dto.ShotMetricsDTO;
 import com.mvpiq.enums.AnalisysType;
-import com.mvpiq.enums.HandSide;
+
 import com.mvpiq.enums.ShotType;
 import jakarta.annotation.Nonnull;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -34,7 +34,7 @@ public class ShotAnalysisService {
     @Inject TrajectoryService trajectoryService;
     @Inject ShotMetricsService shotMetricsService;
     @Inject OverlayDrawerService overlayService;
-    @Inject PoseTrackingService poseTracker;
+
     @Inject VideoStabilizationService stabilizationService;
 
     public JsonObject analyzeShot(List<File> frames, AnalisysType analisysType) {
@@ -59,16 +59,11 @@ public class ShotAnalysisService {
         // =========================
         ctx.initScale(LOG);
 
-        // =========================
-        // 🧍 POSE
-        // =========================
-        trackPose(ctx);
 
         // =========================
         // 🎯 EVENTI TIRO
         // =========================
         detectShotEvents(ctx);
-        resolveShootingHand(ctx);
 
         // =========================
         // 🌍 FISICA (STEP CHIAVE)
@@ -337,10 +332,6 @@ public class ShotAnalysisService {
         return out;
     }
 
-    private void trackPose(ShotContext ctx) {
-        ctx.poseFrames = poseTracker.trackPose(ctx.frames);
-    }
-
     // =========================
     // EVENTS
     // =========================
@@ -375,15 +366,6 @@ public class ShotAnalysisService {
 
         if (ctx.releaseFrame >= ctx.ballNorm.size())
             ctx.releaseFrame = ctx.ballNorm.size() - 1;
-    }
-
-    private void resolveShootingHand(ShotContext ctx) {
-
-        try {
-            ctx.shootingHand = poseTracker.estimateShootingHand(ctx);
-        } catch (Exception e) {
-            ctx.shootingHand = HandSide.RIGHT;
-        }
     }
 
     private void enrichMetrics(ShotContext ctx) {
