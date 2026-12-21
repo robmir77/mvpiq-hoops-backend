@@ -43,3 +43,6 @@ Questi file non sono fonti autorevoli per endpoint, DTO, pipeline AI o configura
 
 
 - [Dismissione analisi video offline](RIMOZIONE_ANALISI_VIDEO_OFFLINE.md) — componenti rimossi, algoritmi preservati e stato delle tabelle legacy.
+
+
+- [Tabellone partita e workout manuale](NUOVE_FUNZIONALITA_TABELLONE_WORKOUT_MANUALE.md) — modello dati, API, migrazione e verifiche ancora aperte.
