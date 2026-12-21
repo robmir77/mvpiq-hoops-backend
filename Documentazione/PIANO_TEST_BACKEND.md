@@ -153,3 +153,20 @@ Non lanciare `mvn verify` contro servizi o database reali come scorciatoia per r
 ## Stato ultima esecuzione locale (21/12/2026)
 
 L'utente ha eseguito `mvn clean test` dopo il pull del commit `8422642` e l'impostazione delle tre variabili ambiente Neon. Esito: `BUILD SUCCESS`, 13 test, 0 fallimenti, 0 errori, 0 saltati; durata 3:22. Il log non mostra un handshake JDBC né query sul database: con `quarkus.hibernate-orm.database.generation=none` e test correnti, il passaggio a Neon non è ancora esercitato dai test. La query read-only eseguita separatamente tramite Neon sul branch `test-backend` ha confermato che il branch risponde a `SELECT 1`.
+
+
+## Test JDBC di connettività
+
+Aggiunto `DatabaseConnectivityTest` (`@QuarkusTest`): inietta il datasource Quarkus configurato nel profilo test, apre una connessione JDBC ed esegue esclusivamente `SELECT 1`. Verifica che la connessione sia valida e che la query restituisca una sola riga con valore 1. Non esegue DDL, DML, migration o pulizia dati.
+
+- **Locale:** legge `MVPIQ_TEST_JDBC_URL`, `MVPIQ_TEST_DB_USERNAME` e `MVPIQ_TEST_DB_PASSWORD`; l'utente deve impostarle nella sessione PowerShell puntando al branch Neon `test-backend`.
+- **GitHub Actions:** il workflow imposta esplicitamente le stesse variabili verso il servizio PostgreSQL 17 effimero del job. Non usa Neon né segreti remoti.
+- **Sicurezza operativa:** il branch Neon `test-backend` è una copia copy-on-write della produzione e contiene dati copiati non anonimizzati. Questo test è limitato a `SELECT 1`; non usarlo come destinazione per test che scrivono o cancellano dati.
+
+### Evidenze del test JDBC
+
+| Data | Verifica | Ambiente | Esito |
+|---|---|---|---|
+| 2026-12-21 | Implementazione statica di `DatabaseConnectivityTest` e configurazione esplicita CI | GitHub, `Validation-1.0` | Codice aggiunto; esecuzione locale e run CI ancora da eseguire. Nessuna prova JDBC dal PC è ancora disponibile. |
+
+Il prossimo controllo locale è `mvn clean test` con le tre variabili ambiente valorizzate per Neon `test-backend`. L'esito del nuovo test deve essere letto nel report Surefire e nel log; non basta che gli altri test siano verdi. La successiva verifica CI deve essere osservata in GitHub Actions. Un successo `SELECT 1` prova la connettività e l'esecuzione SQL di base, non la compatibilità dello schema o delle migration.
