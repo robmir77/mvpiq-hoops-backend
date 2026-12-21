@@ -32,4 +32,4 @@ Il backend usa Hibernate `database.generation=validate`; nel `pom.xml` non risul
 - Verificare serializatione JPA delle risposte GameMatch e timer, incluse richieste concorrenti.
 - Testare ownership, timer, correzioni, falli, periodo, sessione manuale, conteggi e percentuali.
 - Testare avvio Render contro lo schema aggiornato e confermare Hibernate validation.
-- Nessuna build/deploy Render è stata avviata in questa fase.
+- Il servizio Render collegato a `Validation-1.0` ha auto-deploy `On Commit`: i push hanno quindi generato deploy automatici (non manuali). Al momento della verifica, il commit `e86bd58` era live e il commit `a355373` era in build; la revisione più recente include il codice applicativo e i test descritti qui.
