@@ -65,7 +65,7 @@ public class FriendshipService {
         if (!normalized.isEmpty() && normalized.length() < 2) {
             throw new BadRequestException("Search query must contain at least 2 characters");
         }
-        List<UserFriendship> relations = friendships.findAllFor(userId);
+        List<UserFriendship> relations = friendships.findActiveRelationsFor(userId);
         Set<UUID> related = new HashSet<>();
         for (UserFriendship f : relations) {
             related.add(f.getUserLow().getId());
@@ -118,10 +118,10 @@ public class FriendshipService {
             // Reciprocal requests are accepted immediately.
             friendship.setStatus("ACCEPTED");
             friendship.setAcceptedAt(OffsetDateTime.now());
-            notifications.createNotification(requesterId, "Richiesta di amicizia accettata",
-                    recipient.getDisplayName() != null ? recipient.getDisplayName() + " ha accettato la tua richiesta." : recipient.getUsername() + " ha accettato la tua richiesta.",
+            notifications.createNotification(recipient.getId(), "Richiesta di amicizia accettata",
+                    displayName(requester) + " ha accettato la tua richiesta.",
                     NotificationType.FRIEND_REQUEST_ACCEPTED,
-                    Map.of("type", "FRIEND_REQUEST_ACCEPTED", "friendId", recipientId(requester, recipient)));
+                    Map.of("type", "FRIEND_REQUEST_ACCEPTED", "friendId", recipient.getId().toString()));
             return toRequest(friendship, recipient);
         }
         friendship.setRequester(requester);
@@ -223,10 +223,6 @@ public class FriendshipService {
 
     private String displayName(User user) {
         return user.getDisplayName() == null || user.getDisplayName().isBlank() ? user.getUsername() : user.getDisplayName();
-    }
-
-    private String recipientId(User first, User second) {
-        return first.getId().equals(second.getId()) ? second.getId().toString() : second.getId().toString();
     }
 
     private UUID lower(UUID a, UUID b) { return a.toString().compareTo(b.toString()) < 0 ? a : b; }

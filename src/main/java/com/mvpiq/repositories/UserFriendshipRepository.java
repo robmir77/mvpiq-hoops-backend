@@ -25,7 +25,7 @@ public class UserFriendshipRepository implements PanacheRepositoryBase<UserFrien
         return find("status = 'PENDING' and requester.id = ?1 order by createdAt desc", userId).list();
     }
 
-    public List<UserFriendship> findAllFor(UUID userId) {
-        return find("(userLow.id = ?1 or userHigh.id = ?1)", userId).list();
+    public List<UserFriendship> findActiveRelationsFor(UUID userId) {
+        return find("(userLow.id = ?1 or userHigh.id = ?1) and status in ('PENDING', 'ACCEPTED')", userId).list();
     }
 }
