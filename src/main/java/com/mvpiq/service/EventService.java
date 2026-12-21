@@ -289,7 +289,7 @@ public class EventService {
                     "📩 " + event.getCreator().getDisplayName() + " ti ha invitato a: " + event.getTitle());
         }
         notificationService.createNotification(targetUserId, "Invito a un evento",
-                event.getCreator().getDisplayName() + " ti ha invitato a "" + event.getTitle() + "".",
+                event.getCreator().getDisplayName() + " ti ha invitato a \"" + event.getTitle() + "\".",
                 NotificationType.EVENT_INVITATION,
                 Map.of("eventId", eventId.toString(), "action", "OPEN_EVENT"));
         return toParticipantDTO(participant);
@@ -319,8 +319,8 @@ public class EventService {
         }
         participant.setRsvpStatus(rsvpStatus);
         participant.setRespondedAt(OffsetDateTime.now());
-        if ("NOT_GOING".equals(rsvpStatus)) {
-            removeChatParticipant(event, userId);
+        if (!"GOING".equals(rsvpStatus)) {
+            if ("NOT_GOING".equals(rsvpStatus)) removeChatParticipant(event, userId);
             promoteWaitlist(event);
         }
         recalculateStatus(event);

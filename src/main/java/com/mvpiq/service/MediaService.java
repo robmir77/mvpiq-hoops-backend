@@ -26,12 +26,11 @@ public class MediaService {
     @Inject
     SupabaseStorageService storageService;
 
-    public List<MediaAssetDTO> getVideosByAthlete(UUID athleteId) {
-
-        return mediaRepo.findByOwner(athleteId)
-                .stream()
-                .map(this::toDto)
-                .toList();
+    public List<MediaAssetDTO> getVideosByAthlete(UUID athleteId, UUID requesterId) {
+        List<MediaAsset> assets = requesterId != null && requesterId.equals(athleteId)
+                ? mediaRepo.findByOwner(athleteId)
+                : mediaRepo.findPublicByOwner(athleteId);
+        return assets.stream().map(this::toDto).toList();
     }
 
     @Transactional

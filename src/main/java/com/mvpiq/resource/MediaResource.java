@@ -25,10 +25,11 @@ public class MediaResource {
     @GET
     @Path("/videos/{athleteId}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getVideos(@PathParam("athleteId") UUID athleteId) {
+    public Response getVideos(@PathParam("athleteId") UUID athleteId,
+                              @QueryParam("requesterId") UUID requesterId) {
 
         List<MediaAssetDTO> videos =
-                mediaService.getVideosByAthlete(athleteId);
+                mediaService.getVideosByAthlete(athleteId, requesterId);
 
         return Response.ok(videos).build();
     }
