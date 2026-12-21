@@ -178,8 +178,8 @@ Il prefisso `/api` è aggiunto da `apiClient`, quindi i path FE `/analysis/...` 
 - Nell'albero delle migration versionate del repository non è stata trovata una migration che crei le tabelle `video_analysis_types`, `video_analysis_sessions`, `video_analysis_frames` o `video_analysis_results`.
 - `application.properties` dichiara Hibernate `database.generation=validate`; `import.sql` è vuoto/commentato. Non è quindi dimostrato dal repository come siano state create le tabelle offline negli ambienti remoti.
 - Le migration versionate includono invece tabelle workout come `workout_frame_data` e `pose_analysis`: non sono parte delle tabelle offline.
-- `MediaAsset` è condiviso con CV/highlight. La relativa tabella e i dati remoti non sono stati ispezionati.
-- Nessun accesso al database remoto è stato effettuato; non sono noti conteggi, righe storiche, foreign key effettive, policy, trigger o procedure di retention.
+- `MediaAsset` è condiviso con CV/highlight. La tabella remota public.media_assets è stata ispezionata in Neon: 23 record; tutti hanno storage_provider=SUPABASE, storage_bucket e storage_path NULL. Il contenuto degli URL non è stato riportato né ispezionato.
+- Il database Neon WillPlayIQ / branch production è stato ispezionato in sola lettura il 21/12/2026. Tabelle, conteggi, FK, indici e trigger sono documentati nella sezione 13. Restano non verificati bucket/oggetti/policy Supabase e retention storage.
 
 **Blocco prima di qualsiasi DROP:** identificare lo schema reale e i dati delle quattro tabelle offline; verificare FK e consumer; produrre backup e piano reversibile. Nessuna migration distruttiva è autorizzata in questa fase.
 
@@ -196,7 +196,7 @@ Il prefisso `/api` è aggiunto da `apiClient`, quindi i path FE `/analysis/...` 
 
 1. Scansione ricorsiva completa dei contenuti del branch `Validation-1.0` nei due repository. Gli alberi Git sono stati letti, ma non è disponibile un clone locale e GitHub Code Search REST considera soltanto il branch predefinito; questa verifica resta aperta.
 2. Completamento della ricerca di riferimenti indiretti a `MediaAsset`, `MediaResource`, `MediaService` e storage nel codice non ancora ispezionato, nei test, negli script e nei consumer esterni.
-3. Ispezione read-only di Neon per schema, tabelle, righe, FK, indici, trigger e vincoli; ispezione Supabase per bucket, oggetti, policy e riferimenti ai path. Connessioni non ancora attive.
+3. Ispezione read-only Neon completata sul progetto WillPlayIQ (branch production); ispezione Supabase di bucket, oggetti e policy ancora bloccata: progetto MVPIQ risulta INACTIVE e non è stato riattivato.
 4. Verifica di consumer esterni e deployment: app mobile distribuite, dashboard, API gateway, job e chiamate di terze parti. I repository web e infra individuati sono vuoti e non documentano questi componenti.
 5. Esecuzione di smoke test e test d'integrazione sul flusso attuale prima di disconnettere o rimuovere schermate/API.
 6. Backup e strategia di rollback prima di qualsiasi modifica DB o storage.
@@ -207,7 +207,7 @@ Il prefisso `/api` è aggiunto da `apiClient`, quindi i path FE `/analysis/...` 
 |---|---|---|
 | 1. Riferimenti globali nei repository | **Parziale** | Alberi Git completi letti (backend 311 file; mobile 1.450 file); ispezione mirata dei percorsi offline, media, CV, workout, navigation e upload. Non è stata possibile una scansione locale ricorsiva di tutti i contenuti; GitHub Code Search non indicizza il branch Validation-1.0. |
 | 2. Consumer di MediaAsset, MediaResource, MediaService e storage | **Mappatura principale verificata** | MediaAsset/Repository sono collegati a MediaService e CV highlights; MediaResource espone upload/list video; storage generico serve anche le immagini profilo. Nessuna di queste componenti va rimossa con l'offline. Resta da certificare l'assenza di ulteriori riferimenti in tutto il codice e nei client esterni. |
-| 3. Database remoto, FK, dati e policy | **Bloccata** | Le entità offline sono presenti ma le migration versionate non creano le tabelle `video_analysis_*`; Hibernate è `validate`. Senza accesso read-only a Neon non si possono verificare tabelle, righe, FK, policy, trigger o storico. Bucket Supabase non verificato. |
+| 3. Database remoto, FK, dati e policy | **Neon verificato; Supabase storage bloccato** | Neon WillPlayIQ contiene le tabelle offline e dati storici; schema, FK, conteggi, indici e trigger verificati in sola lettura. Il progetto Supabase MVPIQ è INACTIVE: bucket, oggetti e policy non verificati. |
 | 4. Consumer esterni | **Parziale** | Ricerca repository dell'owner ha restituito mobile, backend, web e infra. I repository web e infra sono vuoti; nessun altro codice client disponibile. Non sono verificati servizi o client esterni/non versionati né versioni già distribuite. |
 
 ### 11.1 Mappatura MediaAsset e storage
@@ -224,3 +224,61 @@ Le proprietà backend dichiarano i bucket `videos`, `analysis-frames` e `profile
 - Trattare gli algoritmi di parabola e metriche come materiale da validare e selezionare, non come codice pronto per il porting.
 - Non portare il `KalmanBallFilterDTO` come sostituto del tracking live.
 - Nessuna modifica applicativa, migrazione o cancellazione eseguita. La Fase 0 non può essere dichiarata conclusa finché non vengono completate la scansione locale globale, l'ispezione read-only di Neon/Supabase e la verifica dei consumer esterni effettivamente in uso.
+
+
+## 13. Verifica read-only del database Neon — 21 dicembre 2026
+
+### 13.1 Identificazione dell'ambiente
+
+- Progetto Neon: **WillPlayIQ**, ID small-thunder-05886554, regione aws-eu-west-2, PostgreSQL 17.
+- Branch interrogato: **production**, ID br-tiny-bird-abfq3ih2, database neondb.
+- La struttura e i dati corrispondono al dominio MVPiQ Hoops (tabelle workout, shot events, CV, media e video analysis); il progetto è quindi stato identificato come database pertinente alla ricognizione.
+- Il branch risultava archiviato nell'elenco iniziale; la lettura del catalogo lo ha portato allo stato ready. Neon può riattivare un compute durante un'ispezione read-only: verificare il consumo dopo l'attività. Nessuna query DDL/DML è stata eseguita.
+
+### 13.2 Tabelle offline effettivamente presenti
+
+Le seguenti tabelle esistono nello schema public: video_analysis_types, video_analysis_sessions, video_analysis_frames, video_analysis_results e analysis_job (tabella aggiuntiva collegata alla pipeline).
+
+Conteggi rilevati con sole query COUNT(*):
+
+| Tabella | Righe |
+|---|---:|
+| video_analysis_types | 5 |
+| video_analysis_sessions | 31 |
+| video_analysis_frames | 1.345 |
+| video_analysis_results | 26 |
+| analysis_job | 0 |
+
+I 5 tipi configurati includono tre tipi basket attivi (tiro libero, tiro da metà campo, tiro da tre) e due tipi fitness non attivi.
+
+### 13.3 Stato dei dati e incoerenze
+
+- Tutte le 31 sessioni risultano nello stato UPLOADED.
+- Nessuna sessione ha processed_at valorizzato; nessuna ha error_message valorizzato o retry_count > 0.
+- Sono tuttavia presenti 26 risultati associati a 26 sessioni distinte e 1.345 frame distribuiti su tutte le 31 sessioni.
+- Non risultano righe in analysis_job.
+- Tutti i 1.345 frame_url contengono backslash e non sono URL HTTP(S), URI file: o path Unix assoluti: sono riferimenti con formato Windows/backslash. Non è stato letto il contenuto dei singoli path.
+- Questa combinazione (sessioni sempre UPLOADED, senza timestamp di processing, ma con risultati persistiti) è un'anomalia di coerenza da approfondire prima di qualsiasi strategia di retention o cancellazione. Non dimostra da sola se il processing sia avvenuto in un ambiente diverso o se lo stato non sia stato aggiornato.
+
+### 13.4 Schema, relazioni e preservazione workout/media
+
+- video_analysis_sessions.analysis_type_id riferisce video_analysis_types(id).
+- video_analysis_frames.session_id e video_analysis_results.session_id riferiscono video_analysis_sessions(id) con ON DELETE CASCADE.
+- analysis_job.session_id riferisce video_analysis_sessions(id) con ON DELETE CASCADE.
+- Non è presente una FK dichiarata da video_analysis_sessions.user_id a users.
+- media_assets contiene 23 righe: 3 exercise_demo, 4 highlight, 16 user_upload. Tutte hanno storage_provider=SUPABASE; tutte hanno storage_bucket e storage_path NULL. I campi storage_url sono valorizzati. Non è stata interrogata la destinazione effettiva degli URL.
+- media_assets è referenziata anche da exercises, messages, official_feed_items e player_cv_highlights. La FK da player_cv_highlights.media_id usa ON DELETE CASCADE; quindi cancellare media assets avrebbe effetti su CV/highlight oltre che sul dominio media.
+- Le tabelle workout workout_sessions, workout_frame_data, shot_events e pose_analysis esistono separatamente. Le relative FK collegano frame e shot agli oggetti workout. Non devono essere confuse con le tabelle offline.
+- È stato trovato un trigger applicativo solo su workout_sessions nel gruppo di tabelle ispezionato; nessun trigger non interno sulle tabelle offline, media_assets o tabelle workout rimanenti.
+
+### 13.5 Supabase Storage — verifica ancora bloccata
+
+- Progetto Supabase identificato: robmir77's Project MVPIQ, ref gnjwgcronnnzxokmuqlw, regione eu-north-1.
+- Lo stato restituito dal provider è INACTIVE.
+- Non è stata eseguita alcuna riattivazione; bucket, oggetti, policy, dimensioni e retention non sono quindi ancora verificati.
+- La configurazione backend dichiara i bucket videos, analysis-frames e profile-images; questa dichiarazione non prova che i bucket esistano oggi né che siano vuoti.
+- Per completare la verifica serve autorizzazione esplicita a riattivare il progetto Supabase, operazione che può comportare consumo/costi del servizio.
+
+### 13.6 Decisione aggiornata
+
+La verifica del database Neon è completata per schema, conteggi, FK, indici, vincoli e trigger del perimetro esaminato. La F0-03 resta **parzialmente aperta** fino all'ispezione dello storage Supabase. I dati storici non sono vuoti: le tabelle offline contengono 31 sessioni, 1.345 frame e 26 risultati. Non eseguire DROP, DELETE, UPDATE, migrazioni o pulizie degli oggetti. Prima occorrono backup, chiarimento dell'anomalia di stato e verifica di bucket/path.
