@@ -1,14 +1,18 @@
 # Tabellone partita e workout manuale
-**Branch:** `Validation-1.0` — **Stato:** modello e migrazione backend iniziali, non ancora collaudati.
+**Branch:** `Validation-1.0` — **Stato:** backend iniziale implementato, non ancora compilato o testato.
 
 ## Tabellone
-Il modello `GameMatch` conserva nomi delle squadre, punteggi, periodo, durata e tempo residuo, stato cronometro, falli per squadra e per ciascuno dei quattro periodi. Il client dovrà offrire correzione manuale e storico per atleta.
+Il modello `GameMatch` conserva nomi delle squadre, punteggi, periodo, durata e tempo residuo, stato cronometro, falli per squadra e per ciascuno dei quattro periodi. API `/api/game-matches`: create/list/detail/full update, start/stop timer, delete. L'update completo consente correzione manuale dei dati.
 
 ## Workout manuale
-Le sessioni manuali riutilizzeranno `workout_sessions` e `shot_events`, con un discriminante `session_type=MANUAL` e `shot_value=2|3`; `CAMERA` resta il default per compatibilità con le sessioni esistenti. Percentuali calcolate come realizzazioni/tentativi, distinte per valore del tiro e complessive.
+Le sessioni riutilizzano `workout_sessions` e `shot_events`, con `session_type=MANUAL` e `shot_value=2|3`; `CAMERA` resta il default per compatibilità. Gli eventi manuali richiedono shotValue 2 o 3. Percentuali da calcolare su MADE / tentativi, separate per valore e complessive.
 
 ## Migrazione
-`V20261221__manual_workout_and_game_scoreboard.sql` è additiva. Non è stata applicata a Neon/Render. Prima dell'applicazione verificare il nome fisico della tabella player e l'esistenza del vincolo shot_value per evitare collisioni.
+`V20261221__manual_workout_and_game_scoreboard.sql` è additiva. Non è stata applicata a Neon/Render. Verificare il nome fisico della tabella player e l'esistenza del vincolo prima dell'applicazione.
 
-## Da completare
-API e service del tabellone, integrazione dei tiri manuali nel service esistente, DTO, test backend, schermate FE, navigazione, test FE e aggiornamento indice/analisi tecnica. Nessuna build o deploy è stata eseguita.
+## Verifiche e completamenti
+- Compilazione Maven e test backend non ancora eseguiti.
+- Verificare serializatione JPA delle risposte GameMatch e timer, incluse richieste concorrenti.
+- Testare ownership, timer, correzioni, falli, periodo, sessione manuale, conteggi e percentuali.
+- Implementare schermate, API client, navigazione, storico e test FE.
+- Nessuna build o deploy eseguita.
