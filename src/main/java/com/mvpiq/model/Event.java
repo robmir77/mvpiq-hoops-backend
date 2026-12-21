@@ -40,6 +40,10 @@ public class Event {
     @JoinColumn(name = "location_id")
     private EventLocation location;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id", unique = true)
+    private Conversation conversation;
+
     /**
      * Tipo evento: PICKUP | TRAINING | TOURNAMENT | SOCIAL.
      */
@@ -68,6 +72,18 @@ public class Event {
      */
     @Column(name = "max_participants")
     private Integer maxParticipants;
+
+    @Column(name = "entry_fee_amount", precision = 10, scale = 2)
+    private java.math.BigDecimal entryFeeAmount;
+
+    @Column(name = "entry_fee_currency", length = 3, nullable = false)
+    private String entryFeeCurrency = "EUR";
+
+    @Column(name = "prize_description", columnDefinition = "text")
+    private String prizeDescription;
+
+    @Column(name = "allow_waitlist", nullable = false)
+    private Boolean allowWaitlist = true;
 
     /**
      * Stato dell'evento: DRAFT | OPEN | FULL | CANCELLED | COMPLETED.
