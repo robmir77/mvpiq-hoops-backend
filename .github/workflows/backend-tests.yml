@@ -17,6 +17,10 @@ jobs:
     name: Unit and Quarkus tests (JDK 17)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      MVPIQ_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/mvpiq_test
+      MVPIQ_TEST_DB_USERNAME: mvpiq_test
+      MVPIQ_TEST_DB_PASSWORD: mvpiq_test
     services:
       postgres:
         image: postgres:17
