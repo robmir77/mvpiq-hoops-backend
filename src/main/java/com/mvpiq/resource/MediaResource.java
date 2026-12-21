@@ -1,6 +1,7 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.dto.MediaAssetDTO;
+import com.mvpiq.dto.MediaUpdateRequestDTO;
 import com.mvpiq.dto.VideoUploadFormDTO;
 import com.mvpiq.service.MediaService;
 
@@ -41,8 +42,26 @@ public class MediaResource {
         System.out.println("🎥 UPLOAD ENDPOINT HIT");
 
         MediaAssetDTO saved =
-                mediaService.uploadVideo(form.file, UUID.fromString(form.userId));
+                mediaService.uploadVideo(form.file, UUID.fromString(form.userId), form.title, form.description, form.visibility, form.contentType);
 
         return Response.ok(saved).build();
+    }
+
+    @PUT
+    @Path("/media/{mediaId}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response updateMedia(@PathParam("mediaId") UUID mediaId,
+                                @QueryParam("userId") UUID userId,
+                                MediaUpdateRequestDTO request) {
+        return Response.ok(mediaService.updateMedia(userId, mediaId,
+                request.getTitle(), request.getDescription(), request.getVisibility())).build();
+    }
+
+    @DELETE
+    @Path("/media/{mediaId}")
+    public Response deleteMedia(@PathParam("mediaId") UUID mediaId, @QueryParam("userId") UUID userId) {
+        mediaService.deleteMedia(userId, mediaId);
+        return Response.noContent().build();
     }
 }

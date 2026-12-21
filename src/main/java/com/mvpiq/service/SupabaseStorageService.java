@@ -25,7 +25,10 @@ public class SupabaseStorageService {
     String profileImagesBucket;
 
     public String uploadVideo(File file, String path) {
+        return uploadVideo(file, path, "video/mp4");
+    }
 
+    public String uploadVideo(File file, String path, String contentType) {
         try {
 
             HttpClient client = HttpClient.newHttpClient();
@@ -34,7 +37,7 @@ public class SupabaseStorageService {
                     .uri(URI.create(supabaseUrl + "/storage/v1/object/" + bucket + "/" + path))
                     .header("Authorization", "Bearer " + serviceKey)
                     .header("apikey", serviceKey)
-                    .header("Content-Type", "video/mp4")
+                    .header("Content-Type", contentType == null ? "video/mp4" : contentType)
                     .PUT(HttpRequest.BodyPublishers.ofFile(file.toPath()))
                     .build();
 
@@ -47,6 +50,23 @@ public class SupabaseStorageService {
 
             return supabaseUrl + "/storage/v1/object/public/" + bucket + "/" + path;
 
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public void deleteVideo(String path) {
+        try {
+            HttpClient client = HttpClient.newHttpClient();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + bucket + "/" + path))
+                    .header("Authorization", "Bearer " + serviceKey)
+                    .header("apikey", serviceKey)
+                    .DELETE().build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200 && response.statusCode() != 204) {
+                throw new RuntimeException("Delete failed: " + response.body());
+            }
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

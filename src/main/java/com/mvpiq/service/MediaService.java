@@ -10,6 +10,9 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
 import java.io.File;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.NotFoundException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -32,36 +35,49 @@ public class MediaService {
     }
 
     @Transactional
-    public MediaAssetDTO uploadVideo(File file, UUID userId) {
-
-        String fileName = file.getName();
-        System.out.println("Uploaded file name: " + fileName);
-
-        String extension = "";
-        int dotIndex = fileName.lastIndexOf(".");
-
-        if (dotIndex != -1) {
-            extension = fileName.substring(dotIndex);
-        }
-
-        if (extension.isEmpty()) {
-            extension = ".mp4";
-        }
-
+    public MediaAssetDTO uploadVideo(File file, UUID userId, String title, String description, String visibility, String contentType) {
+        if (file == null || !file.isFile() || file.length() == 0) throw new BadRequestException("Video file is empty");
+        if (file.length() > 10L * 1024 * 1024) throw new BadRequestException("Video exceeds the 10 MB upload limit");
+        String mime = contentType == null || contentType.isBlank() ? "video/mp4" : contentType;
+        if (!mime.startsWith("video/")) throw new BadRequestException("Only video files are supported");
+        String safeName = file.getName() == null ? "video.mp4" : file.getName();
+        String extension = safeName.contains(".") ? safeName.substring(safeName.lastIndexOf('.')) : ".mp4";
         String path = userId + "/" + UUID.randomUUID() + extension;
-
-        String publicUrl = storageService.uploadVideo(file, path);
-
+        String publicUrl = storageService.uploadVideo(file, path, mime);
+        String safeVisibility = visibility == null || visibility.isBlank() ? "PRIVATE" : visibility.toUpperCase();
+        if (!List.of("PRIVATE", "PUBLIC", "FRIENDS").contains(safeVisibility)) throw new BadRequestException("Invalid media visibility");
         MediaAsset entity = MediaAsset.builder()
-                .ownerId(userId)
-                .storageUrl(publicUrl)
-                .mediaType(MediaType.user_upload.toString())
-                .createdAt(OffsetDateTime.now())
-                .build();
-
+                .ownerId(userId).title(title).description(description).storageUrl(publicUrl)
+                .mediaType(MediaType.user_upload.toString()).mimeType(mime).fileSizeBytes(file.length())
+                .visibility(safeVisibility).storageProvider("SUPABASE").storageBucket("videos").storagePath(path)
+                .createdAt(OffsetDateTime.now()).build();
         mediaRepo.persist(entity);
-
         return toDto(entity);
+    }
+
+    @Transactional
+    public MediaAssetDTO updateMedia(UUID userId, UUID mediaId, String title, String description, String visibility) {
+        MediaAsset media = mediaRepo.findById(mediaId);
+        if (media == null) throw new NotFoundException("Media not found");
+        if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only edit your own media");
+        if (visibility != null && !List.of("PRIVATE", "PUBLIC", "FRIENDS").contains(visibility.toUpperCase())) {
+            throw new BadRequestException("Invalid media visibility");
+        }
+        media.setTitle(title);
+        media.setDescription(description);
+        if (visibility != null) media.setVisibility(visibility.toUpperCase());
+        return toDto(media);
+    }
+
+    @Transactional
+    public void deleteMedia(UUID userId, UUID mediaId) {
+        MediaAsset media = mediaRepo.findById(mediaId);
+        if (media == null) throw new NotFoundException("Media not found");
+        if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only delete your own media");
+        if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider()) && media.getStoragePath() != null) {
+            storageService.deleteVideo(media.getStoragePath());
+        }
+        mediaRepo.delete(media);
     }
 
     private MediaAssetDTO toDto(MediaAsset m) {
@@ -77,6 +93,11 @@ public class MediaService {
                 .width(m.getWidth())
                 .height(m.getHeight())
                 .isOfficial(m.getIsOfficial())
+                .ownerId(m.getOwnerId())
+                .visibility(m.getVisibility())
+                .mimeType(m.getMimeType())
+                .fileSizeBytes(m.getFileSizeBytes())
+                .createdAt(m.getCreatedAt())
                 .build();
     }
 }
