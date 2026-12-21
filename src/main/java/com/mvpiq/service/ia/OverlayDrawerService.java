@@ -5,7 +5,6 @@ import com.mvpiq.dto.KeyPointDTO;
 import com.mvpiq.dto.PoseFrameDTO;
 import com.mvpiq.dto.ShotMetricsDTO;
 import com.mvpiq.enums.HandSide;
-import jakarta.inject.Inject;
 import org.apache.commons.math3.analysis.polynomials.PolynomialFunction;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -20,9 +19,6 @@ import java.util.List;
 public class OverlayDrawerService {
 
     private static final Logger LOG = Logger.getLogger(OverlayDrawerService.class);
-
-    @Inject
-    PoseTrackingService poseTrackingService;
 
     public void drawOverlay(BufferedImage img, ShotContext ctx, int frameIndex) {
 
