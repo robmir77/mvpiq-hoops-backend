@@ -138,6 +138,17 @@ public class WorkoutResource {
                 .build();
     }
 
+    @DELETE
+    @Path("/sessions/{sessionId}/shots/{shotId}")
+    @RolesAllowed({"PLAYER", "TRAINER"})
+    public Response deleteShotEvent(
+            @PathParam("sessionId") UUID sessionId,
+            @PathParam("shotId") UUID shotId,
+            @QueryParam("userId") UUID userId) {
+        workoutService.deleteShotEvent(sessionId, shotId, userId);
+        return Response.noContent().build();
+    }
+
     @POST
     @Path("/sessions/{sessionId}/calibration")
     @RolesAllowed({"PLAYER", "TRAINER"})

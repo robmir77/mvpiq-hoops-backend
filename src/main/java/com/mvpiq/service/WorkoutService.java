@@ -172,6 +172,22 @@ public class WorkoutService {
     }
 
     @Transactional
+    public void deleteShotEvent(UUID sessionId, UUID shotId, UUID playerId) {
+        WorkoutSession session = workoutSessionRepository.findByIdAndPlayer(sessionId, playerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workout session not found"));
+        ShotEvent shot = shotEventRepository.findByIdOptional(shotId)
+                .orElseThrow(() -> new ResourceNotFoundException("Shot event not found"));
+        if (!shot.getWorkoutSession().getId().equals(sessionId)) {
+            throw new IllegalStateException("Shot event does not belong to this session");
+        }
+        if (session.getSessionType() != WorkoutSession.SessionType.MANUAL) {
+            throw new IllegalStateException("Only manual workout shots can be individually removed");
+        }
+        shotEventRepository.delete(shot);
+        updateSessionStatistics(session);
+    }
+
+    @Transactional
     public WorkoutSessionResponse saveCalibration(UUID sessionId, UUID playerId, CalibrationRequest request) {
         WorkoutSession session = workoutSessionRepository.findByIdAndPlayer(sessionId, playerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workout session not found"));
