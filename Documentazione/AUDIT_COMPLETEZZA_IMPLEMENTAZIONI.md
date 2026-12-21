@@ -264,7 +264,84 @@ La connessione JDBC e `SELECT 1` sono stati verificati dal PC verso il branch Ne
 8. Validare con il prodotto la semantica delle statistiche (pause, heat zones, streak e ultimi tiri).
 9. Solo dopo l'esito dei test, classificare ogni funzionalità come completa, parziale o incompleta e aprire interventi mirati.
 
-## 7. Regole di sicurezza dell'audit
+## 8. Altri domini: gamification, ranking, subscription e profili
+
+Questa sezione è una prima analisi statica di Resource e Service; non sostituisce il confronto completo con tutti i consumer FE né test runtime.
+
+### 8.1 Subscription
+
+**Sorgenti:** `SubscriptionResource.java`, `SubscriptionService.java`.
+
+**SUB-001 — Priorità alta, subscription simulata**
+- `isPremium()` restituisce true per ogni utente con ruolo PLAYER; il commento nel codice dichiara che è una semplificazione temporanea.
+- `upgradeToPremium()` verifica l'esistenza dell'utente e scrive un log, ma non aggiorna alcun piano o abbonamento persistito.
+- `getSubscriptionDetails()` restituisce date start/end calcolate al momento della richiesta (30 giorni prima/dopo) e `active=true`; non legge una sottoscrizione reale.
+- I limiti video sono costanti per piano; nei metodi esaminati non è presente il conteggio dell'utilizzo mensile né un controllo che blocchi il superamento dei limiti.
+- `canAccessFeature()` valuta ruolo/piano simulato, non uno stato di pagamento.
+- Azione: definire esplicitamente se subscription è ancora mock/prototipo; non esporre upgrade come operazione reale e non usare questi dati per enforcement commerciale finché non esistono persistenza, provider pagamenti, webhook e controlli d'uso.
+
+### 8.2 Achievement, progress e ranking
+
+**Sorgenti:** `AchievementService.java`, `GamificationEngine.java`, `ProgressTrackingService.java`, `RankingCalculationService.java`, `GamificationResource.java`.
+
+**GAM-001 — Priorità alta, workout live non integrato con gamification/progress**
+- I servizi esaminati calcolano sessioni, progressi e punti usando `TrainingSessionRepository`.
+- Il workout live persiste invece in `WorkoutSession`; `WorkoutService` non invoca direttamente AchievementService, GamificationEngine o ProgressTrackingService.
+- Di conseguenza non è dimostrato che una sessione workout live contribuisca a achievement, streak, progressi settimanali/mensili o ranking.
+- Azione: definire se `TrainingSession` rappresenta un'entità distinta o una registrazione aggregata; integrare una sola fonte canonica senza contare due volte lo stesso allenamento.
+
+**GAM-002 — Priorità alta, streak non rappresenta giorni consecutivi**
+- `ProgressTrackingService.getCurrentStreak()` restituisce il conteggio totale dei log `DAILY_PROGRESS`.
+- `AchievementService.getStreakDays()` usa lo stesso conteggio.
+- Il numero non verifica date consecutive né deduplica i log giornalieri; i badge WEEK_STREAK/MONTH_STREAK possono quindi basarsi sul numero di log, non su una vera sequenza di giorni.
+- `GamificationEngine.checkStreak()` calcola uno streak da `TrainingSession`, ma il valore viene scritto come log `STREAK_UPDATE`; i metodi sopra non leggono tale valore.
+- Azione: definire la regola di streak (giorni calendario, fuso orario, tolleranza del giorno corrente) e usare un calcolo unico con test su date mancanti e più sessioni nello stesso giorno.
+
+**GAM-003 — Priorità media, endpoint streak non restituisce lo streak**
+- `GamificationResource.getCurrentStreak()` chiama `checkStreak()` e risponde con payload `null`, non con il valore calcolato.
+- Azione: restituire un DTO con streak corrente e, se necessario, record storico.
+
+**GAM-004 — Priorità alta, logica legacy video analysis ancora nei punteggi e badge**
+- Achievement include `VIDEO_ANALYSIS_FIRST` e `VIDEO_ANALYSIS_TEN` basati su `VideoAnalysisSessionRepository`.
+- RankingCalculationService aggiunge punti per il numero di `VideoAnalysisSession`.
+- Questo dipende dalla vecchia funzionalità offline in corso di rimozione e non riflette l'analisi tiro live del workout.
+- Azione: decidere la sostituzione funzionale prima di rimuovere tabelle/repository; non lasciare badge o ranking che dipendono da una funzione dismessa.
+
+**RANK-001 — Priorità alta, ranking per scope non implementati completamente**
+- `recalculateAllRankings()` invoca gli scope GLOBAL, COUNTRY, AGE e ROLE tutti con `scopeValue=null`.
+- `updatePlayerRankings()` aggiorna GLOBAL e ROLE con valore null; il commento dichiara che paese/età sono saltati.
+- I bonus per ruolo e paese sono valori fissi; il calcolo per età restituisce bonus statici per fascia, senza una graduatoria relativa dimostrata.
+- Il punteggio base usa sessioni `TrainingSession` e sessioni `VideoAnalysisSession`, non `WorkoutSession`.
+- Azione: specificare il significato di ogni scope, i criteri di eleggibilità e la fonte dati; fino ad allora esporre solo gli scope effettivamente calcolati.
+
+### 8.3 Autorizzazione e ownership in profili, goal, CV e trainer
+
+**SEC-004 — Priorità alta, ownership goal non verificata**
+- `GoalResource` aggiorna e cancella un goal usando solo `goalId`; non confronta il proprietario con l'identità autenticata.
+- `ProgressTrackingService.updateGoalProgress(goalId,...)` e `getGoalProgress(goalId)` non ricevono/validano il proprietario.
+- Azione: recuperare goal per ID + owner e ricavare owner dal principal; definire ruoli delegati.
+
+**SEC-005 — Priorità alta, profilo atleta modificabile tramite ID fornito**
+- `PlayerResource` aggiorna profilo e immagine cercando il player per `playerId`, senza verifica visibile che l'utente autenticato sia il proprietario o abbia ruolo amministrativo.
+- La stessa osservazione vale per il fallback JSON che imposta direttamente `avatarUrl`.
+- Azione: testare e applicare ownership server-side e autorizzazione esplicita per ogni metodo di modifica.
+
+**SEC-006 — Priorità alta, CV non vincolato al proprietario**
+- `PlayerCvResource` limita alcuni metodi a ruoli, ma `PLAYER` può invocare update/share/highlight su un `playerId` arbitrario; `PlayerCvService` non confronta il playerId con il principal.
+- In `addHighlight()`, quando viene fornito un `mediaId`, il Service recupera il MediaAsset ma non verifica che sia del player o che sia condivisibile.
+- Azione: verificare owner del CV e del MediaAsset; consentire accesso delegato solo a ruoli e relazioni esplicitamente autorizzati.
+
+**SEC-007 — Priorità alta, operazioni trainer non legate all'identità**
+- `TrainerResource` richiede autenticazione ma accetta `trainerId` nel body/query/path.
+- `TrainerService.followPlayer()` verifica che l'ID indicato abbia ruolo TRAINER, ma non che corrisponda al chiamante. Altri metodi si basano sul rapporto trainer/player o sull'ID fornito senza un controllo diretto del principal.
+- Azione: derivare trainerId dall'identità autenticata e mantenere il controllo di relazione con il giocatore.
+
+**SEC-008 — Priorità alta, gamification mutabile da chiamanti non vincolati**
+- `GamificationResource` espone check/award badge, aggiornamento punti, progress goal e inizializzazione badge senza annotazioni `@RolesAllowed` o verifica locale dell'ownership.
+- L'eventuale filtro globale non sostituisce il controllo di ruolo e proprietario sul singolo endpoint.
+- Azione: separare endpoint self-service da operazioni amministrative; impedire assegnazioni arbitrarie di badge/punti da parte di un utente ordinario.
+
+## 9. Regole di sicurezza dell'audit
 
 - Nessuna modifica al codice applicativo è stata effettuata da questo audit.
 - Nessuna scrittura o modifica a database è stata eseguita.
