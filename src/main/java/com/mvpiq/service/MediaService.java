@@ -101,7 +101,7 @@ public class MediaService {
                 .height(m.getHeight())
                 .isOfficial(m.getIsOfficial())
                 .ownerId(m.getOwnerId())
-                .ownerDisplayName(userRepository.findById(m.getOwnerId()) != null ? userRepository.findById(m.getOwnerId()).getDisplayName() : null)
+                .ownerDisplayName(m.getOwnerId() != null && userRepository.findById(m.getOwnerId()) != null ? userRepository.findById(m.getOwnerId()).getDisplayName() : null)
                 .visibility(m.getVisibility())
                 .mimeType(m.getMimeType())
                 .fileSizeBytes(m.getFileSizeBytes())

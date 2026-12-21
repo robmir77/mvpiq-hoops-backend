@@ -124,6 +124,12 @@ public class EventService {
         if (dto.getStartsAt() == null || !dto.getStartsAt().isAfter(OffsetDateTime.now())) {
             throw new BadRequestException("Event start must be in the future");
         }
+        if (dto.getEndsAt() != null && !dto.getEndsAt().isAfter(dto.getStartsAt())) {
+            throw new BadRequestException("Event end must be after event start");
+        }
+        if (dto.getEndsAt() != null && dto.getStartsAt() != null && !dto.getEndsAt().isAfter(dto.getStartsAt())) {
+            throw new BadRequestException("Event end must be after event start");
+        }
         if (dto.getMaxParticipants() != null && dto.getMaxParticipants() < 1) {
             throw new BadRequestException("Maximum participants must be positive");
         }
@@ -248,7 +254,7 @@ public class EventService {
     public EventParticipantDTO join(UUID userId, UUID eventId) {
         Event event = eventRepository.findActiveById(eventId).orElseThrow(NotFoundException::new);
         em.lock(event, LockModeType.PESSIMISTIC_WRITE);
-        if ("CANCELLED".equals(event.getStatus()) || "COMPLETED".equals(event.getStatus())
+        if (!List.of("OPEN", "FULL").contains(event.getStatus())
                 || !event.getStartsAt().isAfter(OffsetDateTime.now())) {
             throw new BadRequestException("Event is not open for registration");
         }
@@ -281,6 +287,10 @@ public class EventService {
         if (!event.getCreator().getId().equals(creatorId)) {
             throw new ForbiddenException("Only the creator can send invitations");
         }
+        if (!List.of("OPEN", "FULL").contains(event.getStatus())
+                || !event.getStartsAt().isAfter(OffsetDateTime.now())) {
+            throw new BadRequestException("Invitations are closed for this event");
+        }
         if (targetUserId.equals(creatorId)) throw new BadRequestException("Creator is already participating");
         if (participantRepository.existsByEventAndUser(eventId, targetUserId)) {
             throw new BadRequestException("User is already registered or invited");
@@ -306,6 +316,10 @@ public class EventService {
     public EventParticipantDTO updateRsvp(UUID userId, UUID eventId, String rsvpStatus) {
         Event event = eventRepository.findActiveById(eventId).orElseThrow(NotFoundException::new);
         em.lock(event, LockModeType.PESSIMISTIC_WRITE);
+        if (!List.of("OPEN", "FULL").contains(event.getStatus())
+                || !event.getStartsAt().isAfter(OffsetDateTime.now())) {
+            throw new BadRequestException("RSVP is closed for this event");
+        }
         EventParticipant participant = participantRepository.findByEventAndUser(eventId, userId)
                 .orElseThrow(() -> new NotFoundException("Participation not found"));
         if (!List.of("GOING", "MAYBE", "NOT_GOING").contains(rsvpStatus)) {
