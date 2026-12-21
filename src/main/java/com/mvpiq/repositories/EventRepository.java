@@ -62,6 +62,7 @@ public class EventRepository implements PanacheRepositoryBase<Event, UUID> {
         if (type != null && !type.isBlank()) {
             return find("""
                 deletedAt is null
+                and visibility = 'PUBLIC'
                 and status not in ('CANCELLED', 'DRAFT')
                 and startsAt > ?1
                 and type = ?2

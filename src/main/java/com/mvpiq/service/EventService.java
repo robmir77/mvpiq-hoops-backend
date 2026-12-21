@@ -80,9 +80,14 @@ public class EventService {
     }
 
     /** Restituisce il dettaglio di un evento con i partecipanti. */
-    public EventDTO getById(UUID eventId) {
+    public EventDTO getById(UUID eventId, UUID requesterId) {
         Event event = eventRepository.findByIdWithParticipants(eventId)
                 .orElseThrow(NotFoundException::new);
+        boolean isPublic = "PUBLIC".equals(event.getVisibility());
+        boolean isCreator = requesterId != null && event.getCreator().getId().equals(requesterId);
+        boolean isParticipant = requesterId != null
+                && participantRepository.existsByEventAndUser(eventId, requesterId);
+        if (!isPublic && !isCreator && !isParticipant) throw new NotFoundException();
         return toDTOWithParticipants(event);
     }
 

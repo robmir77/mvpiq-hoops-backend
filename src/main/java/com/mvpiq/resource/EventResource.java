@@ -57,8 +57,9 @@ public class EventResource {
 
     @GET
     @Path("/events/{eventId}")
-    public EventDTO get(@PathParam("eventId") UUID eventId) {
-        return service.getById(eventId);
+    public EventDTO get(@PathParam("eventId") UUID eventId,
+                        @QueryParam("userId") UUID userId) {
+        return service.getById(eventId, userId);
     }
 
     @GET
