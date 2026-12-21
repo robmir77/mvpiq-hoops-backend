@@ -234,7 +234,7 @@ public class EventService {
             if (!p.getUser().getId().equals(creatorId)) {
                 notificationService.createNotification(p.getUser().getId(), "Evento annullato",
                         "L'evento \"" + event.getTitle() + "\" è stato annullato.",
-                        NotificationType.EVENT_CANCELLED, Map.of("eventId", eventId.toString(), "action", "OPEN_EVENT"));
+                        NotificationType.EVENT_CANCELLED, Map.of("type", "EVENT_CANCELLED", "eventId", eventId.toString(), "action", "OPEN_EVENT"));
             }
         }
         event.setDeletedAt(OffsetDateTime.now());
@@ -306,7 +306,7 @@ public class EventService {
         notificationService.createNotification(targetUserId, "Invito a un evento",
                 event.getCreator().getDisplayName() + " ti ha invitato a \"" + event.getTitle() + "\".",
                 NotificationType.EVENT_INVITATION,
-                Map.of("eventId", eventId.toString(), "action", "OPEN_EVENT"));
+                Map.of("type", "EVENT_INVITATION", "eventId", eventId.toString(), "action", "OPEN_EVENT"));
         return toParticipantDTO(participant);
     }
 
@@ -449,7 +449,7 @@ public class EventService {
             notificationService.createNotification(next.getUser().getId(), "Posto disponibile!",
                     "Si è liberato un posto per l'evento \"" + event.getTitle() + "\". Sei stato confermato.",
                     NotificationType.EVENT_WAITLIST_PROMOTED,
-                    Map.of("eventId", event.getId().toString(), "action", "OPEN_EVENT"));
+                    Map.of("type", "EVENT_WAITLIST_PROMOTED", "eventId", event.getId().toString(), "action", "OPEN_EVENT"));
             sendEventChatMessage(event, event.getCreator(), next.getUser().getDisplayName() + " è entrato tra i partecipanti confermati.");
         }
     }
