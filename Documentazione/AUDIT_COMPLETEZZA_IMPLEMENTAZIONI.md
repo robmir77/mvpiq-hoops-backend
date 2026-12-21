@@ -529,3 +529,14 @@ Tutti i rilievi `WF-003`, `WF-006` e `SF-001`–`SF-003` sono mantenuti nel back
 - **Test richiesti:** copertura unitaria per filtro sessione, distinzione MADE/non-MADE, limite e sessione non appartenente/non trovata.
 - **Non incluso in questo intervento:** idempotenza `shotId` lato database (richiede colonna/indice e migrazione SQL applicata sul database corretto prima del deploy); contratto zone FE/BE, in corso di allineamento nel repository mobile.
 - **Verifica:** modifica sorgente preparata; build Maven e test automatici devono ancora essere eseguiti localmente/CI. Non dichiarare la correzione validata finché la pipeline non è verde.
+
+
+## Aggiornamento workout analytics e FE (21 dicembre 2026)
+
+- Hot/cold zones: il servizio verifica l'associazione sessione/player e filtra i tiri sulla sola sessione richiesta, ordinati dal più recente e limitati al numero richiesto.
+- Aggiunti test unitari per hot/cold, limite, ordinamento e sessione non valida/non posseduta.
+- Correzione contratti FE per `zones` e `hot/cold` registrata nel repository mobile.
+- CI backend: esecuzione `Backend Tests` sul commit `3333adb77eeb93ef97bd9cb7cced3fa4fe819621` completata con esito `success`.
+- Il backend offline `/api/analysis` e i relativi service/entity/repository sono ancora presenti nel branch: il FE è stato disconnesso, ma la dismissione BE non è stata eseguita in questa passata. Gli algoritmi `TrajectoryService` e `ShotMetricsService` restano da preservare/valutare per un eventuale porting FE.
+- Idempotenza del `shotId` client non implementata: richiede una migrazione DB e cutover sul database corretto; non è stato eseguito alcun DDL/DML.
+- I test mobile aggiunti non sono ancora stati eseguiti localmente; il workflow mobile è stato introdotto ma la sua prima esecuzione non risulta nei run GitHub consultati.

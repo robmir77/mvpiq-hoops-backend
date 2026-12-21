@@ -349,3 +349,8 @@ Una query read-only sul database Neon WillPlayIQ, branch `production`, database 
 ### 16.3 Stato della verifica
 
 Evidenze: output PowerShell fornito dall'utente e query read-only Neon. Non sono stati eseguiti test runtime, modifiche applicative, DDL/DML o cancellazioni. La mappa dipendenze offline resta in fase di audit e non autorizza rimozioni automatiche.
+
+
+## Stato aggiornato — 21 dicembre 2026
+
+Il frontend mobile ha rimosso la feature offline `videoAnalysis` e non chiama più il backend `/api/analysis`. La pipeline REST e i relativi servizi, modelli e repository backend sono però ancora presenti in `Validation-1.0`: la loro cancellazione non è inclusa in questo aggiornamento documentale. Prima di rimuoverli, mantenere la separazione fra pipeline offline e algoritmi di parabola/metriche che potrebbero essere recuperati per il workout live FE. Non rimuovere `MediaResource`, storage generico, registrazione workout o CV/highlights.
