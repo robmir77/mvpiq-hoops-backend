@@ -316,3 +316,36 @@ La verifica dei file di configurazione ha individuato in `application.properties
 - Motivazione tecnica già rilevata: `application.properties` contiene il riferimento `smallrye.jwt.sign.key.location=privateKey.pem`; una rimozione isolata potrebbe interrompere la firma JWT.
 - Attività futura: verificare se la chiave è reale/attiva o solo di test, quali ambienti la utilizzano, se è stata esposta nella cronologia Git e se la configurazione Render usa lo stesso materiale. Definire poi un piano controllato di rotazione/revoca e migrazione verso secret/env, con test di login e verifica dei token prima di qualsiasi rimozione.
 - Stato: **BACKLOG — DEFERRED**. Nessuna modifica al file, alla configurazione JWT o ai segreti è stata eseguita.
+
+
+
+
+## 16. Aggiornamento — dipendenze indirette e migrazione workout (21 dicembre 2026)
+
+### 16.1 Consumer backend da disaccoppiare prima della rimozione
+
+La ricerca statica eseguita localmente dall'utente sul branch `Validation-1.0` ha restituito, tra gli altri, questi riferimenti:
+- `AchievementService`: usa `VideoAnalysisSessionRepository.countByUserId` per `hasVideoAnalysis`/`getVideoAnalysisCount`.
+- `RankingCalculationService`: usa `VideoAnalysisSessionRepository.findByUserId`.
+- `SubscriptionResource` e `SubscriptionService`: espongono/gestiscono limiti relativi a video analysis.
+- `NotificationService`: contiene `sendVideoAnalysisCompletedNotification`; la ricerca fornita non ha individuato un chiamante.
+- `ShotDetectionService`: la ricerca fornita ha restituito la sola dichiarazione della classe; resta candidato orfano, non classificato come eliminabile finché non sono esclusi reflection, CDI, test, configurazione e consumer esterni.
+
+Questi riferimenti ampliano la mappa: non basta rimuovere `VideoAnalysisResource` e i servizi di processing. Prima della rimozione di `VideoAnalysisSessionRepository`/entità occorre decidere come trattare achievement, ranking e limiti subscription; verificare se la notifica è invocata indirettamente. Non modificare i contratti di subscription senza decisione funzionale.
+
+### 16.2 Migrazione camera workout non tracciata
+
+L'utente ha fornito il contenuto del file locale `src/main/resources/db/migration/V20261111__add_camera_position_to_workout_sessions.sql`. La migrazione:
+- aggiunge `workout_sessions.camera_position VARCHAR(10)` nullable;
+- aggiunge `workout_sessions.camera_device_id VARCHAR(255)` nullable;
+- aggiunge il CHECK `chk_workout_sessions_camera_position`, consentendo NULL, `back` e `front`.
+
+Il file si trova in una directory locale non tracciata da Git (`?? src/main/resources/db/`) e non va incluso nella pulizia dell'analisi offline: riguarda la configurazione fisica della camera del workout.
+
+Una query read-only sul database Neon WillPlayIQ, branch `production`, database `neondb`, ha confermato entrambe le colonne con tipi, lunghezze e nullabilità previste, e il vincolo CHECK corrispondente. Non rieseguire la migration: il vincolo SQL non è dichiarato `IF NOT EXISTS`, e lo schema è già presente. La verifica non prova quale processo abbia applicato la migration né che il database usato da Render coincida con il Neon interrogato.
+
+**Decisione:** preservare il file come migration workout; prima di aggiungerlo al branch verificare stato Git completo, convenzione/versionamento migration e provenienza. Nessuna migration è stata eseguita e nessun dato/schema è stato modificato.
+
+### 16.3 Stato della verifica
+
+Evidenze: output PowerShell fornito dall'utente e query read-only Neon. Non sono stati eseguiti test runtime, modifiche applicative, DDL/DML o cancellazioni. La mappa dipendenze offline resta in fase di audit e non autorizza rimozioni automatiche.
