@@ -121,7 +121,7 @@ public class FriendshipService {
             notifications.createNotification(recipient.getId(), "Richiesta di amicizia accettata",
                     displayName(requester) + " ha accettato la tua richiesta.",
                     NotificationType.FRIEND_REQUEST_ACCEPTED,
-                    Map.of("type", "FRIEND_REQUEST_ACCEPTED", "friendId", recipient.getId().toString()));
+                    Map.of("type", "FRIEND_REQUEST_ACCEPTED", "friendId", requester.getId().toString()));
             return toRequest(friendship, recipient);
         }
         friendship.setRequester(requester);
@@ -173,7 +173,7 @@ public class FriendshipService {
         User blocker = requireUser(blockerId);
         User blocked = requireUser(blockedId);
         if (blockerId.equals(blockedId)) throw new BadRequestException("You cannot block yourself");
-        if (!blocks.existsBetween(blockerId, blockedId)) {
+        if (blocks.findBlock(blockerId, blockedId) == null) {
             UserBlock block = new UserBlock();
             block.setBlocker(blocker);
             block.setBlocked(blocked);
