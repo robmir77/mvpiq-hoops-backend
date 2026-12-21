@@ -24,7 +24,7 @@ Riferimento: branch `Validation-1.0`, audit del repository e output locale condi
 | Voce | Esito |
 |---|---|
 | Sorgenti Java in `src/main` | 265 compilati con Java release 17 nell'esecuzione locale |
-| Classi Java di test | 2 |
+| Classi Java di test iniziali | 2 (ora 3, con la nuova classe di test unitari) |
 | Test unit/integration effettivamente eseguiti con `mvn clean test` | 1 |
 | Test superati nell'esecuzione condivisa | 1 |
 | Test falliti / errori / saltati | 0 / 0 / 0 |
@@ -87,8 +87,8 @@ Flussi prioritari:
 
 | ID | Area | Cosa proteggere | Priorità | Stato |
 |---|---|---|---|---|
-| TST-001 | Build/test harness | profilo test, isolamento configurazione, Surefire/Failsafe | P0 | Da fare |
-| TST-002 | Workout | regole e transizioni di WorkoutSession/WorkoutService | P0 | Da analizzare |
+| TST-001 | Build/test harness | profilo test, isolamento configurazione, Surefire/Failsafe | P0 | Parziale: configurazione isolata aggiunta, esecuzione da verificare |
+| TST-002 | Workout | regole e transizioni di WorkoutSession/WorkoutService | P0 | In corso: primi test unitari sui default delle entità |
 | TST-003 | Workout REST | contratti e autorizzazioni WorkoutResource | P0 | Da analizzare |
 | TST-004 | Shot events | validazione, persistenza e collegamento alla sessione | P0 | Da analizzare |
 | TST-005 | WebSocket live | handshake, ownership, messaggi e lifecycle | P0 | Da analizzare |
@@ -103,7 +103,7 @@ Flussi prioritari:
 
 Le priorità sono iniziali: verranno aggiornate dopo la lettura delle implementazioni e dei contratti FE. Non implicano che ogni area abbia già un comportamento validato.
 
-## Sequenza di realizzazione
+## Test aggiunti nel branch\n\n- \`WorkoutEntityDefaultsTest\`: 4 test JUnit puri per i default del builder di \`WorkoutSession\`, \`WorkoutFrameData\` e \`ShotEvent\`, e per l'aggiornamento di \`updatedAt\` in \`WorkoutSession.preUpdate()\`.\n- Le entità interessate usano ora \`@Builder.Default\` per i campi con inizializzazioni che devono sopravvivere al builder.\n- La configurazione \`src/test/resources/application.properties\` evita di ereditare l'URL del database di produzione e reindirizza le integrazioni esterne a endpoint locali fittizi. Il datasource di test è configurato su \`127.0.0.1:5433/mvpiq_test\`, senza creazione/validazione automatica dello schema.\n- **Stato esecuzione:** i nuovi test e la nuova configurazione sono stati aggiunti al repository remoto, ma non sono ancora stati eseguiti in locale. Non considerarli verdi finché non viene condiviso il risultato di \`mvn clean test\`.\n\n## Sequenza di realizzazione
 
 1. **Inventario e harness**: verificare dipendenze, profili, configurazione test e workflow CI; definire convenzioni e fixture.
 2. **Workout e sicurezza**: unit/service test sulle regole centrali e test REST sui casi essenziali.
