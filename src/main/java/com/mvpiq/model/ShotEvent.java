@@ -80,6 +80,7 @@ public class ShotEvent {
     private List<RawPoseFrame> rawPoseFrames;
 
     @Column(name = "created_at", nullable = false)
+    @Builder.Default
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
     public enum ShotResult {
