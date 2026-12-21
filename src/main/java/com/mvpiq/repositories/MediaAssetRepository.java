@@ -17,4 +17,8 @@ public class MediaAssetRepository implements PanacheRepositoryBase<MediaAsset, U
     public List<MediaAsset> findPublicByOwner(UUID ownerId) {
         return find("ownerId = ?1 and visibility = 'PUBLIC' order by createdAt desc", ownerId).list();
     }
+
+    public List<MediaAsset> findPublic() {
+        return find("visibility = 'PUBLIC' order by createdAt desc").page(0, 100).list();
+    }
 }

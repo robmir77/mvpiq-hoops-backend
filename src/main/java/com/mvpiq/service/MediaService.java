@@ -4,6 +4,7 @@ import com.mvpiq.dto.MediaAssetDTO;
 import com.mvpiq.model.MediaAsset;
 import com.mvpiq.enums.MediaType;
 import com.mvpiq.repositories.MediaAssetRepository;
+import com.mvpiq.repositories.UserRepository;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -25,6 +26,13 @@ public class MediaService {
 
     @Inject
     SupabaseStorageService storageService;
+
+    @Inject
+    UserRepository userRepository;
+
+    public List<MediaAssetDTO> getPublicVideos() {
+        return mediaRepo.findPublic().stream().map(this::toDto).toList();
+    }
 
     public List<MediaAssetDTO> getVideosByAthlete(UUID athleteId, UUID requesterId) {
         List<MediaAsset> assets = requesterId != null && requesterId.equals(athleteId)
@@ -93,6 +101,7 @@ public class MediaService {
                 .height(m.getHeight())
                 .isOfficial(m.getIsOfficial())
                 .ownerId(m.getOwnerId())
+                .ownerDisplayName(userRepository.findById(m.getOwnerId()) != null ? userRepository.findById(m.getOwnerId()).getDisplayName() : null)
                 .visibility(m.getVisibility())
                 .mimeType(m.getMimeType())
                 .fileSizeBytes(m.getFileSizeBytes())

@@ -34,6 +34,13 @@ public class MediaResource {
         return Response.ok(videos).build();
     }
 
+    @GET
+    @Path("/media/public")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getPublicMedia() {
+        return Response.ok(mediaService.getPublicVideos()).build();
+    }
+
     @POST
     @Path("/videos/upload")
     @Consumes(MediaType.MULTIPART_FORM_DATA)

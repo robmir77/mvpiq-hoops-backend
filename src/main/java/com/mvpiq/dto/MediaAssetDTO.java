@@ -23,6 +23,7 @@ public class MediaAssetDTO {
     private Integer height;
     private Boolean isOfficial;
     private UUID ownerId;
+    private String ownerDisplayName;
     private String visibility;
     private String mimeType;
     private Long fileSizeBytes;
