@@ -18,7 +18,11 @@ public class GameMatchService {
   GameMatch m=GameMatch.builder().player(p).homeTeam(r.getHomeTeam().trim()).awayTeam(r.getAwayTeam().trim()).periodSeconds(seconds).remainingSeconds(seconds).build();
   matches.persist(m);return m;
  }
- public List<GameMatch> list(UUID playerId){return matches.findByPlayer(playerId);}
+ @Transactional public List<GameMatch> list(UUID playerId){
+  List<GameMatch> playerMatches=matches.findByPlayer(playerId);
+  playerMatches.forEach(this::syncClock);
+  return playerMatches;
+ }
  @Transactional public GameMatch get(UUID id,UUID playerId){GameMatch m=owned(id,playerId);syncClock(m);return m;}
  @Transactional public GameMatch update(UUID id,UUID playerId,GameMatchUpdateRequest r){
   GameMatch m=owned(id,playerId);syncClock(m);
