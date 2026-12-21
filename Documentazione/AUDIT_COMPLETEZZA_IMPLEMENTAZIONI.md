@@ -569,3 +569,32 @@ Verifiche:
 - il commit rimuove i riferimenti Java diretti alle entità/repository eliminate;
 - compilazione e test backend devono essere confermati dalla CI prima di considerare completata la verifica;
 - nessuna build Render o smoke test runtime è dichiarato da questo intervento.
+
+## Nuove funzionalità — tabellone partita e workout manuale (21 dicembre 2026)
+
+**Branch:** `Validation-1.0`.
+
+### Tabellone partita
+- Implementati entity `GameMatch`, repository, service, resource REST e DTO di risposta dedicato.
+- API `/api/game-matches`: creazione, elenco, dettaglio, aggiornamento completo, avvio/arresto cronometro ed eliminazione.
+- Persistiti nomi squadre, punteggi, periodo, durata/tempo residuo, stato cronometro e falli distinti per squadra e per ciascuno dei quattro periodi.
+- La lettura dello storico sincronizza il countdown lato backend, così il tempo residuo restituito non resta fermo al valore precedente.
+- Test unitari: countdown aggiornato nello storico e arresto automatico del timer scaduto.
+
+### Workout manuale
+- Esteso `WorkoutSession` con `session_type` (`CAMERA` default, `MANUAL`).
+- Esteso `ShotEvent` con `shot_value` opzionale; per le sessioni MANUAL il Service rifiuta eventi senza valore 2 o 3.
+- L'eliminazione individuale di un tiro è consentita soltanto nelle sessioni MANUAL e ricalcola i totali sessione.
+- Test unitari: valore tiro manuale mancante rifiutato e valore 3 accettato.
+
+### Schema Neon
+- Applicata la migrazione `V20261221__manual_workout_and_game_scoreboard.sql` al progetto `WillPlayIQ`, branch `production`, database `neondb`.
+- La migrazione è stata prima provata su branch temporaneo Neon; verificate poi sul branch production le colonne `session_type` e `shot_value`, il check constraint, la tabella `game_matches` e il relativo indice.
+- Il compute identificato dalla configurazione backend risulta associato allo stesso branch production.
+- Il backend usa Hibernate `database.generation=validate`; non è configurato Flyway/Liquibase nel `pom.xml`. La migrazione è quindi stata applicata direttamente al database e non viene eseguita automaticamente all'avvio Render.
+
+### Verifiche
+- GitHub Actions backend, run `50895127033`, commit `df4ee30edcd18103f01cce81262927c0d6f65aa2`: job `Unit and Quarkus tests (JDK 17)` concluso con successo.
+- Le verifiche CI non sostituiscono il collaudo REST end-to-end con l'app mobile.
+- Restano da verificare runtime: ownership/autorizzazione, timer sotto richieste concorrenti, aggiornamento tabellone e statistiche manuali tramite API, avvio Render con Hibernate validation.
+- Nessun deploy Render è stato avviato in questa fase.
