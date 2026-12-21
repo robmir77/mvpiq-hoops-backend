@@ -521,3 +521,11 @@ Questa sezione è una prima analisi statica di Resource e Service; non sostituis
 ## 8. Gate di sicurezza pre-produzione
 
 Tutti i rilievi `WF-003`, `WF-006` e `SF-001`–`SF-003` sono mantenuti nel backlog di sicurezza. Prima del rilascio pubblico dovranno essere completati almeno: autenticazione e ownership REST/WebSocket; verifica ruoli e registrazione; rotazione delle credenziali e delle chiavi eventualmente esposte nella cronologia Git; gestione dei segreti tramite ambiente/secret store; restrizione CORS e configurazione TLS; test automatici di autenticazione, autorizzazione, accesso incrociato fra utenti e upload/storage. Nessun rilievo è considerato risolto per il solo fatto che gli account correnti siano fittizi.
+
+
+## Correzioni funzionali workout — analytics (21 dicembre 2026)
+
+- **Hot/cold zones:** corretto il filtro che ignorava il `sessionId`. Il servizio ora verifica che la sessione appartenga al player richiesto e limita i risultati ai tiri di quella sessione; ordina i più recenti e applica il limite richiesto.
+- **Test richiesti:** copertura unitaria per filtro sessione, distinzione MADE/non-MADE, limite e sessione non appartenente/non trovata.
+- **Non incluso in questo intervento:** idempotenza `shotId` lato database (richiede colonna/indice e migrazione SQL applicata sul database corretto prima del deploy); contratto zone FE/BE, in corso di allineamento nel repository mobile.
+- **Verifica:** modifica sorgente preparata; build Maven e test automatici devono ancora essere eseguiti localmente/CI. Non dichiarare la correzione validata finché la pipeline non è verde.

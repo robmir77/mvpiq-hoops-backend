@@ -64,7 +64,7 @@ public class ShotAnalyticsResource {
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId,
             @DefaultValue("10") @QueryParam("limit") int limit) {
-        var hotShots = analyticsService.getHotZones(userId, limit);
+        var hotShots = analyticsService.getHotZones(sessionId, userId, limit);
         var hotShotResponses = hotShots.stream()
                 .map(shot -> {
                     var response = new ShotChartResponse.ShotPoint();
@@ -87,7 +87,7 @@ public class ShotAnalyticsResource {
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId,
             @DefaultValue("10") @QueryParam("limit") int limit) {
-        var coldShots = analyticsService.getColdZones(userId, limit);
+        var coldShots = analyticsService.getColdZones(sessionId, userId, limit);
         var coldShotResponses = coldShots.stream()
                 .map(shot -> {
                     var response = new ShotChartResponse.ShotPoint();

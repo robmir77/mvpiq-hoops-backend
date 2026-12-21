@@ -114,15 +114,25 @@ public class ShotAnalyticsService {
         return "THREE_POINT";
     }
 
-    public List<ShotEvent> getHotZones(UUID playerId, int limit) {
-        return shotEventRepository.findRecentShotsByPlayer(playerId, limit).stream()
+    public List<ShotEvent> getHotZones(UUID sessionId, UUID playerId, int limit) {
+        workoutSessionRepository.findByIdAndPlayer(sessionId, playerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workout session not found"));
+
+        return shotEventRepository.findByWorkoutSession(sessionId).stream()
                 .filter(s -> ShotEvent.ShotResult.MADE.equals(s.getShotResult()))
+                .sorted(Comparator.comparing(ShotEvent::getTimestampMs).reversed())
+                .limit(Math.max(0, limit))
                 .collect(Collectors.toList());
     }
 
-    public List<ShotEvent> getColdZones(UUID playerId, int limit) {
-        return shotEventRepository.findRecentShotsByPlayer(playerId, limit).stream()
-                .filter(s -> !ShotEvent.ShotResult.MADE.equals(s.getShotResult()))
+    public List<ShotEvent> getColdZones(UUID sessionId, UUID playerId, int limit) {
+        workoutSessionRepository.findByIdAndPlayer(sessionId, playerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workout session not found"));
+
+        return shotEventRepository.findByWorkoutSession(sessionId).stream()
+                .filter(s -> s.getShotResult() != null && !ShotEvent.ShotResult.MADE.equals(s.getShotResult()))
+                .sorted(Comparator.comparing(ShotEvent::getTimestampMs).reversed())
+                .limit(Math.max(0, limit))
                 .collect(Collectors.toList());
     }
 
