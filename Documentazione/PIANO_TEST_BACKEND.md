@@ -24,7 +24,7 @@ Riferimento: branch `Validation-1.0`, audit del repository e output locale condi
 | Voce | Esito |
 |---|---|
 | Sorgenti Java in `src/main` | 265 compilati con Java release 17 nell'esecuzione locale |
-| Classi Java di test | 4 (2 iniziali + 2 nuove classi) |
+| Classi Java di test | 5 dopo l'aggiunta di `DatabaseConnectivityTest` (esecuzione da confermare) |
 | Test eseguiti nell'ultima esecuzione locale condivisa (`mvn clean test`) | 13 |
 | Test superati nell'ultima esecuzione locale condivisa | 13 |
 | Test falliti / errori / saltati | 0 / 0 / 0 |
@@ -105,7 +105,15 @@ Le priorità sono iniziali: verranno aggiornate dopo la lettura delle implementa
 
 ## Test aggiunti nel branch
 
-- \`WorkoutEntityDefaultsTest\`: 4 test JUnit puri per i default del builder di \`WorkoutSession\`, \`WorkoutFrameData\` e \`ShotEvent\`, e per l'aggiornamento di \`updatedAt\` in \`WorkoutSession.preUpdate()\`.\n- \`WorkoutServiceTest\`: 8 test unitari isolati per pausa, ripresa, completamento sessione, transizioni non valide, sessione inesistente e calcolo delle statistiche workout (percentuale, medie, streak, zone e sessione vuota). I repository sono simulati con Mockito; nessun database viene usato.\n- Le entità interessate usano ora \`@Builder.Default\` per i campi con inizializzazioni che devono sopravvivere al builder.\n- Aggiunta dipendenza di test \`quarkus-junit5-mockito\` per simulare repository e dipendenze senza avviare un database.\n- La configurazione \`src/test/resources/application.properties\` evita di ereditare l'URL del database di produzione e reindirizza le integrazioni esterne a endpoint locali fittizi. Il datasource di test è configurato su \`127.0.0.1:5433/mvpiq_test\`, con pool iniziale/minimo a zero e senza creazione/validazione automatica dello schema.\n- Aggiunto workflow \`.github/workflows/backend-tests.yml\`: esegue \`mvn clean test\` su push, pull request e avvio manuale del branch \`Validation-1.0\`, con JDK 17.\n- **Prima esecuzione locale (21/12/2026):** 13 test totali, 12 superati e 1 fallito. `GreetingResourceTest` è passato ma Hibernate ha tentato una connessione a `127.0.0.1:5433`, non disponibile; questo non costituisce una verifica d'integrazione DB. Il fallimento `WorkoutServiceTest.realtimeStatsHandlesSessionWithoutShotsOrStartTime` era un confronto `BigDecimal.equals` sensibile alla scala (`0` vs `0.00`), non una discrepanza numerica. Correzione del test con `compareTo` e nuovo puntamento parametrico sono registrati nel commit successivo; esito da confermare con una seconda esecuzione.\n\n## Database Neon dedicato ai test
+- \`WorkoutEntityDefaultsTest\`: 4 test JUnit puri per i default del builder di \`WorkoutSession\`, \`WorkoutFrameData\` e \`ShotEvent\`, e per l'aggiornamento di \`updatedAt\` in \`WorkoutSession.preUpdate()\`.
+- \`WorkoutServiceTest\`: 8 test unitari isolati per pausa, ripresa, completamento sessione, transizioni non valide, sessione inesistente e calcolo delle statistiche workout (percentuale, medie, streak, zone e sessione vuota). I repository sono simulati con Mockito; nessun database viene usato.
+- Le entità interessate usano ora \`@Builder.Default\` per i campi con inizializzazioni che devono sopravvivere al builder.
+- Aggiunta dipendenza di test \`quarkus-junit5-mockito\` per simulare repository e dipendenze senza avviare un database.
+- La configurazione \`src/test/resources/application.properties\` evita di ereditare l'URL del database di produzione e reindirizza le integrazioni esterne a endpoint locali fittizi. Il datasource di test è configurato su \`127.0.0.1:5433/mvpiq_test\`, con pool iniziale/minimo a zero e senza creazione/validazione automatica dello schema.
+- Aggiunto workflow \`.github/workflows/backend-tests.yml\`: esegue \`mvn clean test\` su push, pull request e avvio manuale del branch \`Validation-1.0\`, con JDK 17.
+- **Prima esecuzione locale (21/12/2026):** 13 test totali, 12 superati e 1 fallito. `GreetingResourceTest` è passato ma Hibernate ha tentato una connessione a `127.0.0.1:5433`, non disponibile; questo non costituisce una verifica d'integrazione DB. Il fallimento `WorkoutServiceTest.realtimeStatsHandlesSessionWithoutShotsOrStartTime` era un confronto `BigDecimal.equals` sensibile alla scala (`0` vs `0.00`), non una discrepanza numerica. Correzione del test con `compareTo` e nuovo puntamento parametrico sono registrati nel commit successivo; esito da confermare con una seconda esecuzione.
+
+## Database Neon dedicato ai test
 
 Creato il branch Neon `test-backend` nel progetto esistente, figlio di `production`, con compute minimo 0.25 CU. ID branch: `br-polished-resonance-aby7zmfa`. Il branch eredita una fotografia copy-on-write dei dati di produzione al momento della creazione: è isolato dalle scritture su production, ma i dati iniziali non sono anonimizzati. Non usarlo per test distruttivi o con dati personali reali; prima di una suite d'integrazione che scriva dati occorre predisporre dati sintetici e una strategia di pulizia sul solo branch test.
 
@@ -143,7 +151,7 @@ Non lanciare `mvn verify` contro servizi o database reali come scorciatoia per r
 
 - L'inventario è statico e basato sui percorsi del repository; non equivale a copertura test.
 - Il numero di classi di servizio è basato sul suffisso del nome file, non su una classificazione semantica completa.
-- La suite locale è verde, ma i test attuali non verificano ancora l'accesso JDBC a Neon né la persistenza reale.
+- La suite locale precedente è verde (13 test). `DatabaseConnectivityTest` è stato aggiunto per verificare JDBC, ma deve ancora essere eseguito dal PC; non è ancora verificata la persistenza applicativa.
 - Neon `test-backend` è stato verificato separatamente tramite query read-only `SELECT 1`, che ha restituito database `neondb`, ruolo `neondb_owner`, PostgreSQL 17.12. Questa verifica è stata eseguita tramite il connettore Neon, non dal PC dell'utente.
 - Il workflow CI usa PostgreSQL 17 service container; non è ancora stato osservato un run GitHub Actions completato.
 - Le warning Lombok `@Builder` e la relocation della dipendenza REST Client restano non bloccanti e da trattare separatamente.
