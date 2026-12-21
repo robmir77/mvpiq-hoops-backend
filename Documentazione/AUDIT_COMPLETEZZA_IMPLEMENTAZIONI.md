@@ -341,7 +341,94 @@ Questa sezione è una prima analisi statica di Resource e Service; non sostituis
 - L'eventuale filtro globale non sostituisce il controllo di ruolo e proprietario sul singolo endpoint.
 - Azione: separare endpoint self-service da operazioni amministrative; impedire assegnazioni arbitrarie di badge/punti da parte di un utente ordinario.
 
-## 9. Regole di sicurezza dell'audit
+## 10. Scouting, esercizi, eventi, conversazioni e media
+
+### 10.1 Scouting
+
+**Sorgenti:** `ScoutResource.java`, `ScoutService.java`.
+
+**SCOUT-001 — Priorità alta, funzioni scouting placeholder**
+- `searchPlayers()` costruisce una stringa query ma non la esegue e restituisce sempre `List.of()`.
+- `getPlayerRankings()` restituisce sempre `List.of()`.
+- `getPlayerScoutProfile()` restituisce sempre `Optional.empty()`.
+- Le tre route sono esposte in `ScoutResource`; esistenza dell'endpoint non equivale a funzionalità.
+- Azione: implementare query, ranking e profilo sulla base di requisiti e dati effettivamente disponibili; aggiungere test per filtri e paginazione.
+
+**SCOUT-002 — Priorità alta, filtri salvati senza ownership**
+- Creazione riceve `scoutId` dal body e verifica soltanto che l'utente esista; non verifica ruolo SCOUT né corrispondenza col principal nel Service.
+- Update/delete/get per `filterId` non verificano che il filtro appartenga allo scout autenticato.
+- Azione: ricavare scoutId dal JWT, verificare ruolo e filtrare ogni operazione per ID + proprietario.
+
+### 10.2 Esercizi
+
+**EX-001 — Priorità alta, update/delete senza ownership**
+- `ExerciseResource` richiede autenticazione a livello classe, ma non dichiara ruoli per update/delete.
+- `ExerciseService.updateExercise()` e `deleteExercise()` recuperano l'esercizio per ID e non verificano owner.
+- La creazione accetta `ownerId` dal client; quando riceve `mediaId`, il Service collega il media senza verificarne la proprietà.
+- Azione: imporre ruoli e ownership per create/update/delete e validare proprietà/visibilità del media collegato.
+
+### 10.3 Conversazioni e messaggi
+
+**MSG-001 — Priorità alta, lettura conversazione senza controllo partecipante**
+- `ConversationResource` richiede autenticazione, ma `getConversation()`, `getConversationMessages()` e `getConversationParticipants()` non verificano che l'utente sia membro della conversazione.
+- `ConversationService.getConversationMessages()` legge direttamente per conversationId.
+- Azione: ogni lettura deve verificare membership (o permesso amministrativo/delegato) prima di restituire dati.
+
+**MSG-002 — Priorità alta, identità mittente fornita dal client**
+- `sendMessage` riceve `senderId` nel body; il Service verifica che quell'ID sia partecipante, ma non lo confronta con il principal autenticato.
+- `createConversation` accetta participantIds dal client e non riceve l'identità del creatore come parametro esplicito.
+- `addParticipant/removeParticipant` non verificano nel Service che il chiamante sia autorizzato a modificare i partecipanti.
+- Azione: usare sempre l'utente del token e definire chi può creare conversazioni, invitare e rimuovere partecipanti.
+
+**MSG-003 — Priorità media, stato lettura non implementato**
+- `ConversationResource.markAsRead()` restituisce 200 con messaggio di successo, ma è un no-op; il commento indica che il campo `read_at` non è implementato.
+- Azione: implementare stato di lettura per partecipante/messaggio oppure non dichiarare l'operazione completata.
+
+**MSG-004 — Priorità media, media allegato non associato**
+- `ConversationService.sendMessage()` ottiene un riferimento JPA a `MediaAsset` ma non lo assegna al messaggio; il commento nel codice segnala che manca repository/associazione.
+- Azione: completare la relazione e verificare ownership del media prima dell'associazione.
+
+**MSG-005 — Priorità alta, endpoint messaggi alternativo**
+- `MessageResource` espone lettura per `userId` e invio diretto da `MessageDTO.toEntity()`, senza controlli di partecipazione o ownership visibili nel Resource/Service.
+- Questo crea un secondo percorso distinto da `ConversationResource`, con regole differenti.
+- Azione: individuare i consumer FE e convergere su un solo percorso applicativo che applichi gli stessi controlli.
+
+### 10.4 Eventi
+
+**EVT-001 — Priorità alta, identità evento/RSVP demandata a ID client**
+- `EventResource` non dichiara `@Authenticated` o `@RolesAllowed` nei metodi esaminati.
+- `creatorId` e `userId` sono query parameter passati ai Service. Il Service controlla che il creatorId fornito coincida con il creatore dell'evento, ma non che corrisponda al principal autenticato.
+- Join, leave e RSVP usano l'ID utente fornito dal client.
+- Azione: derivare creator/user dal token e definire le operazioni pubbliche (lettura eventi pubblici) rispetto a quelle autenticate.
+
+**EVT-002 — Priorità media, creazione location**
+- `createLocation()` associa la location all'utente indicato, senza validare nel Service che l'utente esista né che sia autorizzato a creare location.
+- Azione: validare identità, ruolo e campi obbligatori; testare la relazione createdBy.
+
+### 10.5 Media e upload
+
+**MED-001 — Priorità alta, upload non collegato all'identità**
+- `MediaResource.uploadVideo()` legge `userId` dal form multipart e lo passa al Service; non è visibile un confronto col principal.
+- `MediaService.uploadVideo()` persiste il media per quell'ownerId e invia il file allo storage.
+- Azione: ricavare owner dal token, validare tipo/dimensione reale del file e applicare i limiti di piano se il caricamento resta una funzione supportata.
+
+**MED-002 — Priorità media, limiti subscription non applicati**
+- `SubscriptionService` restituisce limiti video nominali, ma `MediaService.uploadVideo()` non consulta il servizio subscription né conteggia l'uso mensile.
+- La configurazione base imposta anche un limite HTTP globale di 10 MB, diverso dai limiti nominali per piano.
+- Azione: definire il limite effettivo lato server, implementare quota atomica e distinguere upload generico da vecchio upload video-analysis.
+
+**MED-003 — Priorità media, content type fisso**
+- `SupabaseStorageService.uploadVideo()` invia sempre `Content-Type: video/mp4`, indipendentemente dal contenuto effettivo del file.
+- Azione: validare MIME/codec e formato ammesso, oppure dichiarare esplicitamente il solo supporto MP4.
+
+### 10.6 Training
+
+**TRN-001 — Priorità media, modello training distinto dal workout live**
+- `TrainingService` e `TrainingResource` leggono `TrainingSession`; il workout live usa `WorkoutSession`.
+- I servizi progress/gamification/ranking esaminati si basano sul primo modello, non sul secondo.
+- Azione: chiarire se sono due concetti di prodotto distinti o se le sessioni workout devono alimentare il dominio training; evitare doppio conteggio.
+
+## 11. Regole di sicurezza dell'audit
 
 - Nessuna modifica al codice applicativo è stata effettuata da questo audit.
 - Nessuna scrittura o modifica a database è stata eseguita.
