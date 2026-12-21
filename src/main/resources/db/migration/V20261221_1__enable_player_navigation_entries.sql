@@ -9,7 +9,7 @@ WHERE active = FALSE;
 INSERT INTO navigation_sections (section_key, title, description, icon, sort_order, active)
 VALUES
     ('manual_workout', 'Workout Manuale', 'Registra manualmente tiri da 2 e 3 punti senza usare la fotocamera.', 'clipboard-pen-line', 24, TRUE),
-    ('game_scoreboard', 'Tabellone', 'Gestisci il punteggio, il cronometro e i falli di una partita.', 'scoreboard', 25, TRUE)
+    ('game_scoreboard', 'Tabellone', 'Gestisci il punteggio, il cronometro e i falli di una partita.', 'clipboard-list', 25, TRUE)
 ON CONFLICT (section_key) DO UPDATE
 SET title = EXCLUDED.title,
     description = EXCLUDED.description,
