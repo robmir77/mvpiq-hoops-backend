@@ -428,7 +428,83 @@ Questa sezione è una prima analisi statica di Resource e Service; non sostituis
 - I servizi progress/gamification/ranking esaminati si basano sul primo modello, non sul secondo.
 - Azione: chiarire se sono due concetti di prodotto distinti o se le sessioni workout devono alimentare il dominio training; evitare doppio conteggio.
 
-## 11. Regole di sicurezza dell'audit
+## 12. Autenticazione, notifiche e documenti
+
+### 12.1 Autenticazione e gestione credenziali
+
+**AUTH-001 — Priorità critica, registrazione con ruolo arbitrario**
+- `RegisterDTO` espone il campo `role`.
+- `AuthService.register()` usa il ruolo richiesto dal client e crea l'assegnazione RBAC corrispondente; non limita la registrazione pubblica a PLAYER.
+- Se il ruolo richiesto esiste nel database, il flusso può assegnare ruoli privilegiati a un nuovo account.
+- Azione immediata: registrazione pubblica deve assegnare sempre PLAYER; assegnazione ruoli privilegiati deve richiedere un flusso amministrativo separato. Aggiungere test che tentino ogni ruolo.
+
+**AUTH-002 — Priorità critica, chiave privata JWT versionata**
+- Il repository contiene `src/main/resources/privateKey.pem`; la configurazione JWT fa riferimento a `privateKey.pem` per firmare token.
+- Se questa è la chiave effettiva usata da Render, chiunque abbia accesso al repository potrebbe firmare token.
+- Azione: considerare la chiave esposta, generare una nuova coppia, distribuire la chiave privata via secret store e la pubblica di verifica coerente; revocare/sostituire la coppia in modo coordinato. Non cancellare il file prima di aver predisposto la rotazione e verificato il deployment.
+
+**AUTH-003 — Priorità alta, compatibilità con password in chiaro**
+- `PasswordUtils.verifyWithSaltString()` confronta direttamente la password ricevuta con il valore salvato quando la stringa non contiene il separatore salt/hash.
+- Questo mantiene compatibilità con eventuali record legacy in chiaro e non effettua upgrade automatico dell'hash dopo login.
+- Azione: censire i record legacy senza esporre password, forzare reset o migrazione sicura e rimuovere il fallback plaintext.
+
+**AUTH-004 — Priorità alta, filtro e mapping identità da verificare**
+- `RoleBasedSecurityFilter` esegue un cast di `getUserPrincipal()` a `SecurityIdentity`; verificare con test Quarkus autenticati che il principal runtime sia compatibile.
+- I controlli path usano stringhe contenenti `/api/...`; verificare il valore effettivo di `UriInfo.getPath()` perché il path JAX-RS è normalmente relativo e senza slash iniziale.
+- `SecurityIdentityRoleMapper` non implementa nell'implementazione esaminata l'interfaccia `SecurityIdentityAugmentor`; non è dimostrato che venga invocato dalla pipeline Quarkus.
+- Azione: testare mapping subject/ruoli/attributi e ogni policy con richieste reali; evitare di affidare la sicurezza a un filtro non verificato.
+
+**AUTH-005 — Priorità alta, logout solo lato client**
+- `AuthService.logout()` è un no-op e il commento dichiara che il logout JWT è gestito lato client, senza blacklist o revoca.
+- Azione: documentare la semantica stateless e valutare refresh token/revoca se il prodotto richiede logout immediato su tutti i dispositivi.
+
+**CFG-001 — Priorità alta, configurazione TLS/CORS permissiva**
+- La configurazione base contiene `quarkus.tls.trust-all=true` e CORS con origine wildcard; la configurazione cloud eredita i valori base se non sovrascritti.
+- Azione: rimuovere trust-all in produzione e limitare CORS ai domini effettivi; verificare i client esterni prima del rilascio.
+
+### 12.2 Notifiche e device token
+
+**NTF-001 — Priorità alta, ownership notifiche**
+- `NotificationResource` è autenticata, ma le operazioni usano `userId` nel path senza confronto col principal.
+- `markAsRead()` opera per notificationId e il Service non verifica che la notifica appartenga all'utente autenticato.
+- Delete-all e read-all operano sull'userId passato dal client.
+- Azione: legare ogni operazione al principal e verificare owner della notifica.
+
+**NTF-002 — Priorità alta, ownership device token**
+- `DeviceTokenResource.registerDeviceToken()` accetta `userId` dal DTO; lettura e deactivate-all accettano userId dal path; deactivate singolo usa il token.
+- Non è dimostrato che il token appartenga all'utente autenticato. Il percorso di update di un token esistente non verifica il proprietario.
+- Azione: derivare userId dal JWT, verificare ownership per update/deactivate e non consentire a un utente di gestire token di altri.
+
+**NTF-003 — Priorità media, funzioni push parziali**
+- `NotificationService.sendSystemAnnouncementNotification()` registra soltanto un log e non crea/invia notifiche.
+- `FirebaseService` espone `initializeFirebase(String)`; nella ricognizione dei file non è stato individuato un bootstrap automatico. `NotificationService` invia push solo se `isInitialized()` è true.
+- Azione: individuare o implementare bootstrap sicuro da secret store e testare invio FCM; in assenza di bootstrap, il flusso attuale può limitarsi alla persistenza DB.
+
+### 12.3 PDF e diario atleta
+
+**PDF-001 — Priorità alta, dati pubblici e escaping HTML**
+- Il PDF pubblico valorizza `playerEmail` e il template la stampa; il CV condiviso può quindi esporre l'email anche se il profilo pubblico non prevede tale divulgazione.
+- `generateHtmlTemplate()` inserisce campi del CV e contenuti utente nell'HTML senza escaping visibile.
+- Azione: definire esplicitamente quali dati sono pubblici e fare escaping HTML contestuale prima di passarli a Playwright.
+
+**PDF-002 — Priorità media, PDF privato incompleto**
+- `buildPdfCvDTO()` valorizza nome, email, URL pubblico e shareToken con stringhe vuote; il template mostra quindi un nome placeholder e non produce un QR utile.
+- Azione: caricare i dati effettivi del player e generare il QR solo se esiste un URL condivisibile autorizzato.
+
+**JRN-001 — Priorità alta, ownership diario da legare al principal**
+- `JournalResource` non dichiara `@Authenticated`/ruoli; le route ricevono `playerId` dal path.
+- Alcuni metodi Service verificano che l'entry appartenga al playerId indicato, ma non confrontano quel playerId con il JWT; list/create usano direttamente l'ID ricevuto.
+- Azione: derivare playerId dal principal e applicare ownership su tutte le operazioni.
+
+**JRN-002 — Priorità media, contenuti personali nei log**
+- `JournalService` usa `System.out.println` per stampare valori di checklist e contenuti del diario.
+- Azione: rimuovere i log diagnostici o sostituirli con log strutturati privi di contenuti personali.
+
+**PROFILE-001 — Priorità alta, endpoint profilo duplicati**
+- `PlayerResource` e `AtletaResource` espongono percorsi differenti per leggere/modificare profili e immagini; `AtletaResource` include aggiornamento profilo e upload senza controllo di ownership visibile.
+- Azione: identificare i consumer FE, convergere su un solo percorso e centralizzare policy/ownership.
+
+## 13. Regole di sicurezza dell'audit
 
 - Nessuna modifica al codice applicativo è stata effettuata da questo audit.
 - Nessuna scrittura o modifica a database è stata eseguita.
