@@ -167,7 +167,8 @@ Repository mobile, branch `Validation-1.0`:
 - `videoAnalysis.api.ts` chiama types, sessions, analyze e result. `analyzeVideo()` è definita ma non è stata trovata nel flusso UI esaminato.
 - `VideoAnalysisResultScreen` usa `useAnalysisResult`, ma la schermata non è raggiungibile tramite la route root attualmente registrata.
 - Il client invia a `POST /analysis/analyze` anche `videoUrl` e `analysisType`, mentre `VideoAnalysisRequestDTO` backend dichiara solo `sessionId`. Mismatch non operativo nel flusso UI osservato perché la funzione non è chiamata.
-- Il tipo FE `VideoAnalysisSession` non coincide completamente con `AnalysisSessionResponseDTO` backend; il flusso corrente usa soprattutto `id` e `status`.\n- `src/features/workouts/hooks/useVideoRecording.ts` è un hook distinto relativo alla registrazione durante il workout; i metodi start/stop sono ancora stub con warning di migrazione VisionCamera v5 e non chiamano `/videos/upload` o `/analysis/*`. Va preservato/valutato separatamente, non assimilato al vecchio recorder offline.
+- Il tipo FE `VideoAnalysisSession` non coincide completamente con `AnalysisSessionResponseDTO` backend; il flusso corrente usa soprattutto `id` e `status`.
+- `src/features/workouts/hooks/useVideoRecording.ts` è un hook distinto relativo alla registrazione durante il workout; i metodi start/stop sono ancora stub con warning di migrazione VisionCamera v5 e non chiamano `/videos/upload` o `/analysis/*`. Va preservato/valutato separatamente, non assimilato al vecchio recorder offline.
 
 Il prefisso `/api` è aggiunto da `apiClient`, quindi i path FE `/analysis/...` e `/videos/upload` corrispondono rispettivamente a `/api/analysis/...` e `/api/videos/upload`.
 
@@ -193,14 +194,29 @@ Il prefisso `/api` è aggiunto da `apiClient`, quindi i path FE `/analysis/...` 
 
 ## 10. Verifiche ancora necessarie per chiudere la Fase 0
 
-1. Ricerca globale conclusiva dei simboli e dei path su entrambi i repository (inclusi import indiretti, reflection, stringhe, test, script, CI e configurazioni), da completare con clone locale o indicizzazione code search funzionante.
-2. Verifica di tutte le referenze a `MediaAsset`, `MediaResource`, `MediaService` e ai due storage service; la relazione CV/highlight è già una dipendenza condivisa certa.
-3. Verifica delle tabelle e dei dati nel database remoto, delle FK e delle policy storage; non accessibile da questo audit statico.
-4. Verifica di consumer esterni: versioni mobile distribuite, servizi, dashboard, script, API gateway, job o chiamate di terze parti.
-5. Inventario di tutti i test: nel repository backend l'albero contiene solo i due test Greeting; non risultano test dedicati alla pipeline offline.
-6. Verifica runtime del flusso mobile e dell'API prima di disconnettere le schermate.
+1. Scansione ricorsiva completa dei contenuti del branch `Validation-1.0` nei due repository. Gli alberi Git sono stati letti, ma non è disponibile un clone locale e GitHub Code Search REST considera soltanto il branch predefinito; questa verifica resta aperta.
+2. Completamento della ricerca di riferimenti indiretti a `MediaAsset`, `MediaResource`, `MediaService` e storage nel codice non ancora ispezionato, nei test, negli script e nei consumer esterni.
+3. Ispezione read-only di Neon per schema, tabelle, righe, FK, indici, trigger e vincoli; ispezione Supabase per bucket, oggetti, policy e riferimenti ai path. Connessioni non ancora attive.
+4. Verifica di consumer esterni e deployment: app mobile distribuite, dashboard, API gateway, job e chiamate di terze parti. I repository web e infra individuati sono vuoti e non documentano questi componenti.
+5. Esecuzione di smoke test e test d'integrazione sul flusso attuale prima di disconnettere o rimuovere schermate/API.
+6. Backup e strategia di rollback prima di qualsiasi modifica DB o storage.
 
-## 11. Esito delle quattro verifiche richieste\n\n| Verifica | Esito | Evidenza / limite |\n|---|---|---|\n| 1. Riferimenti globali nei repository | **Parziale** | Alberi Git completi letti (backend 311 file; mobile 1.450 file); ispezione mirata dei percorsi offline, media, CV, workout, navigation e upload. Non è stata possibile una scansione locale ricorsiva di tutti i contenuti; GitHub Code Search non indicizza il branch Validation-1.0. |\n| 2. Consumer di MediaAsset, MediaResource, MediaService e storage | **Mappatura principale verificata** | MediaAsset/Repository sono collegati a MediaService e CV highlights; MediaResource espone upload/list video; storage generico serve anche le immagini profilo. Nessuna di queste componenti va rimossa con l'offline. Resta da certificare l'assenza di ulteriori riferimenti in tutto il codice e nei client esterni. |\n| 3. Database remoto, FK, dati e policy | **Bloccata** | Le entità offline sono presenti ma le migration versionate non creano le tabelle `video_analysis_*`; Hibernate è `validate`. Senza accesso read-only a Neon non si possono verificare tabelle, righe, FK, policy, trigger o storico. Bucket Supabase non verificato. |\n| 4. Consumer esterni | **Parziale** | Ricerca repository dell'owner ha restituito mobile, backend, web e infra. I repository web e infra sono vuoti; nessun altro codice client disponibile. Non sono verificati servizi o client esterni/non versionati né versioni già distribuite. |\n\n### 11.1 Mappatura MediaAsset e storage\n\nLa ricognizione puntuale conferma: `MediaService.uploadVideo()` crea un record `MediaAsset`; `MediaResource` espone `GET /api/videos/{athleteId}` e `POST /api/videos/upload`; `PlayerCvService.addHighlight()` crea un MediaAsset per URL esterni oppure collega un `mediaId` esistente; `PlayerCvHighlight` mantiene la relazione con `MediaAsset`; `PlayerResource` usa il servizio storage generico per le immagini profilo. Il mobile contiene `videoUpload.api.ts` soltanto nella feature videoAnalysis; il hook workout `useVideoRecording.ts` è uno stub separato e non effettua upload.\n\nLe proprietà backend dichiarano i bucket `videos`, `analysis-frames` e `profile-images`. La pipeline frame esaminata salva `frame.getAbsolutePath()` in `VideoAnalysisFrame.frameUrl`; non è stato trovato in quel percorso un upload al bucket `analysis-frames`. Il bucket e i suoi oggetti non sono stati interrogati.\n\n## 12. Decisioni provvisorie
+## 11. Esito delle quattro verifiche richieste
+
+| Verifica | Esito | Evidenza / limite |
+|---|---|---|
+| 1. Riferimenti globali nei repository | **Parziale** | Alberi Git completi letti (backend 311 file; mobile 1.450 file); ispezione mirata dei percorsi offline, media, CV, workout, navigation e upload. Non è stata possibile una scansione locale ricorsiva di tutti i contenuti; GitHub Code Search non indicizza il branch Validation-1.0. |
+| 2. Consumer di MediaAsset, MediaResource, MediaService e storage | **Mappatura principale verificata** | MediaAsset/Repository sono collegati a MediaService e CV highlights; MediaResource espone upload/list video; storage generico serve anche le immagini profilo. Nessuna di queste componenti va rimossa con l'offline. Resta da certificare l'assenza di ulteriori riferimenti in tutto il codice e nei client esterni. |
+| 3. Database remoto, FK, dati e policy | **Bloccata** | Le entità offline sono presenti ma le migration versionate non creano le tabelle `video_analysis_*`; Hibernate è `validate`. Senza accesso read-only a Neon non si possono verificare tabelle, righe, FK, policy, trigger o storico. Bucket Supabase non verificato. |
+| 4. Consumer esterni | **Parziale** | Ricerca repository dell'owner ha restituito mobile, backend, web e infra. I repository web e infra sono vuoti; nessun altro codice client disponibile. Non sono verificati servizi o client esterni/non versionati né versioni già distribuite. |
+
+### 11.1 Mappatura MediaAsset e storage
+
+La ricognizione puntuale conferma: `MediaService.uploadVideo()` crea un record `MediaAsset`; `MediaResource` espone `GET /api/videos/{athleteId}` e `POST /api/videos/upload`; `PlayerCvService.addHighlight()` crea un MediaAsset per URL esterni oppure collega un `mediaId` esistente; `PlayerCvHighlight` mantiene la relazione con `MediaAsset`; `PlayerResource` usa il servizio storage generico per le immagini profilo. Il mobile contiene `videoUpload.api.ts` soltanto nella feature videoAnalysis; il hook workout `useVideoRecording.ts` è uno stub separato e non effettua upload.
+
+Le proprietà backend dichiarano i bucket `videos`, `analysis-frames` e `profile-images`. La pipeline frame esaminata salva `frame.getAbsolutePath()` in `VideoAnalysisFrame.frameUrl`; non è stato trovato in quel percorso un upload al bucket `analysis-frames`. Il bucket e i suoi oggetti non sono stati interrogati.
+
+## 12. Decisioni provvisorie
 
 - Preservare integralmente workout live, analytics basate su `ShotEvent`, `PoseAnalysis` e tracking FE.
 - Preservare `MediaAsset`, repository, CV/highlight e storage generico; non cancellare `MediaResource` come effetto collaterale della dismissione offline.
