@@ -178,3 +178,19 @@ Aggiunto `DatabaseConnectivityTest` (`@QuarkusTest`): inietta il datasource Quar
 | 2026-12-21 | Implementazione statica di `DatabaseConnectivityTest` e configurazione esplicita CI | GitHub, `Validation-1.0` | Codice aggiunto; esecuzione locale e run CI ancora da eseguire. Nessuna prova JDBC dal PC è ancora disponibile. |
 
 Il prossimo controllo locale è `mvn clean test` con le tre variabili ambiente valorizzate per Neon `test-backend`. L'esito del nuovo test deve essere letto nel report Surefire e nel log; non basta che gli altri test siano verdi. La successiva verifica CI deve essere osservata in GitHub Actions. Un successo `SELECT 1` prova la connettività e l'esecuzione SQL di base, non la compatibilità dello schema o delle migration.
+
+
+### Esito esecuzione JDBC locale — 2026-12-21
+
+Eseguito dall'utente su Windows 11, branch locale `Validation-1.0`, con `mvn clean test` dopo il pull del commit `83b90f9`.
+
+- `DatabaseConnectivityTest`: 1 test superato, 0 failure, 0 error.
+- `GreetingResourceTest`: 1 superato.
+- `WorkoutEntityDefaultsTest`: 4 superati.
+- `WorkoutServiceTest`: 8 superati.
+- Totale: **14 test, 0 failure, 0 error, 0 skipped; BUILD SUCCESS**.
+- Il test JDBC ha ottenuto una connessione valida e ha eseguito `SELECT 1` con esito atteso.
+- In base alle variabili d'ambiente Neon configurate nella sessione PowerShell prima dell'esecuzione, il test verifica il collegamento al branch Neon `test-backend`. La password non viene registrata nella documentazione.
+- Durata complessiva riportata da Maven: 6:39.
+
+**Limiti:** questa prova conferma la connettività JDBC e una query SQL elementare; non verifica schema, migration, mapping ORM o operazioni di persistenza applicativa. Restano inoltre da osservare l'esecuzione CI e da analizzare il warning Hibernate relativo a `JsonbConverter`, `RawPoseFrameConverter` e `PanacheEntity`, che non ha impedito il superamento dei test.
