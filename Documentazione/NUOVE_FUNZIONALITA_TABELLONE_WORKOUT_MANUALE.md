@@ -1,7 +1,7 @@
 # Tabellone partita e workout manuale
 
 **Branch:** `Validation-1.0`  
-**Stato:** implementazione backend iniziale presente; pipeline backend precedente superata; ultima correzione al timer nello storico appena committata e in attesa di una nuova verifica CI. Migrazione applicata al database Neon `WillPlayIQ`, branch `production`, database `neondb` il 21/12/2026. Non dichiarare la funzionalità pronta per produzione prima del collaudo end-to-end.
+**Stato:** implementazione backend iniziale presente; test automatici backend superati, inclusi i nuovi test timer e shot value; migrazione applicata al database Neon `WillPlayIQ`, branch `production`, database `neondb` il 21/12/2026. Non dichiarare la funzionalità pronta per produzione prima del collaudo end-to-end.
 
 ## Tabellone
 
@@ -17,14 +17,14 @@ Le sessioni riutilizzano `workout_sessions` e `shot_events`, con `session_type=M
 
 Migrazione applicata al progetto Neon `WillPlayIQ` (`small-thunder-05886554`), branch `production` (`br-tiny-bird-abfq3ih2`), database `neondb`. La migrazione è stata prima eseguita su un branch temporaneo Neon e verificata; poi applicata al branch `production`.
 
-Verifiche post-applicazione: colonna `workout_sessions.session_type`, colonna `shot_events.shot_value`, vincolo `chk_shot_events_shot_value`, tabella `game_matches` e indice `idx_game_matches_player_created` presenti. La migrazione SQL versionata resta in `src/main/resources/db/migration/V20261221__manual_workout_and_game_scoreboard.sql`.
+Verifiche post-applicazione: colonna `workout_sessions.session_type`, colonna `shot_events.shot_value`, vincolo `chk_shot_events_shot_value`, tabella `game_matches` e indice `idx_game_matches_player_created` presenti. Il compute collegato all'URL del backend è stato verificato e risulta associato proprio al branch `production`. La migrazione SQL versionata resta in `src/main/resources/db/migration/V20261221__manual_workout_and_game_scoreboard.sql`.
 
 Il backend usa Hibernate `database.generation=validate`; nel `pom.xml` non risulta configurato Flyway/Liquibase. Quindi la migrazione è stata applicata direttamente a Neon e non viene eseguita automaticamente all'avvio Render. Lo schema è stato aggiornato prima del prossimo avvio dell'applicazione.
 
 ## Verifiche automatiche
 
-- GitHub Actions backend: job `Unit and Quarkus tests (JDK 17)` concluso con successo sul commit precedente (run 50889557283).
-- La correzione successiva alla sincronizzazione dello storico è stata committata, ma non ha ancora una pipeline associata verificata.
+- GitHub Actions backend: job `Unit and Quarkus tests (JDK 17)` concluso con successo sul commit `df4ee30edcd18103f01cce81262927c0d6f65aa2` (run 50895127033).
+- Aggiunti test unitari per il countdown sincronizzato nello storico e per la validazione del valore 2/3 dei tiri manuali.
 - Non è stato eseguito un test end-to-end con l'app mobile collegata al backend.
 
 ## Collaudo ancora necessario
