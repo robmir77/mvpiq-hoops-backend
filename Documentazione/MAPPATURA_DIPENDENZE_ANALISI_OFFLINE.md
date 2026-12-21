@@ -282,3 +282,13 @@ I 5 tipi configurati includono tre tipi basket attivi (tiro libero, tiro da met�
 ### 13.6 Decisione aggiornata
 
 La verifica del database Neon è completata per schema, conteggi, FK, indici, vincoli e trigger del perimetro esaminato. La F0-03 resta **parzialmente aperta** fino all'ispezione dello storage Supabase. I dati storici non sono vuoti: le tabelle offline contengono 31 sessioni, 1.345 frame e 26 risultati. Non eseguire DROP, DELETE, UPDATE, migrazioni o pulizie degli oggetti. Prima occorrono backup, chiarimento dell'anomalia di stato e verifica di bucket/path.
+
+
+## 14. Deployment backend Render e consumer esterni — aggiornamento 21 dicembre 2026
+
+- L'utente conferma che il backend MVPiQ Hoops è attualmente in esecuzione su Render e indica il servizio pubblico: https://mvpiq-hoops-backend-1.onrender.com/.
+- Questo è un nuovo elemento concreto per F0-04: il backend non va trattato come servizio solo locale o non deployato. Render è un ambiente di produzione/hosting da includere nella mappa dei consumer e delle dipendenze operative.
+- Il tentativo di apertura pubblica dell'URL tramite lo strumento web non ha restituito una pagina accessibile; anche una richiesta HTTP dal runtime di verifica non è riuscita per un errore DNS della rete di esecuzione. Questi limiti non dimostrano che il servizio Render sia down e non consentono di verificare health, versione deployata, route esposte, variabili d'ambiente o database effettivamente collegato.
+- L'URL base da solo non identifica gli eventuali consumer attivi: occorre controllare in Render il servizio, il commit/branch deployato, gli environment variables (senza copiarne o divulgarne i segreti), eventuali cron/background workers, custom domains e log di accesso; confrontare inoltre il base URL configurato nelle build mobile distribuite e negli eventuali client esterni.
+- Prima di dismettere endpoint offline, verificare nei log Render l'utilizzo recente delle route /api/analysis/* e /api/videos/*, distinguendo le route offline da /api/videos/* condivise con MediaResource. Non rimuovere MediaResource o upload generico.
+- Stato F0-04: **parziale**. Deployment identificato su Render sulla base della conferma dell'utente; dettagli del deployment e consumer esterni non ancora verificati. Nessuna chiamata applicativa, modifica o riavvio del servizio è stato eseguito.
