@@ -162,10 +162,10 @@ class WorkoutServiceTest {
         var stats = service(sessionRepository, shotRepository).getRealtimeStats(sessionId, playerId);
 
         assertEquals(0, stats.getShotCount());
-        assertEquals(java.math.BigDecimal.ZERO, stats.getFieldGoalPercentage());
+        assertEquals(0, stats.getFieldGoalPercentage().compareTo(java.math.BigDecimal.ZERO));
         assertEquals(0, stats.getShotStreak());
-        assertEquals(java.math.BigDecimal.ZERO, stats.getReleaseAngleAvg());
-        assertEquals(java.math.BigDecimal.ZERO, stats.getReleaseVelocityAvg());
+        assertEquals(0, stats.getReleaseAngleAvg().compareTo(java.math.BigDecimal.ZERO));
+        assertEquals(0, stats.getReleaseVelocityAvg().compareTo(java.math.BigDecimal.ZERO));
         assertEquals(0L, stats.getSessionDuration());
         assertTrue(stats.getRecentShots().isEmpty());
     }
