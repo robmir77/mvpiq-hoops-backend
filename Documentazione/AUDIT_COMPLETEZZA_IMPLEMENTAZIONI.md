@@ -129,7 +129,7 @@ Sono calcolati conteggio tiri, percentuale realizzazione, streak, medie di angol
 - `pushStats()` esiste, ma nella call-chain di `WorkoutService` esaminata non compare una chiamata dopo la registrazione del tiro.
 
 ### Rilievi
-**WF-003 — Priorità alta, sicurezza handshake da verificare**
+**WF-003 — Backlog pre-produzione, sicurezza handshake da verificare**
 - Il solo parametro query `userId` non dimostra l'identità dell'utente.
 - Il broadcast successivo usa un metodo che verifica sessione/giocatore; non è stata però dimostrata l'autorizzazione dell'handshake.
 - Verificare configurazione JWT/WebSocket e comportamento effettivo con utenti diversi prima di classificare come vulnerabilità confermata.
@@ -151,7 +151,7 @@ Sono calcolati conteggio tiri, percentuale realizzazione, streak, medie di angol
 
 ### Rilievi aggiuntivi
 
-**WF-006 — Priorità alta, identità/ownership REST**
+**WF-006 — Backlog pre-produzione, identità/ownership REST**
 - Le Resource workout ricevono `userId` dalla query string e passano tale valore ai Service.
 - I Service verificano che la sessione appartenga al player indicato, ma nei metodi esaminati non confrontano quel valore con il subject dell'identità JWT.
 - Il token emesso da `AuthService` usa l'UUID utente come `sub`; l'associazione è quindi disponibile per un controllo server-side.
@@ -214,7 +214,13 @@ Sono calcolati conteggio tiri, percentuale realizzazione, streak, medie di angol
 - `ShotRow` legge `shotResult` e `distanceFromHoop`, ma la risposta hot/cold costruita dalla Resource contiene `made` e `distance`.
 - I metodi hot/cold sono esposti sotto un path con `sessionId`, ma il Service non lo usa.
 
-## 4.2 Ulteriori verifiche sicurezza
+## 4.2 Backlog sicurezza — da completare prima della produzione
+
+**Decisione di progetto (21 dicembre 2026):** MVPiQ Hoops è ancora in sviluppo/validazione; non contiene dati reali e gli account attuali sono fittizi. Le verifiche e le correzioni di sicurezza riportate in questa sezione sono quindi backlog pre-produzione, non attività bloccanti per la prosecuzione dello sviluppo corrente. Non sono state eseguite modifiche o rotazioni di credenziali in questo intervento.
+
+La decisione non equivale a una certificazione: i rilievi restano aperti e dovranno essere chiusi, verificati con test e documentati prima dell'esposizione pubblica o dell'inserimento di dati reali.
+
+
 
 **SF-001 — Priorità alta, WebSocket senza autenticazione esplicita**
 - `WorkoutLiveSocket` non dichiara `@Authenticated` né verifica principal/token in `onOpen`; usa un `userId` ricevuto via query.
@@ -510,3 +516,8 @@ Questa sezione è una prima analisi statica di Resource e Service; non sostituis
 - Nessuna scrittura o modifica a database è stata eseguita.
 - Nessuna conclusione runtime è dedotta dalla sola lettura dei sorgenti.
 - La vecchia analisi video offline è esclusa dal perimetro del workout live e resta disciplinata dalla mappatura dedicata.
+
+
+## 8. Gate di sicurezza pre-produzione
+
+Tutti i rilievi `WF-003`, `WF-006` e `SF-001`–`SF-003` sono mantenuti nel backlog di sicurezza. Prima del rilascio pubblico dovranno essere completati almeno: autenticazione e ownership REST/WebSocket; verifica ruoli e registrazione; rotazione delle credenziali e delle chiavi eventualmente esposte nella cronologia Git; gestione dei segreti tramite ambiente/secret store; restrizione CORS e configurazione TLS; test automatici di autenticazione, autorizzazione, accesso incrociato fra utenti e upload/storage. Nessun rilievo è considerato risolto per il solo fatto che gli account correnti siano fittizi.

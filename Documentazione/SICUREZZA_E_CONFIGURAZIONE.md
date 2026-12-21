@@ -1,7 +1,12 @@
 # Sicurezza e configurazione — Backend
 
 **Branch di riferimento:** `Validation-1.0`  
-**Stato:** ricognizione delle configurazioni versionate; non è una certificazione di sicurezza né un audit di deployment.
+**Stato:** backlog sicurezza pre-produzione. Ricognizione statica; hardening e rotazioni rinviati alla fase immediatamente precedente il rilascio pubblico. Non è una certificazione di sicurezza né un audit di deployment.
+
+## Decisione e perimetro temporale
+
+Al 21 dicembre 2026 MVPiQ Hoops è in sviluppo/validazione, non contiene dati reali e gli account presenti sono fittizi. Su decisione del progetto, le attività di sicurezza di questo documento sono mantenute nel backlog e non vengono eseguite nella fase corrente. Prima della produzione, o prima di caricare dati reali/esporre pubblicamente i servizi, il backlog dovrà essere riaperto e completato integralmente. La decisione di rinvio non rende sicure le configurazioni attuali e non costituisce una deroga valida per la produzione.
+
 
 ## 1. File di configurazione individuati
 
@@ -62,7 +67,10 @@ Per ogni endpoint documentare:
 
 La sola presenza di un `userId` in query non costituisce una prova di autorizzazione corretta.
 
-## 6. Verifiche ancora aperte
+## 6. Backlog obbligatorio pre-produzione
+
+Le seguenti attività sono rinviate, non chiuse:
+
 
 - Identificare i valori sensibili presenti nella cronologia Git e completare la rotazione.
 - Mappare i profili effettivamente usati nei deployment.
