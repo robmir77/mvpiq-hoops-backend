@@ -55,6 +55,31 @@ public class SupabaseStorageService {
         }
     }
 
+    public String createSignedVideoUrl(String path, int expiresInSeconds) {
+        try {
+            HttpClient client = HttpClient.newHttpClient();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(supabaseUrl + "/storage/v1/object/sign/" + bucket + "/" + path))
+                    .header("Authorization", "Bearer " + serviceKey)
+                    .header("apikey", serviceKey)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":" + expiresInSeconds + "}"))
+                    .build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new RuntimeException("Signed URL creation failed: " + response.body());
+            }
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("\\"signedURL\\"\\s*:\\s*\\"([^\\"]+)\\"")
+                    .matcher(response.body());
+            if (!matcher.find()) throw new RuntimeException("Supabase response did not contain signedURL");
+            String signedPath = matcher.group(1).replace("\\/", "/");
+            return signedPath.startsWith("http") ? signedPath : supabaseUrl + "/storage/v1" + signedPath;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     public void deleteVideo(String path) {
         try {
             HttpClient client = HttpClient.newHttpClient();

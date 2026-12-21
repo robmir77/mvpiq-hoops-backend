@@ -31,14 +31,14 @@ public class MediaService {
     UserRepository userRepository;
 
     public List<MediaAssetDTO> getPublicVideos() {
-        return mediaRepo.findPublic().stream().map(this::toDto).toList();
+        return mediaRepo.findPublic().stream().map(asset -> toDto(asset, null)).toList();
     }
 
     public List<MediaAssetDTO> getVideosByAthlete(UUID athleteId, UUID requesterId) {
         List<MediaAsset> assets = requesterId != null && requesterId.equals(athleteId)
                 ? mediaRepo.findByOwner(athleteId)
                 : mediaRepo.findPublicByOwner(athleteId);
-        return assets.stream().map(this::toDto).toList();
+        return assets.stream().map(asset -> toDto(asset, requesterId)).toList();
     }
 
     @Transactional
@@ -59,7 +59,7 @@ public class MediaService {
                 .visibility(safeVisibility).storageProvider("SUPABASE").storageBucket("videos").storagePath(path)
                 .createdAt(OffsetDateTime.now()).build();
         mediaRepo.persist(entity);
-        return toDto(entity);
+        return toDto(entity, userId);
     }
 
     @Transactional
@@ -73,7 +73,7 @@ public class MediaService {
         media.setTitle(title);
         media.setDescription(description);
         if (visibility != null) media.setVisibility(visibility.toUpperCase());
-        return toDto(media);
+        return toDto(media, userId);
     }
 
     @Transactional
@@ -87,14 +87,20 @@ public class MediaService {
         mediaRepo.delete(media);
     }
 
-    private MediaAssetDTO toDto(MediaAsset m) {
+    private MediaAssetDTO toDto(MediaAsset m, UUID requesterId) {
+        String resolvedUrl = m.getStorageUrl();
+        if ("SUPABASE".equalsIgnoreCase(m.getStorageProvider()) && m.getStoragePath() != null
+                && ("PUBLIC".equalsIgnoreCase(m.getVisibility()) || (requesterId != null && requesterId.equals(m.getOwnerId())))) {
+            resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 86400);
+        }
+
 
         return MediaAssetDTO.builder()
                 .id(m.getId())
                 .title(m.getTitle())
                 .description(m.getDescription())
                 .mediaType(m.getMediaType())
-                .storageUrl(m.getStorageUrl())
+                .storageUrl(resolvedUrl)
                 .thumbnailUrl(m.getThumbnailUrl())
                 .durationSeconds(m.getDurationSeconds())
                 .width(m.getWidth())
