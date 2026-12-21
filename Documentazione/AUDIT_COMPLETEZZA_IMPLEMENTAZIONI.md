@@ -597,4 +597,4 @@ Verifiche:
 - GitHub Actions backend, run `50895127033`, commit `df4ee30edcd18103f01cce81262927c0d6f65aa2`: job `Unit and Quarkus tests (JDK 17)` concluso con successo.
 - Le verifiche CI non sostituiscono il collaudo REST end-to-end con l'app mobile.
 - Restano da verificare runtime: ownership/autorizzazione, timer sotto richieste concorrenti, aggiornamento tabellone e statistiche manuali tramite API, avvio Render con Hibernate validation.
-- Il servizio Render collegato a `Validation-1.0` ha auto-deploy `On Commit`: i push hanno generato deploy automatici, non manuali. Il commit `e86bd58` è diventato live; il successivo commit `a355373` era in build durante l'aggiornamento dell'audit.
+- Il servizio Render collegato a `Validation-1.0` ha auto-deploy `On Commit`: i push hanno generato deploy automatici, non manuali. Il commit `a355373` è live (deploy `dep-dckovpgb9dns73a9rfl0`) e Quarkus è partito; non risultano log ERROR. È comparso un warning JPA `HHH000342` durante il recupero dei metadati JDBC. Il compute Neon è attivo e la query diretta sul branch production riesce, ma la connettività DB dall'app Render resta da confermare con uno smoke test API.
