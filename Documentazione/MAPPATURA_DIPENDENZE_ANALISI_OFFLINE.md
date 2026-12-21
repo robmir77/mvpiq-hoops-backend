@@ -286,9 +286,12 @@ La verifica del database Neon è completata per schema, conteggi, FK, indici, vi
 
 ## 14. Deployment backend Render e consumer esterni — aggiornamento 21 dicembre 2026
 
-- L'utente conferma che il backend MVPiQ Hoops è attualmente in esecuzione su Render e indica il servizio pubblico: https://mvpiq-hoops-backend-1.onrender.com/.
-- Questo è un nuovo elemento concreto per F0-04: il backend non va trattato come servizio solo locale o non deployato. Render è un ambiente di produzione/hosting da includere nella mappa dei consumer e delle dipendenze operative.
-- Il tentativo di apertura pubblica dell'URL tramite lo strumento web non ha restituito una pagina accessibile; anche una richiesta HTTP dal runtime di verifica non è riuscita per un errore DNS della rete di esecuzione. Questi limiti non dimostrano che il servizio Render sia down e non consentono di verificare health, versione deployata, route esposte, variabili d'ambiente o database effettivamente collegato.
-- L'URL base da solo non identifica gli eventuali consumer attivi: occorre controllare in Render il servizio, il commit/branch deployato, gli environment variables (senza copiarne o divulgarne i segreti), eventuali cron/background workers, custom domains e log di accesso; confrontare inoltre il base URL configurato nelle build mobile distribuite e negli eventuali client esterni.
-- Prima di dismettere endpoint offline, verificare nei log Render l'utilizzo recente delle route /api/analysis/* e /api/videos/*, distinguendo le route offline da /api/videos/* condivise con MediaResource. Non rimuovere MediaResource o upload generico.
-- Stato F0-04: **parziale**. Deployment identificato su Render sulla base della conferma dell'utente; dettagli del deployment e consumer esterni non ancora verificati. Nessuna chiamata applicativa, modifica o riavvio del servizio è stato eseguito.
+- Servizio Render confermato dall'utente: `mvpiq-hoops-backend-1`, URL https://mvpiq-hoops-backend-1.onrender.com/.
+- L'utente ha modificato il branch di build da `main` a `Validation-1.0`.
+- La dashboard mostra il deployment più recente completato (indicatore verde), trigger `Branch updated`, durata 3m 39s e commit `1ccac670d4bc3eed6c48cb12883d132c8f44cfcd`, messaggio `docs: record Render deployment for external consumer audit`.
+- Lo SHA completo fornito dall'utente coincide con il commit del repository backend su `Validation-1.0`. Il deployment risulta quindi associato al branch di lavoro e al commit atteso.
+- Il precedente errore DNS/accessibilità del runtime web non dimostrava un disservizio Render; la dashboard costituisce evidenza diretta del deployment completato.
+- Render è un ambiente operativo da includere nella mappa dei consumer e delle dipendenze. Non sono stati verificati con questo solo dato la salute runtime di tutte le route, il DB effettivamente collegato, i worker/cron, i log di accesso o gli altri consumer.
+- Prima di dismettere endpoint offline, verificare nei log Render l'utilizzo recente delle route `/api/analysis/*` e `/api/videos/*`, distinguendo le route offline da quelle media condivise con MediaResource. Non rimuovere MediaResource o upload generico.
+- Verificare inoltre il base URL nelle build mobile distribuite e negli eventuali client esterni. Non copiare segreti o valori sensibili delle variabili d'ambiente nella documentazione.
+- Stato F0-04: **parziale**. Branch e commit del deployment verificati tramite dashboard e SHA; consumer esterni e dipendenze operative runtime ancora da verificare. Nessuna chiamata applicativa, modifica al servizio, al DB o alle variabili d'ambiente è stata eseguita.
