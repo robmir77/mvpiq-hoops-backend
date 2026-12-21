@@ -307,3 +307,12 @@ La verifica del database Neon è completata per schema, conteggi, FK, indici, vi
 ### Chiarimento sul file privateKey.pem e configurazione
 
 La verifica dei file di configurazione ha individuato in `application.properties` il riferimento `smallrye.jwt.sign.key.location=privateKey.pem`; il file `src/main/resources/privateKey.pem` non è quindi classificabile come residuo obsoleto sulla sola base del nome. Il `.gitignore` backend non contiene una regola `*.pem` e il file risulta tracciato nell'albero Git. La natura e la validità della chiave non sono state esaminate né il contenuto è stato riportato. Trattare il caso come verifica di sicurezza separata e prioritaria: accertare se sia una chiave reale/attiva, dove sia usata nei deployment e se sia stata esposta; se necessario, ruotare/revocare la chiave e spostare la configurazione su secret/env. Non cancellare il file isolatamente: potrebbe interrompere la firma JWT. Anche le proprietà applicative contengono riferimenti a configurazione Supabase sensibile, già censiti nel finding SEC-001; non riprodurre valori nei report.
+
+
+### BACKLOG — Verifica e gestione della chiave JWT privata
+
+- Elemento: `src/main/resources/privateKey.pem`.
+- Decisione dell'utente: **non cancellare né spostare il file in questa fase**; mantenerlo dov'è e inserirlo nel backlog.
+- Motivazione tecnica già rilevata: `application.properties` contiene il riferimento `smallrye.jwt.sign.key.location=privateKey.pem`; una rimozione isolata potrebbe interrompere la firma JWT.
+- Attività futura: verificare se la chiave è reale/attiva o solo di test, quali ambienti la utilizzano, se è stata esposta nella cronologia Git e se la configurazione Render usa lo stesso materiale. Definire poi un piano controllato di rotazione/revoca e migrazione verso secret/env, con test di login e verifica dei token prima di qualsiasi rimozione.
+- Stato: **BACKLOG — DEFERRED**. Nessuna modifica al file, alla configurazione JWT o ai segreti è stata eseguita.
