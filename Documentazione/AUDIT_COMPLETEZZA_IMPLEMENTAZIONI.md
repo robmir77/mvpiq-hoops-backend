@@ -31,9 +31,9 @@ Una valutazione statica non viene promossa a "completa" senza test. I rilievi po
 
 | Dominio | Stato |
 |---|---|
-| Workout live — Resource/Service/Repository/Entity | Prima analisi statica eseguita; confronto mobile e test persistenza aperti |
-| WebSocket workout | Prima analisi statica eseguita; autenticazione handshake e concorrenza da verificare |
-| Autenticazione e ownership REST | Da verificare endpoint per endpoint |
+| Workout live — Resource/Service/Repository/Entity | Confronto FE/BE statico eseguito; contratti e persistenza da correggere/verificare |
+| WebSocket workout | Rischio autenticazione handshake + limite multi-client; test runtime aperti |
+| Autenticazione e ownership REST | Rischio IDOR: userId query non confrontato col JWT nei metodi workout esaminati |
 | Analytics e statistiche | Prima analisi workout; definizioni funzionali e confronto FE aperti |
 | CV, scouting, trainer | Da analizzare |
 | Eventi, messaggi, esercizi e media | Da analizzare |
@@ -143,6 +143,97 @@ Sono calcolati conteggio tiri, percentuale realizzazione, streak, medie di angol
 - Il commento di `pushStats()` dichiara un uso dopo ogni tiro, ma non è stata trovata la chiamata nel flusso di `WorkoutService` esaminato.
 - Il broadcast schedulato rimane presente; non si deve documentare una notifica immediata per tiro.
 
+## 4.1 Confronto contratto mobile/backend
+
+**Sorgenti mobile:** `workouts.api.ts`, `workoutAsyncQueue.ts`, `WorkoutSessionRuntime.ts`, `ShotEventBuilder.ts`, `StatsScreen.tsx`, `workouts.types.ts`.
+
+**Sorgenti backend:** `WorkoutResource.java`, `ShotAnalyticsResource.java`, `PlayerAnalyticsResource.java`, `WorkoutService.java`, `ShotAnalyticsService.java`, `ShotEventRequest.java`, `ShotEvent.java`, `ShotChartResponse.java`.
+
+### Rilievi aggiuntivi
+
+**WF-006 — Priorità alta, identità/ownership REST**
+- Le Resource workout ricevono `userId` dalla query string e passano tale valore ai Service.
+- I Service verificano che la sessione appartenga al player indicato, ma nei metodi esaminati non confrontano quel valore con il subject dell'identità JWT.
+- Il token emesso da `AuthService` usa l'UUID utente come `sub`; l'associazione è quindi disponibile per un controllo server-side.
+- Un utente autenticato potrebbe tentare di accedere a sessioni altrui sostituendo `userId`. L'esito effettivo dipende dalle altre protezioni e va dimostrato con test HTTP usando due identità distinte.
+- Azione: ricavare l'utente dal principal/JWT sul backend; non considerare attendibile il parametro client per stabilire ownership. Definire separatamente i permessi TRAINER/ADMIN per accesso delegato.
+
+**WF-007 — Priorità alta, idempotenza eventi tiro assente nel BE**
+- Il mobile crea `shotId` e la coda persistente ritenta l'invio in caso di errore/rete.
+- `ShotEventRequest` e `ShotEvent` non contengono `shotId`; il repository non espone una ricerca/unique constraint per l'ID client.
+- Un evento già persistito ma con risposta persa può essere inviato di nuovo e conteggiato due volte.
+- Azione: introdurre idempotenza server-side con vincolo univoco per sessione + shotId e risposta stabile in caso di retry; verificare migrazione DB e compatibilità dati prima dell'intervento.
+
+**WF-008 — Priorità alta, enum risultato incompatibile**
+- Il mobile normalizza alcuni risultati a `UNCERTAIN`.
+- L'enum backend `ShotEvent.ShotResult` ammette `MADE`, `MISS`, `BLOCKED`, `AIRBALL`, ma non `UNCERTAIN`.
+- Il payload può quindi fallire in deserializzazione quando invia `UNCERTAIN`.
+- Azione: concordare il vocabolario canonico FE/BE e testare ogni valore, inclusi AIRBALL e BLOCKED. Non cambiare l'enum senza migrazione/compatibilità dei dati esistenti.
+
+**WF-009 — Priorità alta, payload tiro parzialmente persistito**
+- Il mobile invia `shotId`, `trajectory`, `courtPositionQuality` e `schemaVersion`.
+- I campi non sono presenti nel DTO/entity BE esaminati. `trackingData` conserva una rappresentazione JSON, ma non sostituisce campi strutturati interrogabili e versionati.
+- `releaseVelocity` è valorizzato a `undefined` nel builder mobile.
+- Azione: definire schema canonico e persistenza strutturata prima di dichiarare completa la pipeline di shot analysis.
+
+**WF-010 — Priorità alta, proiezione posizione sul campo placeholder**
+- `ShotEventBuilder.calculateCourtPosition()` dichiara TODO per l'omografia e usa una moltiplicazione delle coordinate normalizzate per dimensioni campo; restituisce anche una posizione con qualità `UNAVAILABLE`.
+- Nel flusso automatico `WorkoutSessionRuntime` passa esplicitamente `calibration: undefined` al builder, nonostante esistano configurazione e metodo `setCalibration()`.
+- Di conseguenza shot chart, distanze e heat zones possono basarsi su coordinate approssimate/non calibrate.
+- Azione: collegare la calibrazione reale e validare omografia, origine, orientamento, camera front/back e unità con fixture geometriche; non usare posizioni `UNAVAILABLE` per statistiche spaziali affidabili.
+
+**WF-011 — Priorità alta, risposta statistiche zone incompatibile**
+- Mobile `StatsScreen` tratta `getZoneStatistics()` come `ZoneStatistics[]` e invoca `.map()`.
+- Backend `ShotAnalyticsResource` restituisce `ShotChartResponse.ZoneStats`, un oggetto con proprietà `paint`, `midRange`, `threePoint`, `corner`.
+- Il rendering mobile può fallire perché il valore ricevuto non è un array.
+- Azione: allineare DTO e consumer e aggiungere test di contratto con JSON reale.
+
+**WF-012 — Priorità alta, hot/cold zones non riferite alla sessione e DTO incompatibile**
+- Le route includono `sessionId`, ma `ShotAnalyticsService.getHotZones/getColdZones` interrogano i tiri recenti del giocatore senza filtro sessione.
+- Il backend restituisce `ShotPoint` con `made`, `distance`, `zone`; il mobile `StatsScreen` legge `shotResult` e `distanceFromHoop`.
+- Quindi i risultati possono includere altre sessioni e la UI può rappresentare come mancati tiri realizzati, oltre a non mostrare la distanza attesa.
+- Azione: definire se hot/cold sono statistiche di sessione o carriera; correggere path/query/DTO coerentemente.
+
+**WF-013 — Priorità media, endpoint batch tiri non implementato**
+- Il mobile espone `addShotEventsBatch()` e chiama `POST /workouts/sessions/{id}/shots/batch`.
+- Nella `WorkoutResource` esaminata non esiste la route batch; il percorso attivo della coda usa invece `addShotEvent()` singolo.
+- La funzione API batch risulta quindi non supportata dal backend, ma non è dimostrato che sia usata dal flusso attivo.
+- Azione: verificare i call-site completi; implementare solo se richiesto dal prodotto, altrimenti rimuovere l'API inutilizzata.
+
+**WF-014 — Priorità media, coordinate e categorie delle zone**
+- Le categorie `CORNER` e `THREE_POINT` vengono determinate soltanto da soglie di distanza dal canestro, senza geometria della linea da tre o posizione laterale.
+- La logica è replicata in realtime e analytics.
+- Azione: classificare le zone tramite coordinate campo calibrate e geometria FIBA/NBA configurata; mantenere i dati storici e distinguere le sessioni con posizione non attendibile.
+
+**WF-015 — Priorità media, push WebSocket immediato non collegato**
+- `pushStats()` non ha call-site dimostrato; la coda mobile registra il tiro via REST e il WebSocket riceve statistiche tramite broadcast schedulato.
+- Azione: decidere se il broadcast ogni secondo è sufficiente; altrimenti collegare un evento dopo la persistenza senza duplicare query costose.
+
+### UI statistiche: effetto dei contratti attuali
+- `StatsScreen` invoca `.map()` su `zoneStats` che il backend restituisce come oggetto: incompatibilità strutturale.
+- `ShotRow` legge `shotResult` e `distanceFromHoop`, ma la risposta hot/cold costruita dalla Resource contiene `made` e `distance`.
+- I metodi hot/cold sono esposti sotto un path con `sessionId`, ma il Service non lo usa.
+
+## 4.2 Ulteriori verifiche sicurezza
+
+**SF-001 — Priorità alta, WebSocket senza autenticazione esplicita**
+- `WorkoutLiveSocket` non dichiara `@Authenticated` né verifica principal/token in `onOpen`; usa un `userId` ricevuto via query.
+- Nei file di configurazione applicativa esaminati non è stata trovata una policy HTTP esplicita dedicata a `/api/workouts/live/*`.
+- Il metodo di broadcast verifica la relazione sessione/giocatore usando il valore fornito dal client, ma non dimostra l'identità di chi ha aperto il socket.
+- Classificazione: rischio elevato, handshake da testare in ambiente controllato prima di dichiarare la vulnerabilità runtime confermata.
+- Azione: autenticare l'handshake tramite meccanismo compatibile con React Native WebSocket e derivare l'utente dall'identità verificata; testare token assente, scaduto, utente non proprietario e trainer autorizzato.
+
+**SF-002 — Priorità alta, filtro di sicurezza da verificare**
+- `RoleBasedSecurityFilter.filter()` effettua un cast diretto di `SecurityContext.getUserPrincipal()` a `SecurityIdentity`.
+- Il principal JWT/Quarkus normalmente è un oggetto `Principal`, non l'istanza `SecurityIdentity`; il cast può causare `ClassCastException`.
+- `SecurityIdentityRoleMapper` dichiara un metodo `map()`, ma la classe esaminata non implementa l'interfaccia Quarkus `SecurityIdentityAugmentor`; non è quindi dimostrata la sua registrazione nella pipeline di autenticazione.
+- Classificazione: anomalia statica da verificare con test Quarkus autenticati e non autenticati; non modificare il filtro senza prima riprodurre il comportamento reale.
+
+**SF-003 — Priorità alta, segreti in configurazioni versionate**
+- I file `application.properties`, `application_cloud.properties`, `application_local.properties` e `application_neon.properties` contengono credenziali/chiavi in chiaro nel repository.
+- Non si riportano qui i valori. La sola sostituzione con variabili ambiente non elimina i valori dalla cronologia Git.
+- Azione: verificare quali credenziali sono ancora attive, ruotarle presso i rispettivi provider e spostare la configurazione su secret store/variabili Render. La bonifica della cronologia Git è un'attività separata e coordinata.
+
 ## 5. Test disponibili e limiti
 
 Alla data dell'audit è stata riportata dall'utente una esecuzione locale `mvn clean test` con 14 test superati e nessun fallimento:
@@ -163,13 +254,15 @@ La connessione JDBC e `SELECT 1` sono stati verificati dal PC verso il branch Ne
 
 ## 6. Piano di verifica successivo
 
-1. Confrontare tutti i metodi workout e DTO con i call-site del mobile sul branch `Validation-1.0`.
-2. Aggiungere test d'integrazione PostgreSQL per create/read/update/delete sessione, tiro, frame singolo/batch, calibrazione e pose analysis.
-3. Verificare JSONB, converter raw pose, relazioni, cascade e rollback.
-4. Testare ownership e ruoli REST con identità differenti.
-5. Testare WebSocket: handshake, utente non proprietario, connessioni multiple, chiusura concorrente, errori e frequenza broadcast.
-6. Validare con il prodotto la semantica delle statistiche (pause, heat zones, streak e ultimi tiri).
-7. Solo dopo l'esito dei test, classificare ogni funzionalità come completa, parziale o incompleta e aprire interventi mirati.
+1. Chiudere prima i rilievi sicurezza SF-001/SF-002 e la verifica ownership con due identità JWT.
+2. Definire il contratto canonico ShotEvent, enum risultati, shotId idempotente e schemaVersion.
+3. Allineare DTO/consumer di statistiche zone e hot/cold; decidere il requisito batch.
+4. Collegare la calibrazione effettiva e validare coordinate/zone con fixture geometriche.
+5. Aggiungere test d'integrazione PostgreSQL per create/read/update/delete sessione, tiro, frame singolo/batch, calibrazione e pose analysis.
+6. Verificare JSONB, converter raw pose, relazioni, cascade e rollback.
+7. Testare WebSocket: handshake, utente non proprietario, connessioni multiple, chiusura concorrente, errori e frequenza broadcast.
+8. Validare con il prodotto la semantica delle statistiche (pause, heat zones, streak e ultimi tiri).
+9. Solo dopo l'esito dei test, classificare ogni funzionalità come completa, parziale o incompleta e aprire interventi mirati.
 
 ## 7. Regole di sicurezza dell'audit
 
