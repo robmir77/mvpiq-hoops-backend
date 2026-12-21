@@ -72,6 +72,7 @@ public class WorkoutService {
 
         WorkoutSession session = WorkoutSession.builder()
                 .player(player)
+                .sessionType(request.getSessionType() != null ? request.getSessionType() : WorkoutSession.SessionType.CAMERA)
                 .cameraMode(request.getCameraMode())
                 .courtType(request.getCourtType())
                 .startTime(OffsetDateTime.now())
@@ -138,10 +139,15 @@ public class WorkoutService {
             }
         }
 
+        if (session.getSessionType() == WorkoutSession.SessionType.MANUAL
+                && (request.getShotValue() == null || (request.getShotValue() != 2 && request.getShotValue() != 3))) {
+            throw new IllegalArgumentException("Manual shots must specify shotValue 2 or 3");
+        }
         ShotEvent shot = ShotEvent.builder()
                 .workoutSession(session)
                 .timestampMs(request.getTimestampMs())
                 .shotResult(request.getShotResult())
+                .shotValue(request.getShotValue())
                 .courtX(request.getCourtX())
                 .courtY(request.getCourtY())
                 .distanceFromHoop(request.getDistanceFromHoop())

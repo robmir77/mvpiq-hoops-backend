@@ -13,6 +13,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class WorkoutSessionRequest {
 
+    @Builder.Default
+    private WorkoutSession.SessionType sessionType = WorkoutSession.SessionType.CAMERA;
     private WorkoutSession.CameraMode cameraMode;
     private WorkoutSession.CourtType courtType;
     private String calibrationData;

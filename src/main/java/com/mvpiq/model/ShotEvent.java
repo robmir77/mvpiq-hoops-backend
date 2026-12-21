@@ -39,6 +39,9 @@ public class ShotEvent {
     @Column(name = "shot_result", nullable = false)
     private ShotResult shotResult;
 
+    @Column(name = "shot_value")
+    private Integer shotValue;
+
     @Column(name = "court_x")
     private Double courtX;
 

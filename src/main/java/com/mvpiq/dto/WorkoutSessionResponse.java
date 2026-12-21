@@ -21,6 +21,7 @@ public class WorkoutSessionResponse {
     // Campo principale usato dal FE
     private UUID id;
     private UUID playerId;
+    private WorkoutSession.SessionType sessionType;
     private WorkoutSession.CameraMode cameraMode;
     private WorkoutSession.CourtType courtType;
     private OffsetDateTime startTime;
@@ -65,6 +66,7 @@ public class WorkoutSessionResponse {
         return WorkoutSessionResponse.builder()
                 .id(session.getId())
                 .playerId(session.getPlayer() != null ? session.getPlayer().getId() : null)
+                .sessionType(session.getSessionType())
                 .cameraMode(session.getCameraMode())
                 .courtType(session.getCourtType())
                 .startTime(session.getStartTime())
