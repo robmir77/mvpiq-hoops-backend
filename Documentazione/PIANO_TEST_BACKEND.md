@@ -25,13 +25,13 @@ Riferimento: branch `Validation-1.0`, audit del repository e output locale condi
 |---|---|
 | Sorgenti Java in `src/main` | 265 compilati con Java release 17 nell'esecuzione locale |
 | Classi Java di test | 4 (2 iniziali + 2 nuove classi) |
-| Test unit/integration eseguiti nella prima esecuzione condivisa | 13 |
-| Test superati nella prima esecuzione condivisa | 12 |
-| Test falliti / errori / saltati | 1 / 0 / 0 |
+| Test eseguiti nell'ultima esecuzione locale condivisa (`mvn clean test`) | 13 |
+| Test superati nell'ultima esecuzione locale condivisa | 13 |
+| Test falliti / errori / saltati | 0 / 0 / 0 |
 | `GreetingResourceTest` | Verificato: GET `/mvpiq`, HTTP 200 e body `Hello RESTEasy` |
 | `GreetingResourceIT` | Classe template `@QuarkusIntegrationTest`; non eseguita da `mvn clean test` |
-| Configurazione test dedicata | Datasource parametrizzato via variabili ambiente; default locale per CI isolata e override Neon per esecuzione locale. Verifica da ripetere dopo il puntamento |
-| CI | Workflow preesistente solo su release; aggiunto `backend-tests.yml` su push/PR/manuale per `Validation-1.0`, esito iniziale in corso |
+| Configurazione test dedicata | Datasource parametrizzato via variabili ambiente; URL Neon impostato nella sessione PowerShell. Connessione JDBC locale non ancora provata: i test correnti non interrogano il DB |
+| CI | Workflow `backend-tests.yml` su push/PR/manuale per `Validation-1.0`, con PostgreSQL 17 effimero; esito GitHub Actions non ancora verificato |
 
 Il POM configura Surefire e Failsafe. La proprietà `skipITs` è impostata a `true`; il comportamento effettivo dei test IT va verificato con un'esecuzione Failsafe controllata, dopo aver preparato un profilo test isolato.
 
@@ -88,7 +88,7 @@ Flussi prioritari:
 | ID | Area | Cosa proteggere | Priorità | Stato |
 |---|---|---|---|---|
 | TST-001 | Build/test harness | profilo test, isolamento configurazione, Surefire/Failsafe | P0 | Parziale: configurazione isolata e workflow push/PR aggiunti, esecuzione da verificare |
-| TST-002 | Workout | regole e transizioni di WorkoutSession/WorkoutService | P0 | In corso: 12 test unitari aggiunti (default entità + transizioni servizio + statistiche workout), esecuzione da verificare |
+| TST-002 | Workout | regole e transizioni di WorkoutSession/WorkoutService | P0 | Parziale: 12 test unitari aggiunti; nell'ultima esecuzione locale 12/12 superati |
 | TST-003 | Workout REST | contratti e autorizzazioni WorkoutResource | P0 | Da analizzare |
 | TST-004 | Shot events | validazione, persistenza e collegamento alla sessione | P0 | Da analizzare |
 | TST-005 | WebSocket live | handshake, ownership, messaggi e lifecycle | P0 | Da analizzare |
@@ -133,16 +133,23 @@ Non lanciare `mvn verify` contro servizi o database reali come scorciatoia per r
 
 | Data | Verifica | Ambiente | Esito |
 |---|---|---|---|
-| 2026-12-21 | `mvn clean test` | Locale, Windows 11, Oracle JDK 17.0.12 | 12/13 test superati; BUILD FAILURE per confronto BigDecimal con scala diversa; connessione locale 5433 rifiutata durante bootstrap Quarkus; output fornito dall'utente |
-| 2026-12-21 | Inventario statico test | GitHub, `Validation-1.0` | 2 classi iniziali (`GreetingResourceTest`, `GreetingResourceIT`); aggiunte 2 classi unit test con 12 metodi complessivi |
+| 2026-12-21 | Prima esecuzione `mvn clean test` | Locale, Windows 11, Oracle JDK 17.0.12 | 12/13 superati; 1 fallimento per confronto BigDecimal con scala diversa; precedente URL localhost:5433 non disponibile |
+| 2026-12-21 | Seconda esecuzione `mvn clean test` | Locale, Windows 11, Oracle JDK 17.0.12 | BUILD SUCCESS; 13 test, 0 failure, 0 errors, 0 skipped. `GreetingResourceTest` 1/1; `WorkoutEntityDefaultsTest` 4/4; `WorkoutServiceTest` 8/8. Output fornito dall'utente. Il test Quarkus ha avviato l'app e verificato HTTP, ma non prova una connessione JDBC a Neon. |
 | 2026-12-21 | Inventario statico codice | GitHub, `Validation-1.0` | 31 REST resource, 39 classi `*Service`, 42 repository individuati dal nome file |
-| 2026-12-21 | Configurazione test | GitHub, `Validation-1.0` | Datasource parametrizzato via ambiente, fallback PostgreSQL locale per CI; nessuna generazione schema e endpoint esterni fittizi |
+| 2026-12-21 | Configurazione test | GitHub, `Validation-1.0` | Datasource parametrizzato via `MVPIQ_TEST_JDBC_URL`, `MVPIQ_TEST_DB_USERNAME`, `MVPIQ_TEST_DB_PASSWORD`; Hibernate `database.generation=none`; endpoint esterni fittizi |
 | 2026-12-21 | CI test | GitHub Actions, `Validation-1.0` | Workflow push/PR/manuale con PostgreSQL 17 service container; esito CI da verificare |
 
 ## Limiti attuali
 
 - L'inventario è statico e basato sui percorsi del repository; non equivale a copertura test.
 - Il numero di classi di servizio è basato sul suffisso del nome file, non su una classificazione semantica completa.
-- Non è stata eseguita una build o una suite nel runtime dell'assistente.
-- Non è ancora stata verificata la disponibilità/compatibilità di Testcontainers o di un PostgreSQL CI dedicato.
-- La singola esecuzione positiva non prova il corretto funzionamento di tutte le API o dei flussi di produzione.
+- La suite locale è verde, ma i test attuali non verificano ancora l'accesso JDBC a Neon né la persistenza reale.
+- Neon `test-backend` è stato verificato separatamente tramite query read-only `SELECT 1`, che ha restituito database `neondb`, ruolo `neondb_owner`, PostgreSQL 17.12. Questa verifica è stata eseguita tramite il connettore Neon, non dal PC dell'utente.
+- Il workflow CI usa PostgreSQL 17 service container; non è ancora stato osservato un run GitHub Actions completato.
+- Le warning Lombok `@Builder` e la relocation della dipendenza REST Client restano non bloccanti e da trattare separatamente.
+- La suite attuale non prova il corretto funzionamento di tutte le API o dei flussi di produzione.
+
+
+## Stato ultima esecuzione locale (21/12/2026)
+
+L'utente ha eseguito `mvn clean test` dopo il pull del commit `8422642` e l'impostazione delle tre variabili ambiente Neon. Esito: `BUILD SUCCESS`, 13 test, 0 fallimenti, 0 errori, 0 saltati; durata 3:22. Il log non mostra un handshake JDBC né query sul database: con `quarkus.hibernate-orm.database.generation=none` e test correnti, il passaggio a Neon non è ancora esercitato dai test. La query read-only eseguita separatamente tramite Neon sul branch `test-backend` ha confermato che il branch risponde a `SELECT 1`.
