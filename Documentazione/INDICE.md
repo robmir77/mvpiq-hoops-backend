@@ -49,3 +49,6 @@ Questi file non sono fonti autorevoli per endpoint, DTO, pipeline AI o configura
 
 
 - [Eventi e Media](EVENTI_E_MEDIA.md) — inviti, chat evento, RSVP e lista d'attesa; raccolta video e feed pubblico, storage e limiti verificati.
+
+
+- [Amici e Social Graph](AMICI_SOCIAL_GRAPH.md) — richieste, accettazione, scoperta profili pubblici, blocchi, notifiche e integrazione con gli inviti agli eventi.

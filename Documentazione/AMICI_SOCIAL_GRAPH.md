@@ -1,7 +1,7 @@
 # Amici — Social Graph
 
 **Branch:** `Validation-1.0`  
-**Stato:** implementazione backend e mobile in corso di verifica CI. Non ancora provata su dispositivo.
+**Stato:** backend CI superata (run 66); schema e voce menu applicati e verificati su Neon production. Mobile CI in corso per l'ultimo aggiornamento. Non ancora provata su dispositivo.
 
 ## Funzionalità
 
@@ -39,7 +39,7 @@
 
 ## Database
 
-Migration `V20261221_5__friends_graph.sql`: tabelle `user_friendships` e `user_blocks`, vincoli univoci e di coerenza, indici per richieste e amicizie, voce menu e permessi.
+Migration `V20261221_5__friends_graph.sql`: tabelle `user_friendships` e `user_blocks`, vincoli univoci e di coerenza, indici per richieste e amicizie, voce menu e permessi. Applicata su Neon production; verificate entrambe le tabelle, i sei indici e i permessi per PLAYER, TRAINER e ADMIN.
 
 ## Limiti
 
