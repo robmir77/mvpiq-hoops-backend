@@ -23,7 +23,7 @@ Il backend usa Hibernate `database.generation=validate`; nel `pom.xml` non risul
 
 ## Navigazione e menu atleta
 
-Sul database Neon `production` sono state attivate tutte le 34 sezioni censite (nessuna resta con `active=false`). Sono state aggiunte le voci `manual_workout` (Workout Manuale) e `game_scoreboard` (Tabellone), con accesso `PLAYER` e `ADMIN`. È stato inoltre corretto il permesso mancante su `ai_training_tools` per `PLAYER` e `ADMIN`. I permessi degli altri ruoli sono rimasti invariati: l'attivazione globale delle sezioni non concede automaticamente accessi a scout, trainer, creator o guest. La modifica è stata applicata direttamente al database e registrata nella migrazione `V20261221_1__enable_player_navigation_entries.sql`; come per le altre migrazioni, non viene eseguita automaticamente da Render.
+Sul database Neon `production` sono state attivate le sezioni censite, con una sola eccezione intenzionale: `video_analysis` è stata disattivata perché collegata alla vecchia funzionalità rimossa. Risultano 33 sezioni attive e 1 inattiva. Sono state aggiunte le voci `manual_workout` (Workout Manuale) e `game_scoreboard` (Tabellone), con accesso `PLAYER` e `ADMIN`. È stato inoltre corretto il permesso mancante su `ai_training_tools` per `PLAYER` e `ADMIN`. I permessi degli altri ruoli sono rimasti invariati: l'attivazione globale delle sezioni non concede automaticamente accessi a scout, trainer, creator o guest. Le modifiche sono state applicate direttamente al database e registrate nelle migrazioni `V20261221_1__enable_player_navigation_entries.sql` e `V20261221_2__deactivate_legacy_video_analysis_menu.sql`; come per le altre migrazioni, non vengono eseguite automaticamente da Render.
 
 ## Verifiche automatiche
 
