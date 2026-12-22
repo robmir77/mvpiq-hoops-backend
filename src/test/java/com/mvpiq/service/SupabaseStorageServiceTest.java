@@ -14,7 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class SupabaseStorageServiceTest {
 
     @Test
-    void uploadSendsSecretKeyAsApiKeyAndNeverAsBearerToken() throws Exception {
+    void legacyServiceRoleIsSentAsApiKeyAndBearerToken() throws Exception {
+        assertUploadHeaders(
+                "eyJlegacy-service-role-test",
+                "Bearer eyJlegacy-service-role-test");
+    }
+
+    @Test
+    void newSecretKeyIsSentOnlyAsApiKey() throws Exception {
+        assertUploadHeaders("sb_secret_test_value", null);
+    }
+
+    private void assertUploadHeaders(String key, String expectedAuthorization) throws Exception {
         AtomicReference<String> apiKey = new AtomicReference<>();
         AtomicReference<String> authorization = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -31,13 +42,17 @@ class SupabaseStorageServiceTest {
         try {
             SupabaseStorageService service = new SupabaseStorageService();
             service.supabaseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-            service.secretKey = "sb_secret_test_value";
+            service.secretKey = key;
             service.bucket = "videos";
 
             service.uploadVideo(file.toFile(), "test.mp4");
 
-            assertEquals("sb_secret_test_value", apiKey.get());
-            assertNull(authorization.get());
+            assertEquals(key, apiKey.get());
+            if (expectedAuthorization == null) {
+                assertNull(authorization.get());
+            } else {
+                assertEquals(expectedAuthorization, authorization.get());
+            }
         } finally {
             server.stop(0);
             Files.deleteIfExists(file);
