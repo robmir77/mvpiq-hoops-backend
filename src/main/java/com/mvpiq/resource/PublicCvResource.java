@@ -43,7 +43,7 @@ public class PublicCvResource {
         String html = service.getPublicCvHtml(token);
         return Response.ok(html)
                 .header("X-Frame-Options", "SAMEORIGIN")
-                .header("Cache-Control", "public, max-age=300")
+                .header("Cache-Control", "no-store")
                 .build();
     }
 
