@@ -74,7 +74,7 @@ class ConversationServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> service.createConversation("Training", List.of(friendId), ownerId));
-        verify(service.conversationRepository, never()).persist(any());
+        verify(service.conversationRepository, never()).persist(any(Conversation.class));
     }
 
     private ConversationService service(UserRepository users, UserFriendshipRepository friendships,
