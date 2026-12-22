@@ -27,4 +27,23 @@ class EventResourceTest {
         assertThrows(ForbiddenException.class, () -> resource.create(spoofedCreator, null));
         verifyNoInteractions(service);
     }
+
+    @Test
+    void participantListIsNotVisibleToNonParticipants() {
+        UUID currentUser = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        EventService service = mock(EventService.class);
+        EventResource resource = new EventResource();
+        resource.securityService = security;
+        resource.service = service;
+
+        when(security.getCurrentUserId()).thenReturn(currentUser);
+        doThrow(new jakarta.ws.rs.NotFoundException()).when(service)
+                .requireParticipantsAccess(eventId, currentUser);
+
+        assertThrows(jakarta.ws.rs.NotFoundException.class,
+                () -> resource.getParticipants(eventId, null));
+        verify(service, never()).getParticipants(eventId, null);
+    }
 }

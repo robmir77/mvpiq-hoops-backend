@@ -8,6 +8,7 @@ import com.mvpiq.service.EventService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -44,6 +45,7 @@ public class EventResource {
 
     @GET
     @Path("/events/user/{userId}")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public List<EventDTO> getByCreator(@PathParam("userId") UUID userId) {
         return service.getByCreator(requireCurrentUser(userId));
@@ -51,6 +53,7 @@ public class EventResource {
 
     @GET
     @Path("/events/participant/{userId}")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public List<EventDTO> getByParticipant(@PathParam("userId") UUID userId) {
         return service.getByParticipant(requireCurrentUser(userId));
@@ -58,6 +61,7 @@ public class EventResource {
 
     @POST
     @Path("/events")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public Response create(@QueryParam("creatorId") UUID legacyCreatorId, EventDTO dto) {
         EventDTO created = service.create(requireCurrentUser(legacyCreatorId), dto);
@@ -66,6 +70,7 @@ public class EventResource {
 
     @PUT
     @Path("/events/{eventId}")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public EventDTO update(@QueryParam("creatorId") UUID legacyCreatorId,
                            @PathParam("eventId") UUID eventId, EventDTO dto) {
@@ -74,6 +79,7 @@ public class EventResource {
 
     @DELETE
     @Path("/events/{eventId}")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public Response delete(@QueryParam("creatorId") UUID legacyCreatorId,
                            @PathParam("eventId") UUID eventId) {
@@ -83,6 +89,7 @@ public class EventResource {
 
     @POST
     @Path("/events/{eventId}/join")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public Response join(@PathParam("eventId") UUID eventId, @QueryParam("userId") UUID legacyUserId) {
         EventParticipantDTO participant = service.join(requireCurrentUser(legacyUserId), eventId);
@@ -91,6 +98,7 @@ public class EventResource {
 
     @DELETE
     @Path("/events/{eventId}/leave")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public Response leave(@PathParam("eventId") UUID eventId, @QueryParam("userId") UUID legacyUserId) {
         service.leave(requireCurrentUser(legacyUserId), eventId);
@@ -99,6 +107,7 @@ public class EventResource {
 
     @POST
     @Path("/events/{eventId}/invite")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public Response invite(@PathParam("eventId") UUID eventId,
                            @QueryParam("creatorId") UUID legacyCreatorId,
@@ -109,6 +118,7 @@ public class EventResource {
 
     @PUT
     @Path("/events/{eventId}/rsvp")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public EventParticipantDTO updateRsvp(@PathParam("eventId") UUID eventId,
                                           @QueryParam("userId") UUID legacyUserId,
@@ -118,11 +128,12 @@ public class EventResource {
 
     @GET
     @Path("/events/{eventId}/participants")
+    @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
     @Authenticated
     public List<EventParticipantDTO> getParticipants(@PathParam("eventId") UUID eventId,
                                                      @QueryParam("rsvpStatus") String rsvpStatus) {
         UUID currentUserId = requireCurrentUser(null);
-        service.getById(eventId, currentUserId); // verifies public visibility or creator/participant access
+        service.requireParticipantsAccess(eventId, currentUserId);
         return service.getParticipants(eventId, rsvpStatus);
     }
 
@@ -132,6 +143,7 @@ public class EventResource {
         return service.getLocations(city);
     }
 
+    @RolesAllowed({"TRAINER", "CREATOR", "ADMIN"})
     @POST
     @Path("/event-locations")
     @Authenticated
