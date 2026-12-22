@@ -61,6 +61,8 @@ public class GoalResource {
                 .targetValue(dto.getTargetValue())
                 .unit(dto.getUnit())
                 .status(dto.getStatus() != null ? dto.getStatus() : "ACTIVE")
+                .dueDate(dto.getDueDate())
+                .completedAt("COMPLETED".equalsIgnoreCase(dto.getStatus()) ? OffsetDateTime.now() : null)
                 .priority(dto.getPriority() != null ? dto.getPriority() : "MEDIUM")
                 .progressPercentage(dto.getProgressPercentage() != null ? dto.getProgressPercentage() : java.math.BigDecimal.ZERO)
                 .createdAt(OffsetDateTime.now())
@@ -87,7 +89,9 @@ public class GoalResource {
         goal.setUnit(dto.getUnit());
         goal.setStatus(dto.getStatus());
         goal.setDueDate(dto.getDueDate());
-        goal.setCompletedAt(dto.getCompletedAt());
+        goal.setCompletedAt("COMPLETED".equalsIgnoreCase(dto.getStatus())
+                ? (goal.getCompletedAt() != null ? goal.getCompletedAt() : OffsetDateTime.now())
+                : null);
         if (dto.getPriority() != null) goal.setPriority(dto.getPriority());
         if (dto.getProgressPercentage() != null) goal.setProgressPercentage(dto.getProgressPercentage());
 
@@ -118,6 +122,7 @@ public class GoalResource {
                 .currentValue(goal.getCurrentValue())
                 .unit(goal.getUnit())
                 .status(goal.getStatus())
+                .createdAt(goal.getCreatedAt())
                 .dueDate(goal.getDueDate())
                 .completedAt(goal.getCompletedAt())
                 .priority(goal.getPriority())
