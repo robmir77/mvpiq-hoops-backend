@@ -51,10 +51,12 @@ public class ConversationResource {
                     .collect(Collectors.toList());
 
             if (!participantUuids.contains(currentUserId)) participantUuids.add(currentUserId);
-            Conversation created = conversationService.createConversation(request.getTitle(), participantUuids);
+            Conversation created = conversationService.createConversation(request.getTitle(), participantUuids, currentUserId);
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(created, "Conversation created successfully"))
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(ApiResponse.error("Invalid UUID in participantIds: " + e.getMessage()))
@@ -185,8 +187,10 @@ public class ConversationResource {
                 requireParticipant(conversationId, currentUserId);
         try {
             UUID userId = UUID.fromString(request.get("userId").toString());
-            conversationService.addParticipant(conversationId, userId);
+            conversationService.addParticipant(conversationId, userId, currentUserId);
             return Response.ok(ApiResponse.success("Participant added successfully")).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error adding participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
