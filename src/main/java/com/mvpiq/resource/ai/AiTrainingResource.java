@@ -20,7 +20,7 @@ import java.util.UUID;
 @Path("/api/ai/training-programs")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@RolesAllowed({"PLAYER", "ADMIN"})
+@RolesAllowed({"PLAYER", "TRAINER", "ADMIN"})
 @Slf4j
 public class AiTrainingResource {
     
