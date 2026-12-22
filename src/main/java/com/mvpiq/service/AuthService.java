@@ -1,6 +1,5 @@
 package com.mvpiq.service;
 
-import io.smallrye.jwt.build.Jwt;
 import com.mvpiq.dto.LoginDTO;
 import com.mvpiq.dto.LoginResponseDTO;
 import com.mvpiq.dto.RegisterDTO;
@@ -19,6 +18,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotAuthorizedException;
 
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +28,9 @@ public class AuthService {
 
     @Inject
     UserRepository userRepository;
+
+    @Inject
+    TokenService tokenService;
 
     @Inject
     PlayerRepository playerRepository;
@@ -88,11 +91,7 @@ public class AuthService {
         userRole.setRole(role);
         userRoleRepository.persist(userRole);
 
-        String token = Jwt.issuer("mvpiq-hoops")
-                .subject(user.getId().toString())
-                .claim("role", requestedRole.name())
-                .expiresIn(3600)
-                .sign();
+        String token = tokenService.issueAccessToken(user.getId(), requestedRole);
 
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
@@ -114,10 +113,10 @@ public class AuthService {
     public LoginResponseDTO login(LoginDTO dto) {
 
         User user = userRepository.findByEmail(dto.getEmail())
-                .orElseThrow(() -> new RuntimeException("Invalid credentials"));
+                .orElseThrow(() -> new NotAuthorizedException("Invalid credentials"));
 
         if (!PasswordUtils.verifyWithSaltString(dto.getPassword(), user.getPasswordHash())) {
-            throw new RuntimeException("Invalid credentials");
+            throw new NotAuthorizedException("Invalid credentials");
         }
 
         List<UserRole> assignedRoles = userRoleRepository.findByUserId(user.getId()).stream()
@@ -143,11 +142,7 @@ public class AuthService {
         // This is a UI default only: backend authorization still checks database roles.
         UserRole activeRole = assignedRoles.get(0);
 
-        String token = Jwt.issuer("mvpiq-hoops")
-                .subject(user.getId().toString())
-                .claim("role", activeRole.name())
-                .expiresIn(3600)
-                .sign();
+        String token = tokenService.issueAccessToken(user.getId(), activeRole);
 
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
