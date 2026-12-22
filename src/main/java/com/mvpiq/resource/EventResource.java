@@ -46,7 +46,6 @@ public class EventResource {
     @GET
     @Path("/events/user/{userId}")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public List<EventDTO> getByCreator(@PathParam("userId") UUID userId) {
         return service.getByCreator(requireCurrentUser(userId));
     }
@@ -54,7 +53,6 @@ public class EventResource {
     @GET
     @Path("/events/participant/{userId}")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public List<EventDTO> getByParticipant(@PathParam("userId") UUID userId) {
         return service.getByParticipant(requireCurrentUser(userId));
     }
@@ -62,7 +60,6 @@ public class EventResource {
     @POST
     @Path("/events")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public Response create(@QueryParam("creatorId") UUID legacyCreatorId, EventDTO dto) {
         EventDTO created = service.create(requireCurrentUser(legacyCreatorId), dto);
         return Response.status(Response.Status.CREATED).entity(created).build();
@@ -71,7 +68,6 @@ public class EventResource {
     @PUT
     @Path("/events/{eventId}")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public EventDTO update(@QueryParam("creatorId") UUID legacyCreatorId,
                            @PathParam("eventId") UUID eventId, EventDTO dto) {
         return service.update(requireCurrentUser(legacyCreatorId), eventId, dto);
@@ -80,7 +76,6 @@ public class EventResource {
     @DELETE
     @Path("/events/{eventId}")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public Response delete(@QueryParam("creatorId") UUID legacyCreatorId,
                            @PathParam("eventId") UUID eventId) {
         service.delete(requireCurrentUser(legacyCreatorId), eventId);
@@ -90,7 +85,6 @@ public class EventResource {
     @POST
     @Path("/events/{eventId}/join")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public Response join(@PathParam("eventId") UUID eventId, @QueryParam("userId") UUID legacyUserId) {
         EventParticipantDTO participant = service.join(requireCurrentUser(legacyUserId), eventId);
         return Response.status(Response.Status.CREATED).entity(participant).build();
@@ -99,7 +93,6 @@ public class EventResource {
     @DELETE
     @Path("/events/{eventId}/leave")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public Response leave(@PathParam("eventId") UUID eventId, @QueryParam("userId") UUID legacyUserId) {
         service.leave(requireCurrentUser(legacyUserId), eventId);
         return Response.noContent().build();
@@ -108,7 +101,6 @@ public class EventResource {
     @POST
     @Path("/events/{eventId}/invite")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public Response invite(@PathParam("eventId") UUID eventId,
                            @QueryParam("creatorId") UUID legacyCreatorId,
                            UUID targetUserId) {
@@ -119,7 +111,6 @@ public class EventResource {
     @PUT
     @Path("/events/{eventId}/rsvp")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public EventParticipantDTO updateRsvp(@PathParam("eventId") UUID eventId,
                                           @QueryParam("userId") UUID legacyUserId,
                                           @QueryParam("status") String status) {
@@ -129,7 +120,6 @@ public class EventResource {
     @GET
     @Path("/events/{eventId}/participants")
     @RolesAllowed({"PLAYER", "TRAINER", "CREATOR", "ADMIN"})
-    @Authenticated
     public List<EventParticipantDTO> getParticipants(@PathParam("eventId") UUID eventId,
                                                      @QueryParam("rsvpStatus") String rsvpStatus) {
         UUID currentUserId = requireCurrentUser(null);
@@ -146,7 +136,6 @@ public class EventResource {
     @RolesAllowed({"TRAINER", "CREATOR", "ADMIN"})
     @POST
     @Path("/event-locations")
-    @Authenticated
     public Response createLocation(@QueryParam("userId") UUID legacyUserId, EventLocationDTO dto) {
         EventLocationDTO created = service.createLocation(requireCurrentUser(legacyUserId), dto);
         return Response.status(Response.Status.CREATED).entity(created).build();
