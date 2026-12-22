@@ -4,6 +4,8 @@ import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.dto.notification.NotificationDTO;
 import com.mvpiq.model.Notification;
 import com.mvpiq.service.notification.NotificationService;
+import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.annotation.security.RolesAllowed;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -25,11 +27,15 @@ public class NotificationResource {
     @Inject
     NotificationService notificationService;
 
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @GET
     @Path("/user/{userId}")
     public Response getUserNotifications(@PathParam("userId") UUID userId,
                                      @QueryParam("limit") Integer limit,
                                      @QueryParam("unreadOnly") Boolean unreadOnly) {
+        userId = requireCurrentUser(userId);
         try {
             List<Notification> notifications;
 
@@ -59,6 +65,7 @@ public class NotificationResource {
     @GET
     @Path("/user/{userId}/unread-count")
     public Response getUnreadCount(@PathParam("userId") UUID userId) {
+        userId = requireCurrentUser(userId);
         try {
             long unreadCount = notificationService.getUnreadCount(userId);
             
@@ -76,12 +83,15 @@ public class NotificationResource {
     @PUT
     @Path("/{notificationId}/read")
     public Response markAsRead(@PathParam("notificationId") UUID notificationId) {
+        UUID userId = requireCurrentUser(null);
         try {
-            notificationService.markNotificationAsRead(notificationId);
+            notificationService.markNotificationAsRead(notificationId, userId);
             
             return Response.ok(ApiResponse.success(null, "Notification marked as read"))
                     .build();
 
+        } catch (jakarta.ws.rs.NotFoundException | jakarta.ws.rs.ForbiddenException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error marking notification as read: {}", notificationId, e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -93,6 +103,7 @@ public class NotificationResource {
     @PUT
     @Path("/user/{userId}/read-all")
     public Response markAllAsRead(@PathParam("userId") UUID userId) {
+        userId = requireCurrentUser(userId);
         try {
             notificationService.markAllNotificationsAsRead(userId);
             
@@ -110,6 +121,7 @@ public class NotificationResource {
     @DELETE
     @Path("/user/{userId}")
     public Response deleteAllNotifications(@PathParam("userId") UUID userId) {
+        userId = requireCurrentUser(userId);
         try {
             notificationService.deleteUserNotifications(userId);
             
@@ -126,6 +138,7 @@ public class NotificationResource {
 
     @POST
     @Path("/test/{userId}")
+    @RolesAllowed("ADMIN")
     public Response sendTestNotification(@PathParam("userId") UUID userId,
                                      @QueryParam("title") String title,
                                      @QueryParam("message") String message) {
@@ -150,5 +163,14 @@ public class NotificationResource {
                     .entity(ApiResponse.error("Failed to send test notification: " + e.getMessage()))
                     .build();
         }
+    }
+
+    private UUID requireCurrentUser(UUID requestedUserId) {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (requestedUserId != null && !requestedUserId.equals(currentUserId)) {
+            throw new ForbiddenException("The supplied user ID does not match the authenticated account");
+        }
+        return currentUserId;
     }
 }

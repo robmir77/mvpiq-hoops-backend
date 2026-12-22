@@ -10,6 +10,7 @@ import jakarta.websocket.server.PathParam;
 import jakarta.websocket.server.ServerEndpoint;
 import org.jboss.logging.Logger;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,33 +29,37 @@ public class WorkoutLiveSocket {
 
     @OnOpen
     public void onOpen(Session session, @PathParam("sessionId") String sessionId) {
-        // ✅ Fix: null-check su userId — .get("userId") restituisce null
-        // se il parametro manca nell'URL, e .get(0) lancia NullPointerException
-        List<String> userIdParams = session.getRequestParameterMap().get("userId");
-        if (userIdParams == null || userIdParams.isEmpty()) {
-            LOGGER.warn("WebSocket onOpen: missing userId for session " + sessionId + " — closing");
-            try { session.close(new CloseReason(
-                    CloseReason.CloseCodes.VIOLATED_POLICY, "userId required")); }
-            catch (Exception ignored) {}
+        Principal principal = session.getUserPrincipal();
+        if (principal == null) {
+            closeRejected(session, "authentication required");
             return;
         }
 
         try {
-            UUID userId = UUID.fromString(userIdParams.get(0));
+            UUID userId = UUID.fromString(principal.getName());
+            UUID workoutSessionId = UUID.fromString(sessionId);
+            // Verify ownership before registering this live subscription.
+            workoutService.getSession(workoutSessionId, userId);
             sessions.put(sessionId, session);
             sessionToUserMap.put(sessionId, userId);
-            LOGGER.info("WebSocket opened for session: " + sessionId + " user: " + userId);
-        } catch (IllegalArgumentException e) {
-            LOGGER.warn("WebSocket onOpen: invalid userId for session " + sessionId);
-            try { session.close(new CloseReason(
-                    CloseReason.CloseCodes.VIOLATED_POLICY, "invalid userId")); }
-            catch (Exception ignored) {}
+            LOGGER.info("Authenticated workout WebSocket opened for session: " + sessionId);
+        } catch (Exception e) {
+            LOGGER.warn("Rejected workout WebSocket subscription for session " + sessionId, e);
+            closeRejected(session, "session access denied");
+        }
+    }
+
+    private void closeRejected(Session session, String reason) {
+        try {
+            session.close(new CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, reason));
+        } catch (Exception ignored) {
+            // Connection is already closing.
         }
     }
 
     @OnClose
     public void onClose(Session session, @PathParam("sessionId") String sessionId) {
-        sessions.remove(sessionId);
+        sessions.remove(sessionId, session);
         sessionToUserMap.remove(sessionId);
         LOGGER.info("WebSocket closed for session: " + sessionId);
     }
