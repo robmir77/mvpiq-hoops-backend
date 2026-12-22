@@ -4,8 +4,10 @@ import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Role;
 import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.service.TokenService;
 import com.mvpiq.service.NavigationService;
 import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
 import io.quarkus.test.junit.mockito.InjectMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.restassured.RestAssured;
@@ -29,6 +31,9 @@ class JwtAuthorizationHttpTest {
     @InjectMock
     UserRoleRepository userRoleRepository;
 
+    @Inject
+    TokenService tokenService;
+
     @InjectMock
     NavigationService navigationService;
 
@@ -45,12 +50,23 @@ class JwtAuthorizationHttpTest {
     }
 
     @Test
+    void tokenIssuedByTokenServiceIsAcceptedByProtectedResource() {
+        String token = tokenService.issueAccessToken(PLAYER_ID, UserRole.PLAYER);
+
+        RestAssured.given()
+                .auth().oauth2(token)
+                .header("X-Active-Role", "PLAYER")
+                .when().get("/api/navigation/sections")
+                .then().statusCode(200);
+    }
+
+    @Test
     void rejectsJwtWithInvalidSignature() {
         String token = signedToken(PLAYER_ID, "PLAYER");
         String[] parts = token.split("\\.");
         String signature = parts[2];
         char first = signature.charAt(0);
-        String changedSignature = (first == 'a' ? "b" : "a") + signature.substring(1);
+        String changedSignature = (first == 'a' ? 'b' : 'a') + signature.substring(1);
         String tampered = parts[0] + "." + parts[1] + "." + changedSignature;
 
         RestAssured.given()

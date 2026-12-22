@@ -1,15 +1,24 @@
 package com.mvpiq.service;
 
+import com.mvpiq.dto.LoginDTO;
 import com.mvpiq.dto.RegisterDTO;
 import com.mvpiq.enums.UserRole;
+import com.mvpiq.model.User;
 import com.mvpiq.repositories.*;
+import com.mvpiq.security.PasswordUtils;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotAuthorizedException;
 import org.junit.jupiter.api.Test;
 
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class AuthServiceTest {
+
     @Test
     void publicRegistrationCannotSelfAssignPrivilegedRoles() {
         AuthService service = new AuthService();
@@ -29,5 +38,46 @@ class AuthServiceTest {
         assertThrows(ForbiddenException.class, () -> service.register(dto));
         verifyNoInteractions(service.userRepository, service.playerRepository,
                 service.athleteGoalsRepository, service.roleRepository, service.userRoleRepository);
+    }
+
+    @Test
+    void loginReturns401WhenEmailDoesNotExist() {
+        AuthService service = serviceWithUserRepository();
+        when(service.userRepository.findByEmail("missing@example.invalid")).thenReturn(Optional.empty());
+
+        NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
+                () -> service.login(LoginDTO.builder()
+                        .email("missing@example.invalid")
+                        .password("wrong-password")
+                        .build()));
+
+        assertEquals(401, exception.getResponse().getStatus());
+        verifyNoInteractions(service.userRoleRepository, service.athleteGoalsRepository);
+    }
+
+    @Test
+    void loginReturns401WhenPasswordIsIncorrect() {
+        AuthService service = serviceWithUserRepository();
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setPasswordHash(PasswordUtils.hashWithSaltString("correct-password"));
+        when(service.userRepository.findByEmail("player@example.invalid")).thenReturn(Optional.of(user));
+
+        NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
+                () -> service.login(LoginDTO.builder()
+                        .email("player@example.invalid")
+                        .password("wrong-password")
+                        .build()));
+
+        assertEquals(401, exception.getResponse().getStatus());
+        verifyNoInteractions(service.userRoleRepository, service.athleteGoalsRepository);
+    }
+
+    private AuthService serviceWithUserRepository() {
+        AuthService service = new AuthService();
+        service.userRepository = mock(UserRepository.class);
+        service.userRoleRepository = mock(UserRoleRepository.class);
+        service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        return service;
     }
 }
