@@ -37,7 +37,7 @@ class NavigationServiceTest {
         assertEquals(1, result.size());
         assertEquals("player_workouts", result.get(0).getId());
         assertTrue(result.get(0).getAccessible());
-        verify(permissions, times(2)).findAccessibleSectionsByRole(UserRole.PLAYER);
+        verify(permissions, times(1)).findAccessibleSectionsByRole(UserRole.PLAYER);
         verify(permissions, never()).findAccessibleSectionsByRole(UserRole.TRAINER);
     }
 

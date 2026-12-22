@@ -33,7 +33,7 @@ public class NavigationService {
         }
 
         return permissionRepository.findAccessibleSectionsByRole(activeRole).stream()
-                .map(section -> createNavigationItem(section, activeRole))
+                .map(section -> createNavigationItem(section, true))
                 .collect(Collectors.toList());
     }
 
@@ -61,12 +61,11 @@ public class NavigationService {
                 .collect(Collectors.toList());
 
         return allSections.stream()
-                .map(section -> createNavigationItem(section, null))
+                .map(section -> createNavigationItem(section, false))
                 .collect(Collectors.toList());
     }
 
-    private NavigationItem createNavigationItem(NavigationSection section, UserRole activeRole) {
-        boolean accessible = activeRole != null && canAccessSection(section.getSectionKey(), activeRole);
+    private NavigationItem createNavigationItem(NavigationSection section, boolean accessible) {
         return NavigationItem.builder()
                 .id(section.getSectionKey())
                 .title(section.getTitle())
