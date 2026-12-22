@@ -30,6 +30,11 @@ public class Exercise {
     @JoinColumn(name = "owner_id")
     private User owner;
 
+    @Builder.Default
+    @Column(name = "visibility", length = 16, nullable = false)
+    @JsonProperty("visibility")
+    private String visibility = "PRIVATE";
+
     @Column(name = "title", length = 150, nullable = false)
     @JsonProperty("title")
     private String title;

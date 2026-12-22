@@ -15,7 +15,7 @@ public class ExerciseRepository implements PanacheRepositoryBase<Exercise, UUID>
     }
 
     public List<Exercise> findByCategory(String category) {
-        return find("category = ?1 and owner.publicProfile = true and owner.deletedAt is null and owner.status = 'ACTIVE'", category).list();
+        return find("category = ?1 and visibility = 'PUBLIC' and owner.deletedAt is null and owner.status = 'ACTIVE'", category).list();
     }
 
     public List<Exercise> findByDifficulty(String difficulty) {
