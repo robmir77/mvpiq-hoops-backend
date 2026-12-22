@@ -16,7 +16,7 @@ final class VideoContentInspector {
         }
         byte[] header = new byte[12];
         try (FileInputStream input = new FileInputStream(file)) {
-            if (input.read(header) != header.length) {
+            if (input.readNBytes(header, 0, header.length) != header.length) {
                 throw new BadRequestException("Video file header is incomplete");
             }
         }

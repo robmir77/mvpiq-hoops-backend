@@ -87,6 +87,8 @@ public class ConversationResource {
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(message, "Message sent successfully"))
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error sending message", e);
             return Response.status(Response.Status.BAD_REQUEST)

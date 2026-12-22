@@ -8,6 +8,7 @@ import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.MediaService;
 import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.annotation.security.PermitAll;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -42,6 +43,7 @@ public class MediaResource {
     /** Explicitly public catalogue; MediaService returns only PUBLIC assets. */
     @GET
     @Path("/media/public")
+    @PermitAll
     @Produces(MediaType.APPLICATION_JSON)
     public Response getPublicMedia() {
         return Response.ok(mediaService.getPublicVideos()).build();

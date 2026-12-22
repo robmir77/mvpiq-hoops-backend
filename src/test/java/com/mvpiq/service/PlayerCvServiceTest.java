@@ -87,4 +87,38 @@ class PlayerCvServiceTest {
         assertThrows(BadRequestException.class, () -> service.addHighlight(playerId, request));
         verify(media, never()).persist(any(MediaAsset.class));
     }
+    @Test
+    void enablingSharingRotatesThePublicCapabilityToken() {
+        UUID playerId = UUID.randomUUID();
+        UUID previousToken = UUID.randomUUID();
+        PlayerCv cv = PlayerCv.builder().id(UUID.randomUUID()).shareToken(previousToken).shareEnabled(false).build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        when(cvs.findByPlayerIdNativeQuery(playerId)).thenReturn(Optional.of(cv));
+
+        var sharing = service.enableSharing(playerId);
+
+        assertTrue(sharing.isShareEnabled());
+        assertNotNull(sharing.getShareToken());
+        assertNotEquals(previousToken.toString(), sharing.getShareToken());
+    }
+
+    @Test
+    void disablingSharingRotatesTheTokenAndRevokesThePreviousLink() {
+        UUID playerId = UUID.randomUUID();
+        UUID previousToken = UUID.randomUUID();
+        PlayerCv cv = PlayerCv.builder().id(UUID.randomUUID()).shareToken(previousToken).shareEnabled(true).build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        when(cvs.findByPlayerIdNativeQuery(playerId)).thenReturn(Optional.of(cv));
+
+        var sharing = service.disableSharing(playerId);
+
+        assertFalse(sharing.isShareEnabled());
+        assertNotEquals(previousToken.toString(), sharing.getShareToken());
+        assertNull(sharing.getPublicUrl());
+    }
+
 }
