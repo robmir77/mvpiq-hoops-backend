@@ -3,6 +3,7 @@ package com.mvpiq.security;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Role;
 import com.mvpiq.model.UserRoleAssignment;
+import com.mvpiq.repositories.RevokedAccessTokenRepository;
 import com.mvpiq.repositories.UserRoleRepository;
 import com.mvpiq.service.TokenService;
 import com.mvpiq.service.NavigationService;
@@ -31,6 +32,9 @@ class JwtAuthorizationHttpTest {
     @InjectMock
     UserRoleRepository userRoleRepository;
 
+    @InjectMock
+    RevokedAccessTokenRepository revokedAccessTokenRepository;
+
     @Inject
     TokenService tokenService;
 
@@ -46,6 +50,7 @@ class JwtAuthorizationHttpTest {
 
         when(userRoleRepository.findByUserId(any(UUID.class))).thenAnswer(invocation ->
                 PLAYER_ID.equals(invocation.getArgument(0)) ? List.of(assignment) : List.of());
+        when(revokedAccessTokenRepository.existsByJti(any(String.class))).thenReturn(false);
         when(navigationService.getAccessibleSections(UserRole.PLAYER)).thenReturn(List.of());
     }
 
