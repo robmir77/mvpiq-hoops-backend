@@ -28,6 +28,13 @@ public class PlayerCvService {
     @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
     String publicBaseUrl;
 
+    // ─── ACCESS POLICY ────────────────────────────────────────
+    public boolean isSharingEnabled(UUID playerId) {
+        return cvRepository.findByPlayerIdNativeQuery(playerId)
+                .map(cv -> Boolean.TRUE.equals(cv.getShareEnabled()))
+                .orElse(false);
+    }
+
     // ─── GET CV ───────────────────────────────────────────────
     public PlayerCvDTO getCv(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
