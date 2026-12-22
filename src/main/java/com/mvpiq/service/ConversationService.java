@@ -167,6 +167,11 @@ public class ConversationService {
         }
         if (userId == null || userRepository.findById(userId) == null) throw new NotFoundException("User not found");
         requireAcceptedContact(invitedByUserId, userId);
+        for (ConversationParticipant existing : participantRepository.findByConversationId(conversationId)) {
+            if (blockRepository.existsBetween(existing.getUser().getId(), userId)) {
+                throw new ForbiddenException("The invited user is blocked by an existing conversation participant");
+            }
+        }
         if (participantRepository.existsByUserAndConversation(userId, conversationId)) {
             throw new IllegalArgumentException("User is already a participant");
         }

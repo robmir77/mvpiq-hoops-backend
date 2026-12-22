@@ -18,6 +18,20 @@ class AuthorizationHttpTest {
     RoleBasedSecurityService securityService;
 
     @Test
+    void publicHealthEndpointRemainsAccessibleWithDefaultDenyEnabled() {
+        RestAssured.given()
+                .when().get("/health")
+                .then().statusCode(200);
+    }
+
+    @Test
+    void logoutRequiresAnAuthenticatedToken() {
+        RestAssured.given()
+                .when().post("/api/auth/logout")
+                .then().statusCode(401);
+    }
+
+    @Test
     void protectedNavigationEndpointRejectsAnonymousRequests() {
         RestAssured.given()
                 .when().get("/api/navigation/sections/all")
