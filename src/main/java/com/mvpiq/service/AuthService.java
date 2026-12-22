@@ -182,9 +182,9 @@ public class AuthService {
 
     @Transactional
     public void logout(String tokenId, UUID userId, long expirationEpochSeconds) {
-        if (tokenId == null || tokenId.isBlank() || userId == null) {
-            throw new ForbiddenException("The access token cannot be revoked");
-        }
+        // Legacy tokens issued before jti support remain usable until their natural expiry.
+        if (tokenId == null || tokenId.isBlank()) return;
+        if (userId == null) throw new ForbiddenException("The access token subject is invalid");
         OffsetDateTime expiresAt = OffsetDateTime.ofInstant(Instant.ofEpochSecond(expirationEpochSeconds), ZoneOffset.UTC);
         if (!expiresAt.isAfter(OffsetDateTime.now())) return;
         revokedTokenRepository.deleteExpired(OffsetDateTime.now());

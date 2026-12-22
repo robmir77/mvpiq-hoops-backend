@@ -16,7 +16,7 @@ import java.util.Locale;
 public class AuthRateLimitService {
     @Inject EntityManager entityManager;
 
-    @Transactional
+    @Transactional(dontRollbackOn = TooManyRequestsException.class)
     public void check(String action, String identifier, int maxAttempts, int windowSeconds) {
         if (identifier == null || identifier.isBlank()) {
             throw new jakarta.ws.rs.BadRequestException("An account identifier is required");

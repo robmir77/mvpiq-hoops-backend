@@ -1,6 +1,7 @@
 package com.mvpiq.security;
 
 import com.mvpiq.repositories.RevokedAccessTokenRepository;
+import com.mvpiq.repositories.UserRoleRepository;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.SecurityIdentity;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -20,6 +21,7 @@ class UserRoleIdentityAugmentorTest {
 
         UserRoleIdentityAugmentor augmentor = new UserRoleIdentityAugmentor();
         augmentor.revokedTokenRepository = revoked;
+        augmentor.userRoleRepository = mock(UserRoleRepository.class);
 
         assertThrows(AuthenticationFailedException.class, () -> augmentor.augment(identity));
         verifyNoInteractions(augmentor.userRoleRepository);
