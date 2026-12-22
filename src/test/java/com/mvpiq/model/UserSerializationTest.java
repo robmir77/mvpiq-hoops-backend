@@ -20,5 +20,6 @@ class UserSerializationTest {
         assertFalse(json.contains("passwordHash"));
         assertFalse(json.contains("password_hash"));
         assertFalse(json.contains("not-a-real-password-hash"));
+        assertFalse(user.toString().contains("not-a-real-password-hash"));
     }
 }
