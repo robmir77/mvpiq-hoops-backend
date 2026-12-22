@@ -35,8 +35,8 @@ public class DeviceTokenRepository implements PanacheRepositoryBase<DeviceToken,
         update("isActive = false WHERE user.id = ?1", userId);
     }
 
-    public void deactivateByDeviceId(String deviceId) {
-        update("isActive = false WHERE deviceId = ?1", deviceId);
+    public void deactivateByDeviceIdAndUserId(String deviceId, UUID userId) {
+        update("isActive = false WHERE deviceId = ?1 AND user.id = ?2", deviceId, userId);
     }
 
     public void deleteInactiveTokens() {

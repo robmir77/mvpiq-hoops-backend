@@ -28,7 +28,7 @@ public class PlayerAnalyticsResource {
 
     @GET
     @Path("/career-stats")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "TRAINER", "ADMIN"})
     public Response getCareerStats(@QueryParam("userId") UUID userId) {
         if (userId == null) {
             return Response.status(Response.Status.BAD_REQUEST)
