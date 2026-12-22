@@ -22,6 +22,9 @@ public class AuthRateLimitService {
             throw new jakarta.ws.rs.BadRequestException("An account identifier is required");
         }
         if (maxAttempts < 1 || windowSeconds < 1) throw new IllegalArgumentException("Invalid rate limit policy");
+        // Bound table growth from identifiers that never authenticate successfully.
+        entityManager.createNativeQuery("DELETE FROM auth_rate_limits WHERE window_started_at < NOW() - INTERVAL '1 day'")
+                .executeUpdate();
         String bucket = digest(action + ":" + identifier.trim().toLowerCase(Locale.ROOT));
         Object result = entityManager.createNativeQuery("""
                 INSERT INTO auth_rate_limits (bucket_key, window_started_at, attempts, blocked_until)
