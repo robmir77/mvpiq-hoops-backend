@@ -13,6 +13,8 @@ import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.repositories.RoleRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.repositories.RevokedAccessTokenRepository;
+import com.mvpiq.model.RevokedAccessToken;
 import com.mvpiq.security.PasswordUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -22,6 +24,10 @@ import jakarta.ws.rs.NotAuthorizedException;
 
 import java.util.Comparator;
 import java.util.List;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
 
 @ApplicationScoped
 public class AuthService {
@@ -43,6 +49,9 @@ public class AuthService {
 
     @Inject
     UserRoleRepository userRoleRepository;
+
+    @Inject
+    RevokedAccessTokenRepository revokedTokenRepository;
 
     @Transactional
     public LoginResponseDTO register(RegisterDTO dto) {
@@ -171,7 +180,17 @@ public class AuthService {
         };
     }
 
-    public void logout() {
-        // JWT stateless: session invalidation is handled client-side for now.
+    @Transactional
+    public void logout(String tokenId, UUID userId, long expirationEpochSeconds) {
+        if (tokenId == null || tokenId.isBlank() || userId == null) {
+            throw new ForbiddenException("The access token cannot be revoked");
+        }
+        OffsetDateTime expiresAt = OffsetDateTime.ofInstant(Instant.ofEpochSecond(expirationEpochSeconds), ZoneOffset.UTC);
+        if (!expiresAt.isAfter(OffsetDateTime.now())) return;
+        revokedTokenRepository.deleteExpired(OffsetDateTime.now());
+        if (!revokedTokenRepository.existsByJti(tokenId)) {
+            revokedTokenRepository.persist(RevokedAccessToken.builder().jti(tokenId).userId(userId)
+                    .expiresAt(expiresAt).createdAt(OffsetDateTime.now()).build());
+        }
     }
 }
