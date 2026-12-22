@@ -19,6 +19,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
+import java.util.Comparator;
+import java.util.List;
+
 @ApplicationScoped
 public class AuthService {
 
@@ -50,9 +53,7 @@ public class AuthService {
 
         User user;
 
-        // Se è player → creiamo direttamente Player (eredita da User)
         if (requestedRole == UserRole.PLAYER) {
-
             Player player = new Player();
             player.setUsername(dto.getUsername());
             player.setEmail(dto.getEmail());
@@ -60,11 +61,9 @@ public class AuthService {
             player.setPasswordHash(hashedPassword);
             player.setCreatedAt(java.time.OffsetDateTime.now());
             player.setUpdatedAt(java.time.OffsetDateTime.now());
-
             playerRepository.persist(player);
             user = player;
         } else {
-            // Altri ruoli → solo User base
             user = new User();
             user.setUsername(dto.getUsername());
             user.setEmail(dto.getEmail());
@@ -72,27 +71,23 @@ public class AuthService {
             user.setPasswordHash(hashedPassword);
             user.setCreatedAt(java.time.OffsetDateTime.now());
             user.setUpdatedAt(java.time.OffsetDateTime.now());
-
             userRepository.persist(user);
         }
 
-        // Assegna il ruolo usando il nuovo sistema RBAC
         Role role = roleRepository.findByCode(requestedRole.name())
                 .orElseThrow(() -> new RuntimeException("Role not found: " + requestedRole.name()));
-        
+
         UserRoleAssignment userRole = new UserRoleAssignment();
         userRole.setUser(user);
         userRole.setRole(role);
         userRoleRepository.persist(userRole);
 
-        // Genera token JWT dopo la registrazione
         String token = Jwt.issuer("mvpiq-hoops")
                 .subject(user.getId().toString())
                 .claim("role", requestedRole.name())
                 .expiresIn(3600)
                 .sign();
 
-        // Verifica se l'utente ha già dei goal
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
         return LoginResponseDTO.builder()
@@ -102,12 +97,14 @@ public class AuthService {
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
                 .role(requestedRole)
+                .roles(List.of(requestedRole))
+                .activeRole(requestedRole)
                 .verified(user.getVerified())
                 .hasGoals(hasGoals)
                 .build();
     }
 
-    // LOGIN
+    @Transactional
     public LoginResponseDTO login(LoginDTO dto) {
 
         User user = userRepository.findByEmail(dto.getEmail())
@@ -117,20 +114,35 @@ public class AuthService {
             throw new RuntimeException("Invalid credentials");
         }
 
-        // Recupera il ruolo principale dell'utente dal nuovo sistema RBAC
-        UserRoleAssignment primaryUserRole = userRoleRepository.findByUserId(user.getId()).stream()
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("User has no roles assigned"));
-        
-        com.mvpiq.enums.UserRole roleEnum = com.mvpiq.enums.UserRole.valueOf(primaryUserRole.getRole().getCode());
+        List<UserRole> assignedRoles = userRoleRepository.findByUserId(user.getId()).stream()
+                .map(UserRoleAssignment::getRole)
+                .map(Role::getCode)
+                .map(code -> {
+                    try {
+                        return UserRole.valueOf(code);
+                    } catch (IllegalArgumentException ex) {
+                        return null;
+                    }
+                })
+                .filter(role -> role != null)
+                .distinct()
+                .sorted(Comparator.comparingInt(AuthService::rolePriority))
+                .toList();
+
+        if (assignedRoles.isEmpty()) {
+            throw new RuntimeException("User has no valid roles assigned");
+        }
+
+        // Default to the athlete context when available; the user can switch later.
+        // This is a UI default only: backend authorization still checks database roles.
+        UserRole activeRole = assignedRoles.get(0);
 
         String token = Jwt.issuer("mvpiq-hoops")
                 .subject(user.getId().toString())
-                .claim("role", roleEnum.name())
+                .claim("role", activeRole.name())
                 .expiresIn(3600)
                 .sign();
 
-        // Verifica se l'utente ha già dei goal
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
         return LoginResponseDTO.builder()
@@ -139,16 +151,26 @@ public class AuthService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
-                .role(roleEnum)
+                .role(activeRole)
+                .roles(assignedRoles)
+                .activeRole(activeRole)
                 .verified(user.getVerified())
                 .hasGoals(hasGoals)
                 .build();
     }
 
-    // LOGOUT
+    private static int rolePriority(UserRole role) {
+        return switch (role) {
+            case PLAYER -> 0;
+            case TRAINER -> 1;
+            case SCOUT -> 2;
+            case CREATOR -> 3;
+            case GUEST -> 4;
+            case ADMIN -> 5;
+        };
+    }
+
     public void logout() {
-        // Con JWT stateless, il logout viene gestito lato client
-        // Questo metodo esiste per completezza API e future implementazioni
-        // come token blacklist o refresh token invalidation
+        // JWT stateless: session invalidation is handled client-side for now.
     }
 }

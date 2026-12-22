@@ -13,12 +13,10 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.jwt.Claims;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class SecurityIdentityRoleMapper {
@@ -34,37 +32,18 @@ public class SecurityIdentityRoleMapper {
         JsonWebToken jwt = (JsonWebToken) identity.getPrincipal();
         Set<String> roles = new HashSet<>();
 
-        // Get user ID from JWT
         String userIdStr = jwt.getClaim(Claims.sub);
         UUID userId = UUID.fromString(userIdStr);
 
-        // Fetch user roles from database using RBAC system
+        // The RBAC database is authoritative. Never restore a removed role
+        // from a stale JWT claim and never invent PLAYER when assignments are absent.
         List<UserRoleAssignment> userRoles = userRoleRepository.findByUserId(userId);
-        
-        // Convert role codes to role names
-        for (UserRoleAssignment ur : userRoles) {
-            String roleCode = ur.getRole().getCode();
+        for (UserRoleAssignment assignment : userRoles) {
+            String roleCode = assignment.getRole().getCode();
             try {
-                UserRole userRoleEnum = UserRole.valueOf(roleCode);
-                roles.add(userRoleEnum.name());
-            } catch (IllegalArgumentException e) {
-                // Invalid role, skip
-            }
-        }
-
-        // If no roles found, default to player
-        if (roles.isEmpty()) {
-            roles.add(UserRole.PLAYER.name());
-        }
-
-        // Add role from JWT claim for backward compatibility
-        String roleClaim = jwt.getClaim("role");
-        if (roleClaim != null && !roles.contains(roleClaim)) {
-            try {
-                UserRole userRole = UserRole.valueOf(roleClaim.toUpperCase());
-                roles.add(userRole.name());
-            } catch (IllegalArgumentException e) {
-                // Invalid role, ignore
+                roles.add(UserRole.valueOf(roleCode).name());
+            } catch (IllegalArgumentException ignored) {
+                // Unknown or retired role codes grant no authority.
             }
         }
 
