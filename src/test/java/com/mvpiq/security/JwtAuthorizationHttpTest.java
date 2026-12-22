@@ -6,6 +6,7 @@ import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
 import com.mvpiq.service.NavigationService;
 import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
 import io.quarkus.test.junit.mockito.InjectMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.restassured.RestAssured;
@@ -29,6 +30,9 @@ class JwtAuthorizationHttpTest {
     @InjectMock
     UserRoleRepository userRoleRepository;
 
+    @Inject
+    com.mvpiq.service.TokenService tokenService;
+
     @InjectMock
     NavigationService navigationService;
 
@@ -42,6 +46,17 @@ class JwtAuthorizationHttpTest {
         when(userRoleRepository.findByUserId(any(UUID.class))).thenAnswer(invocation ->
                 PLAYER_ID.equals(invocation.getArgument(0)) ? List.of(assignment) : List.of());
         when(navigationService.getAccessibleSections(UserRole.PLAYER)).thenReturn(List.of());
+    }
+
+    @Test
+    void tokenIssuedByTokenServiceIsAcceptedByProtectedResource() {
+        String token = tokenService.issueAccessToken(PLAYER_ID, UserRole.PLAYER);
+
+        RestAssured.given()
+                .auth().oauth2(token)
+                .header("X-Active-Role", "PLAYER")
+                .when().get("/api/navigation/sections")
+                .then().statusCode(200);
     }
 
     @Test
