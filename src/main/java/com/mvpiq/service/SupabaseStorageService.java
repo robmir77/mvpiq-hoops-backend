@@ -34,12 +34,9 @@ public class SupabaseStorageService {
 
     public String uploadVideo(File file, String path, String contentType, String targetBucket, boolean isPublic) {
         try {
-
             HttpClient client = HttpClient.newHttpClient();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                     .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
-                                        .header("apikey", secretKey)
+            HttpRequest request = authorizedRequest(
+                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path)
                     .header("Content-Type", contentType == null ? "video/mp4" : contentType)
                     .PUT(HttpRequest.BodyPublishers.ofFile(file.toPath()))
                     .build();
@@ -67,21 +64,20 @@ public class SupabaseStorageService {
     public String createSignedVideoUrl(String path, int expiresInSeconds, String targetBucket) {
         try {
             HttpClient client = HttpClient.newHttpClient();
-            HttpRequest request = HttpRequest.newBuilder()
-                     .uri(URI.create(supabaseUrl + "/storage/v1/object/sign/" + targetBucket + "/" + path))
-                                        .header("apikey", secretKey)
+            HttpRequest request = authorizedRequest(
+                    supabaseUrl + "/storage/v1/object/sign/" + targetBucket + "/" + path)
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":" + expiresInSeconds + "}"))
+                    .POST(HttpRequest.BodyPublishers.ofString("{\\"expiresIn\\":" + expiresInSeconds + "}"))
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
                 throw new RuntimeException("Signed URL creation failed: " + response.body());
             }
             java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("\"signedURL\"\\s*:\\s*\"([^\"]+)\"")
+                    .compile("\\"signedURL\\"\\\\s*:\\\\s*\\"([^\\"]+)\\"")
                     .matcher(response.body());
             if (!matcher.find()) throw new RuntimeException("Supabase response did not contain signedURL");
-            String signedPath = matcher.group(1).replace("\\/", "/");
+            String signedPath = matcher.group(1).replace("\\\\/", "/");
             return signedPath.startsWith("http") ? signedPath : supabaseUrl + "/storage/v1" + signedPath;
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -95,10 +91,10 @@ public class SupabaseStorageService {
     public void deleteVideo(String path, String targetBucket) {
         try {
             HttpClient client = HttpClient.newHttpClient();
-            HttpRequest request = HttpRequest.newBuilder()
-                     .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
-                                        .header("apikey", secretKey)
-                    .DELETE().build();
+            HttpRequest request = authorizedRequest(
+                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path)
+                    .DELETE()
+                    .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200 && response.statusCode() != 204) {
                 throw new RuntimeException("Delete failed: " + response.body());
@@ -109,14 +105,10 @@ public class SupabaseStorageService {
     }
 
     public String uploadProfileImage(File file, String path, String contentType) {
-
         try {
-
             HttpClient client = HttpClient.newHttpClient();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + profileImagesBucket + "/" + path))
-                                        .header("apikey", secretKey)
+            HttpRequest request = authorizedRequest(
+                    supabaseUrl + "/storage/v1/object/" + profileImagesBucket + "/" + path)
                     .header("Content-Type", contentType)
                     .PUT(HttpRequest.BodyPublishers.ofFile(file.toPath()))
                     .build();
@@ -133,5 +125,19 @@ public class SupabaseStorageService {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * Legacy service_role keys are JWTs and must also be sent as Bearer tokens
+     * for the service_role authorization to be applied. New sb_secret_* keys
+     * are opaque API keys and must only be sent through the apikey header.
+     */
+    private HttpRequest.Builder authorizedRequest(String url) {
+        HttpRequest.Builder request = HttpRequest.newBuilder().uri(URI.create(url));
+        request.header("apikey", secretKey);
+        if (secretKey != null && secretKey.startsWith("eyJ")) {
+            request.header("Authorization", "Bearer " + secretKey);
+        }
+        return request;
     }
 }
