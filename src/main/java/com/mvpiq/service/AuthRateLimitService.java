@@ -39,7 +39,7 @@ public class AuthRateLimitService {
                     blocked_until = CASE
                         WHEN (CASE
                             WHEN auth_rate_limits.window_started_at <= NOW() - make_interval(secs => :windowSeconds)
-                            THEN 1 ELSE auth_rate_limits.attempts + 1 END) >= :maxAttempts
+                            THEN 1 ELSE auth_rate_limits.attempts + 1 END) > :maxAttempts
                         THEN NOW() + make_interval(secs => :windowSeconds)
                         ELSE NULL END
                 RETURNING blocked_until
