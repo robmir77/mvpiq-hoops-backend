@@ -9,6 +9,10 @@ import com.mvpiq.service.AuthService;
 import com.mvpiq.service.AuthRateLimitService;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import java.util.UUID;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
+import io.vertx.core.http.HttpServerRequest;
+import com.mvpiq.service.ClientIpResolver;
 import jakarta.annotation.security.DenyAll;
 import jakarta.annotation.security.PermitAll;
 import io.quarkus.security.Authenticated;
@@ -32,15 +36,27 @@ public class AuthResource {
     @Inject
     JsonWebToken jwt;
 
+    @Inject
+    ClientIpResolver clientIpResolver;
+
+    @Context
+    HttpHeaders requestHeaders;
+
+    @Context
+    HttpServerRequest httpRequest;
+
     @POST
     @PermitAll
     @Path("/auth/register")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response register(RegisterDTO dto) {
-        rateLimitService.check("register", dto.getEmail(), 5, 3600);
+        String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
+                httpRequest.remoteAddress().host());
+        rateLimitService.check("register-email", dto.getEmail(), 5, 3600);
+        rateLimitService.check("register-ip", clientIp, 10, 3600);
         LoginResponseDTO response = authService.register(dto);
-        rateLimitService.clear("register", dto.getEmail());
+        rateLimitService.clear("register-email", dto.getEmail());
         ApiResponse<LoginResponseDTO> apiResponse = ApiResponse.success(response, "User registered successfully");
         return Response.ok(apiResponse).build();
     }
@@ -52,9 +68,12 @@ public class AuthResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response login(LoginDTO dto) {
 
-        rateLimitService.check("login", dto.getEmail(), 10, 900);
+        String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
+                httpRequest.remoteAddress().host());
+        rateLimitService.check("login-email", dto.getEmail(), 10, 900);
+        rateLimitService.check("login-ip", clientIp, 60, 900);
         LoginResponseDTO response = authService.login(dto);
-        rateLimitService.clear("login", dto.getEmail());
+        rateLimitService.clear("login-email", dto.getEmail());
         ApiResponse<LoginResponseDTO> apiResponse = ApiResponse.success(response, "Login successful");
         return Response.ok(apiResponse).build();
     }
