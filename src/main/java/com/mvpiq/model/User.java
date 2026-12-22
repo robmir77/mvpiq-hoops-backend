@@ -33,6 +33,7 @@ public class User {
     private String email;
 
     @JsonIgnore
+    @ToString.Exclude
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
