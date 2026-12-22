@@ -18,6 +18,7 @@ import com.mvpiq.security.PasswordUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
 
 import java.util.Comparator;
 import java.util.List;
@@ -49,7 +50,10 @@ public class AuthService {
 
         String hashedPassword = PasswordUtils.hashWithSaltString(dto.getPassword());
 
-        UserRole requestedRole = dto.getRole() != null ? dto.getRole() : UserRole.PLAYER;
+        if (dto.getRole() != null && dto.getRole() != UserRole.PLAYER) {
+            throw new ForbiddenException("Professional roles require administrator assignment and verification");
+        }
+        UserRole requestedRole = UserRole.PLAYER;
 
         User user;
 

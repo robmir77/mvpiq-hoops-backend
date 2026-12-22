@@ -29,8 +29,10 @@ public class PublicCvResource {
     @GET
     @Path("/{token}")
     @Produces(MediaType.APPLICATION_JSON)
-    public PlayerCvDTO getJson(@PathParam("token") UUID token) {
-        return service.getPublicCv(token);
+    public Response getJson(@PathParam("token") UUID token) {
+        return Response.ok(service.getPublicCv(token))
+                .header("Cache-Control", "no-store")
+                .build();
     }
 
     // ─── HTML (aperto nel browser, inviato via mail) ──────────
@@ -53,6 +55,7 @@ public class PublicCvResource {
         byte[] pdfBytes = pdfService.generatePublicPdf(token);
         return Response.ok(pdfBytes)
                 .header("Content-Disposition", "attachment; filename=\"cv-" + token + ".pdf\"")
+                .header("Cache-Control", "no-store")
                 .build();
     }
 }
