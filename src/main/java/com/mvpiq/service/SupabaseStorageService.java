@@ -67,7 +67,7 @@ public class SupabaseStorageService {
             HttpRequest request = authorizedRequest(
                     supabaseUrl + "/storage/v1/object/sign/" + targetBucket + "/" + path)
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("{\\"expiresIn\\":" + expiresInSeconds + "}"))
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":" + expiresInSeconds + "}"))
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
