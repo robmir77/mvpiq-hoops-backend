@@ -6,6 +6,7 @@ import com.mvpiq.dto.EventParticipantDTO;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.EventService;
 import io.quarkus.security.Authenticated;
+import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.annotation.security.RolesAllowed;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Path("/api")
+@Authenticated
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class EventResource {

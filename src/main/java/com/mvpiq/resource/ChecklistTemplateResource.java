@@ -5,6 +5,7 @@ import com.mvpiq.model.ChecklistTemplateItemOption;
 import com.mvpiq.repositories.ChecklistTemplateRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.ChecklistDynamicOptionsService;
+import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Path("/api/checklist-templates")
+@Authenticated
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Slf4j
