@@ -3,7 +3,6 @@ package com.mvpiq.resource;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.TrainingService;
-import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -32,7 +31,6 @@ public class TrainingResource {
 
     @GET
     @Path("/sessions/{userId}")
-    @Authenticated
     @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getUserSessions(@PathParam("userId") UUID userId) {
         requireOwnerOrAdmin(userId);

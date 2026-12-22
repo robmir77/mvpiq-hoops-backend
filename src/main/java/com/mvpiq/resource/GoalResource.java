@@ -7,7 +7,6 @@ import com.mvpiq.model.Player;
 import com.mvpiq.repositories.AthleteGoalsRepository;
 import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
-import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -23,7 +22,6 @@ import java.util.stream.Collectors;
 
 @Path("/api")
 @RequestScoped
-@Authenticated
 @RolesAllowed({"PLAYER", "ADMIN"})
 public class GoalResource {
 
