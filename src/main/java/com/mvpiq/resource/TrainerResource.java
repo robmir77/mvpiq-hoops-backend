@@ -12,6 +12,7 @@ import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.TrainerService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -36,6 +37,7 @@ public class TrainerResource {
 
     @POST
     @Path("/follow")
+    @Transactional
     public Response followPlayer(Map<String, Object> request) {
         UUID trainerId = requireTrainer(requestedId(request, "trainerId"));
         UUID playerId = requiredId(request, "playerId");
@@ -66,6 +68,7 @@ public class TrainerResource {
 
     @GET
     @Path("/follows/{trainerId}")
+    @Transactional
     public Response getTrainerFollows(@PathParam("trainerId") UUID trainerId) {
         trainerId = requireTrainer(trainerId);
         try {
@@ -82,6 +85,7 @@ public class TrainerResource {
 
     @GET
     @Path("/followers/{playerId}")
+    @Transactional
     public Response getPlayerFollowers(@PathParam("playerId") UUID playerId) {
         requireOwnerOrAdmin(playerId);
         try {
@@ -194,7 +198,15 @@ public class TrainerResource {
         PlayerDTO playerDto = null;
         if (follow.getPlayer() instanceof Player player
                 && Boolean.TRUE.equals(player.getPublicProfile())) {
-            playerDto = PlayerDTO.fromPublicEntity(player);
+            playerDto = PlayerDTO.builder()
+                    .id(player.getId())
+                    .username(player.getUsername())
+                    .displayName(player.getDisplayName())
+                    .avatarUrl(player.getAvatarUrl())
+                    .verified(player.getVerified())
+                    .publicProfile(true)
+                    .level(player.getLevel())
+                    .build();
         }
 
         return TrainerFollowDTO.builder()
