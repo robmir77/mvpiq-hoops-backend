@@ -14,7 +14,6 @@ import com.mvpiq.repositories.RoleRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.UserRoleRepository;
 import com.mvpiq.repositories.RevokedAccessTokenRepository;
-import com.mvpiq.model.RevokedAccessToken;
 import com.mvpiq.security.PasswordUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -188,9 +187,6 @@ public class AuthService {
         OffsetDateTime expiresAt = OffsetDateTime.ofInstant(Instant.ofEpochSecond(expirationEpochSeconds), ZoneOffset.UTC);
         if (!expiresAt.isAfter(OffsetDateTime.now())) return;
         revokedTokenRepository.deleteExpired(OffsetDateTime.now());
-        if (!revokedTokenRepository.existsByJti(tokenId)) {
-            revokedTokenRepository.persist(RevokedAccessToken.builder().jti(tokenId).userId(userId)
-                    .expiresAt(expiresAt).createdAt(OffsetDateTime.now()).build());
-        }
+        revokedTokenRepository.revoke(tokenId, userId, expiresAt, OffsetDateTime.now());
     }
 }

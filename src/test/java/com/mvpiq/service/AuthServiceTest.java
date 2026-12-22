@@ -83,10 +83,8 @@ class AuthServiceTest {
         service.logout("jti-test-123", userId, expiresAt);
 
         verify(service.revokedTokenRepository).deleteExpired(any());
-        verify(service.revokedTokenRepository).persist(argThat(token ->
-                "jti-test-123".equals(token.getJti())
-                        && userId.equals(token.getUserId())
-                        && token.getExpiresAt().toEpochSecond() == expiresAt));
+        verify(service.revokedTokenRepository).revoke(eq("jti-test-123"), eq(userId),
+                argThat(value -> value.toEpochSecond() == expiresAt), any());
     }
 
     @Test
