@@ -4,6 +4,9 @@ import com.mvpiq.dto.PlayerDTO;
 import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.service.PlayerPositionService;
 import com.mvpiq.service.SupabaseStorageService;
+import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.enums.UserRole;
+import io.quarkus.security.Authenticated;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -19,6 +22,7 @@ import java.util.UUID;
 
 @Path("/api")
 @RequestScoped
+@Authenticated
 public class AtletaResource {
 
     @Inject
@@ -30,14 +34,17 @@ public class AtletaResource {
     @Inject
     SupabaseStorageService supabaseStorageService;
 
+    @Inject
+    RoleBasedSecurityService securityService;
+
     // GET all athlete profiles
     @GET
     @Path("/athletes")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getAthleteProfiles() {
 
-        List<PlayerDTO> list = playerRepository.findAll().stream()
-                .map(PlayerDTO::fromEntity)
+        List<PlayerDTO> list = playerRepository.find("publicProfile = true and deletedAt is null and status = 'ACTIVE'").stream()
+                .map(PlayerDTO::fromPublicEntity)
                 .toList();
 
         return Response.ok(list).build();
@@ -75,6 +82,7 @@ public class AtletaResource {
     @Transactional
     public Response updateAthleteProfile(@PathParam("id") UUID id,
                                          PlayerDTO dto) {
+        requireOwnerOrAdmin(id);
 
         return playerRepository.findByIdOptional(id)
                 .map(player -> {
@@ -105,6 +113,7 @@ public class AtletaResource {
     public Response uploadProfileImageMultipart(
             @PathParam("id") UUID id,
             @org.jboss.resteasy.annotations.providers.multipart.MultipartForm ProfileImageForm form) {
+        requireOwnerOrAdmin(id);
 
         return playerRepository.findByIdOptional(id)
                 .map(player -> {
@@ -159,6 +168,7 @@ public class AtletaResource {
     public Response uploadProfileImageJson(
             @PathParam("id") UUID id,
             java.util.Map<String, Object> body) {
+        requireOwnerOrAdmin(id);
 
         return playerRepository.findByIdOptional(id)
                 .map(player -> {
@@ -201,5 +211,19 @@ public class AtletaResource {
         @org.jboss.resteasy.annotations.jaxrs.FormParam("fileName")
         @org.jboss.resteasy.annotations.providers.multipart.PartType("text/plain")
         public String fileName;
+    }
+
+    private PlayerDTO toVisibleProfile(com.mvpiq.model.Player player) {
+        UUID playerId = player.getId();
+        boolean ownerOrAdmin = securityService.isOwner(playerId) || securityService.hasRole(UserRole.ADMIN);
+        if (player.getDeletedAt() != null || !"ACTIVE".equals(player.getStatus())) return null;
+        if (!ownerOrAdmin && !Boolean.TRUE.equals(player.getPublicProfile())) return null;
+        return ownerOrAdmin ? PlayerDTO.fromEntity(player) : PlayerDTO.fromPublicEntity(player);
+    }
+
+    private void requireOwnerOrAdmin(UUID playerId) {
+        if (!securityService.isOwner(playerId) && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only manage your own athlete profile");
+        }
     }
 }
