@@ -51,7 +51,11 @@ public class ExerciseService {
         }
         
         exercise.setOwner(owner);
+        exercise.setVisibility(normalizeVisibility(exercise.getVisibility()));
         exercise.setCreatedAt(OffsetDateTime.now());
+        if (updatedExercise.getVisibility() != null) {
+            exercise.setVisibility(normalizeVisibility(updatedExercise.getVisibility()));
+        }
         exercise.setUpdatedAt(OffsetDateTime.now());
         
         exerciseRepository.persist(exercise);
@@ -115,6 +119,14 @@ public class ExerciseService {
 
     public List<Exercise> searchExercises(String title) {
         return exerciseRepository.searchByTitle(title);
+    }
+
+    private String normalizeVisibility(String visibility) {
+        String normalized = visibility == null ? "PRIVATE" : visibility.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"PUBLIC".equals(normalized) && !"PRIVATE".equals(normalized)) {
+            throw new IllegalArgumentException("Exercise visibility must be PUBLIC or PRIVATE");
+        }
+        return normalized;
     }
 
     public List<Exercise> getExercisesByMediaType(String mediaType) {

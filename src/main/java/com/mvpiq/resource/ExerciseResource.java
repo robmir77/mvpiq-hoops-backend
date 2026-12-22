@@ -212,7 +212,7 @@ public class ExerciseResource {
         if (exercise.getOwner() == null) throw new NotFoundException("Exercise not found");
         UUID ownerId = exercise.getOwner().getId();
         if (securityService.isOwner(ownerId) || securityService.hasRole(UserRole.ADMIN)) return;
-        if (!Boolean.TRUE.equals(exercise.getOwner().getPublicProfile())
+        if (!"PUBLIC".equalsIgnoreCase(exercise.getVisibility())
                 || exercise.getOwner().getDeletedAt() != null
                 || !"ACTIVE".equals(exercise.getOwner().getStatus())) {
             throw new NotFoundException("Exercise not found");
