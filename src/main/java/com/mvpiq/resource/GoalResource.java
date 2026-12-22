@@ -1,11 +1,13 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.dto.AthleteGoalDTO;
+import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.AthleteGoal;
 import com.mvpiq.model.Player;
-import com.mvpiq.model.User;
 import com.mvpiq.repositories.AthleteGoalsRepository;
 import com.mvpiq.repositories.PlayerRepository;
+import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -20,6 +22,7 @@ import java.util.stream.Collectors;
 
 @Path("/api")
 @RequestScoped
+@RolesAllowed({"PLAYER", "ADMIN"})
 public class GoalResource {
 
     @Inject
@@ -28,29 +31,29 @@ public class GoalResource {
     @Inject
     PlayerRepository playerRepository;
 
-    // --- GET athlete goals ---
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @GET
     @Path("/goals/{athleteId}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getAthleteGoals(@PathParam("athleteId") UUID athleteId) {
+        requireOwnerOrAdmin(athleteId);
         List<AthleteGoalDTO> goals = athleteGoalsRepository.findByPlayerId(athleteId)
-                .stream()
-                .map(this::toDTO)
-                .collect(Collectors.toList());
+                .stream().map(this::toDTO).collect(Collectors.toList());
         return Response.ok(goals).build();
     }
 
-    // --- CREATE athlete goal ---
     @POST
     @Path("/goals/{athleteId}")
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
     public Response createAthleteGoal(@PathParam("athleteId") UUID athleteId, AthleteGoalDTO dto) {
+        requireOwnerOrAdmin(athleteId);
         Player player = playerRepository.findByIdOptional(athleteId).orElse(null);
         if (player == null) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity("Player not found with id: " + athleteId)
-                    .build();
+                    .entity("Player not found with id: " + athleteId).build();
         }
 
         AthleteGoal goal = AthleteGoal.builder()
@@ -71,16 +74,14 @@ public class GoalResource {
         return Response.ok(toDTO(goal)).build();
     }
 
-    // --- UPDATE athlete goal ---
     @PUT
     @Path("/goals/{goalId}")
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
     public Response updateAthleteGoal(@PathParam("goalId") UUID goalId, AthleteGoalDTO dto) {
         AthleteGoal goal = athleteGoalsRepository.findById(goalId);
-        if (goal == null) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
+        if (goal == null) return Response.status(Response.Status.NOT_FOUND).build();
+        requireOwnerOrAdmin(goal.getAthleteId());
 
         goal.setTitle(dto.getTitle());
         goal.setDescription(dto.getDescription());
@@ -94,22 +95,25 @@ public class GoalResource {
                 : null);
         if (dto.getPriority() != null) goal.setPriority(dto.getPriority());
         if (dto.getProgressPercentage() != null) goal.setProgressPercentage(dto.getProgressPercentage());
-
-        athleteGoalsRepository.save(goal); // persist o update
+        athleteGoalsRepository.save(goal);
         return Response.ok(toDTO(goal)).build();
     }
 
-    // --- DELETE athlete goal ---
     @DELETE
     @Path("/goals/{goalId}")
     @Transactional
     public Response deleteAthleteGoal(@PathParam("goalId") UUID goalId) {
         AthleteGoal goal = athleteGoalsRepository.findById(goalId);
-        if (goal == null) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
+        if (goal == null) return Response.status(Response.Status.NOT_FOUND).build();
+        requireOwnerOrAdmin(goal.getAthleteId());
         athleteGoalsRepository.delete(goal);
         return Response.noContent().build();
+    }
+
+    private void requireOwnerOrAdmin(UUID ownerId) {
+        if (!securityService.isOwner(ownerId) && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only access your own goals");
+        }
     }
 
     private AthleteGoalDTO toDTO(AthleteGoal goal) {

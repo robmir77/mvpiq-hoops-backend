@@ -2,6 +2,8 @@ package com.mvpiq.resource;
 
 import com.mvpiq.dto.CareerStatsDTO;
 import com.mvpiq.service.ShotAnalyticsService;
+import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.enums.UserRole;
 import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -26,16 +28,26 @@ public class PlayerAnalyticsResource {
     @Inject
     ShotAnalyticsService analyticsService;
 
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @GET
     @Path("/career-stats")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "TRAINER", "ADMIN"})
     public Response getCareerStats(@QueryParam("userId") UUID userId) {
-        if (userId == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("userId is required")
-                    .build();
-        }
+        userId = requireOwnerOrAdmin(userId);
         CareerStatsDTO careerStats = analyticsService.getPlayerCareerStats(userId);
         return Response.ok(careerStats).build();
+    }
+
+    private UUID requireOwnerOrAdmin(UUID requestedUserId) {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (requestedUserId != null && !requestedUserId.equals(currentUserId)
+                && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only access your own career analytics");
+        }
+        return requestedUserId != null && securityService.hasRole(UserRole.ADMIN)
+                ? requestedUserId : currentUserId;
     }
 }

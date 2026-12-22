@@ -19,11 +19,11 @@ public class RankingRepository implements PanacheRepositoryBase<Ranking, UUID> {
 
     // Trova tutti i ranking globali
     public List<Ranking> findGlobalRanking() {
-        return list("scope = ?1 order by rankPosition asc", "GLOBAL");
+        return list("scope = ?1 and player.publicProfile = true and player.deletedAt is null and player.status = 'ACTIVE' order by rankPosition asc", "GLOBAL");
     }
 
     public List<Ranking> findByRoleCode(String roleCode) {
-        return list("scope = :scope AND scopeValue = :value ORDER BY score DESC",
+        return list("scope = :scope AND scopeValue = :value AND player.publicProfile = true AND player.deletedAt is null AND player.status = 'ACTIVE' ORDER BY score DESC",
                 Parameters.with("scope", "ROLE").and("value", roleCode));
     }
 

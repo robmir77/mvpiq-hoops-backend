@@ -61,6 +61,11 @@ public class ConversationService {
         return conversation;
     }
 
+
+    public boolean isParticipant(UUID userId, UUID conversationId) {
+        return participantRepository.existsByUserAndConversation(userId, conversationId);
+    }
+
     @Transactional
     public Message sendMessage(UUID conversationId, UUID senderId, String content, String messageType, UUID mediaId) {
         log.info("Sending message to conversation: {} from user: {}", conversationId, senderId);

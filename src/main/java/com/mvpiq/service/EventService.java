@@ -367,6 +367,19 @@ public class EventService {
     /**
      * Lista partecipanti di un evento, opzionalmente filtrata per stato RSVP.
      */
+
+    /**
+     * Participant lists are private: only the event creator or an RSVP participant may view them.
+     */
+    public void requireParticipantsAccess(UUID eventId, UUID requesterId) {
+        Event event = eventRepository.findActiveById(eventId).orElseThrow(NotFoundException::new);
+        boolean creator = event.getCreator() != null && requesterId.equals(event.getCreator().getId());
+        boolean participant = participantRepository.findByEventAndUser(eventId, requesterId)
+                .map(p -> !"NOT_GOING".equals(p.getRsvpStatus()))
+                .orElse(false);
+        if (!creator && !participant) throw new NotFoundException("Event not found");
+    }
+
     public List<EventParticipantDTO> getParticipants(UUID eventId, String rsvpStatus) {
         List<EventParticipant> participants = rsvpStatus != null
                 ? participantRepository.findByEventAndStatus(eventId, rsvpStatus)

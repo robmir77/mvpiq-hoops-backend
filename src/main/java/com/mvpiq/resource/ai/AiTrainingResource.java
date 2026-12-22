@@ -4,8 +4,8 @@ import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.service.ai.AiTrainingService;
-import io.quarkus.security.Authenticated;
-import io.quarkus.security.identity.SecurityIdentity;
+import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -20,7 +20,7 @@ import java.util.UUID;
 @Path("/api/ai/training-programs")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@Authenticated
+@RolesAllowed({"PLAYER", "ADMIN"})
 @Slf4j
 public class AiTrainingResource {
     
@@ -28,17 +28,15 @@ public class AiTrainingResource {
     AiTrainingService aiTrainingService;
     
     @Inject
-    SecurityIdentity securityIdentity;
+    RoleBasedSecurityService securityService;
     
     @POST
     @Path("/generate")
     public Response generateTrainingProgram(TrainingGenerationRequestDTO request) {
+        UUID userId = requireCurrentUser();
+        if (request == null) throw new BadRequestException("Training request is required");
         try {
-            // Extract user ID from JWT token
-            UUID userId = UUID.fromString(securityIdentity.getPrincipal().getName());
-            log.info("Generating training program for athlete: {}", userId);
-            
-            // Set athleteId from authenticated user
+            log.info("Generating training program for authenticated athlete: {}", userId);
             request.setAthleteId(userId);
             
             TrainingProgram program = aiTrainingService.generateTrainingProgram(request);
@@ -58,6 +56,7 @@ public class AiTrainingResource {
     @GET
     @Path("/{athleteId}")
     public Response getAthleteTrainingPrograms(@PathParam("athleteId") UUID athleteId) {
+        requireOwnerOrAdmin(athleteId);
         try {
             // This would be implemented in TrainingProgramRepository
             List<TrainingProgram> programs = aiTrainingService.getAthletePrograms(athleteId);
@@ -76,6 +75,7 @@ public class AiTrainingResource {
     @GET
     @Path("/program/{programId}")
     public Response getTrainingProgram(@PathParam("programId") UUID programId) {
+        TrainingProgram authorizedProgram = requireProgramOwner(programId);
         try {
             TrainingProgram program = aiTrainingService.getProgramById(programId);
             
@@ -99,6 +99,7 @@ public class AiTrainingResource {
     @POST
     @Path("/{programId}/regenerate")
     public Response regenerateTrainingProgram(@PathParam("programId") UUID programId) {
+        TrainingProgram authorizedProgram = requireProgramOwner(programId);
         try {
             log.info("Regenerating training program: {}", programId);
             
@@ -119,6 +120,7 @@ public class AiTrainingResource {
     @GET
     @Path("/status/{programId}")
     public Response getGenerationStatus(@PathParam("programId") UUID programId) {
+        TrainingProgram authorizedProgram = requireProgramOwner(programId);
         try {
             TrainingProgram program = aiTrainingService.getProgramById(programId);
             
@@ -155,4 +157,26 @@ public class AiTrainingResource {
         }
 
     }
+
+    private UUID requireCurrentUser() {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        return currentUserId;
+    }
+
+    private void requireOwnerOrAdmin(UUID ownerId) {
+        UUID currentUserId = requireCurrentUser();
+        if (!currentUserId.equals(ownerId) && !securityService.hasRole(com.mvpiq.enums.UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only access your own AI training programs");
+        }
+    }
+
+    private TrainingProgram requireProgramOwner(UUID programId) {
+        TrainingProgram program = aiTrainingService.getProgramById(programId);
+        if (program == null) throw new NotFoundException("Training program not found");
+        if (program.getOwner() == null) throw new NotFoundException("Training program not found");
+        requireOwnerOrAdmin(program.getOwner().getId());
+        return program;
+    }
+
 }

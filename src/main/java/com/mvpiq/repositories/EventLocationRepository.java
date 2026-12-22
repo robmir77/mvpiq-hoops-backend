@@ -12,7 +12,7 @@ public class EventLocationRepository implements PanacheRepositoryBase<EventLocat
 
     /** Cerca location per città (case-insensitive). */
     public List<EventLocation> findByCity(String city) {
-        return find("lower(city) = lower(?1) order by name asc", city).list();
+        return find("lower(city) = lower(?1) and isPublic = true order by name asc", city).list();
     }
 
     /** Cerca location per tipo di campo. */

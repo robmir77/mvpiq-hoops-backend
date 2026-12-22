@@ -3,7 +3,8 @@ package com.mvpiq.resource;
 import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.model.ScoutSavedFilter;
 import com.mvpiq.service.ScoutService;
-import io.quarkus.security.Authenticated;
+import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -19,17 +20,20 @@ import java.util.UUID;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Slf4j
-@Authenticated
+@RolesAllowed({"SCOUT", "ADMIN"})
 public class ScoutResource {
 
     @Inject
     ScoutService scoutService;
 
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @POST
     @Path("/filters")
     public Response createSavedFilter(Map<String, Object> request) {
+        UUID scoutId = requireCurrentScout(request != null ? request.get("scoutId") : null);
         try {
-            UUID scoutId = UUID.fromString(request.get("scoutId").toString());
             String name = (String) request.get("name");
             @SuppressWarnings("unchecked")
             Map<String, Object> filterJson = (Map<String, Object>) request.get("filterJson");
@@ -38,6 +42,8 @@ public class ScoutResource {
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(filter, "Filter saved successfully"))
                     .build();
+        } catch (ForbiddenException | NotAuthorizedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error saving filter", e);
             return Response.status(Response.Status.BAD_REQUEST)
@@ -49,13 +55,16 @@ public class ScoutResource {
     @PUT
     @Path("/filters/{id}")
     public Response updateSavedFilter(@PathParam("id") UUID id, Map<String, Object> request) {
+        UUID scoutId = requireCurrentScout(null);
         try {
             String name = (String) request.get("name");
             @SuppressWarnings("unchecked")
             Map<String, Object> filterJson = (Map<String, Object>) request.get("filterJson");
             
-            ScoutSavedFilter filter = scoutService.updateSavedFilter(id, name, filterJson);
+            ScoutSavedFilter filter = scoutService.updateSavedFilter(id, scoutId, name, filterJson);
             return Response.ok(ApiResponse.success(filter, "Filter updated successfully")).build();
+        } catch (NotFoundException | ForbiddenException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error updating filter", e);
             return Response.status(Response.Status.BAD_REQUEST)
@@ -67,9 +76,12 @@ public class ScoutResource {
     @DELETE
     @Path("/filters/{id}")
     public Response deleteSavedFilter(@PathParam("id") UUID id) {
+        UUID scoutId = requireCurrentScout(null);
         try {
-            scoutService.deleteSavedFilter(id);
+            scoutService.deleteSavedFilter(id, scoutId);
             return Response.ok(ApiResponse.success("Filter deleted successfully")).build();
+        } catch (NotFoundException | ForbiddenException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error deleting filter", e);
             return Response.status(Response.Status.BAD_REQUEST)
@@ -81,8 +93,9 @@ public class ScoutResource {
     @GET
     @Path("/filters/{id}")
     public Response getSavedFilter(@PathParam("id") UUID id) {
+        UUID scoutId = requireCurrentScout(null);
         try {
-            Optional<ScoutSavedFilter> filter = scoutService.getSavedFilter(id);
+            Optional<ScoutSavedFilter> filter = scoutService.getSavedFilter(id, scoutId);
             if (filter.isPresent()) {
                 return Response.ok(ApiResponse.success(filter.get(), "Filter retrieved successfully")).build();
             } else {
@@ -90,6 +103,8 @@ public class ScoutResource {
                         .entity(ApiResponse.error("Filter not found"))
                         .build();
             }
+        } catch (NotFoundException | ForbiddenException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error retrieving filter", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -101,6 +116,7 @@ public class ScoutResource {
     @GET
     @Path("/filters/scout/{scoutId}")
     public Response getScoutSavedFilters(@PathParam("scoutId") UUID scoutId) {
+        scoutId = requireCurrentScout(scoutId);
         try {
             List<ScoutSavedFilter> filters = scoutService.getScoutSavedFilters(scoutId);
             return Response.ok(ApiResponse.success(filters, "Filters retrieved successfully")).build();
@@ -115,6 +131,7 @@ public class ScoutResource {
     @GET
     @Path("/filters/search")
     public Response searchSavedFilters(@QueryParam("scoutId") UUID scoutId, @QueryParam("name") String name) {
+        scoutId = requireCurrentScout(scoutId);
         try {
             List<ScoutSavedFilter> filters = scoutService.searchSavedFilters(scoutId, name);
             return Response.ok(ApiResponse.success(filters, "Filters retrieved successfully")).build();
@@ -173,5 +190,14 @@ public class ScoutResource {
                     .entity(ApiResponse.error("Error retrieving player profile: " + e.getMessage()))
                     .build();
         }
+    }
+
+    private UUID requireCurrentScout(Object requestedScoutId) {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (requestedScoutId != null && !currentUserId.toString().equals(requestedScoutId.toString())) {
+            throw new ForbiddenException("The supplied scout ID does not match the authenticated account");
+        }
+        return currentUserId;
     }
 }

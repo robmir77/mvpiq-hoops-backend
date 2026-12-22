@@ -1,8 +1,10 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.dto.ApiResponse;
+import com.mvpiq.enums.UserRole;
 import com.mvpiq.service.NavigationService;
 import io.quarkus.security.Authenticated;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -16,60 +18,62 @@ import java.util.List;
 @Authenticated
 public class NavigationResource {
 
+    private static final String ACTIVE_ROLE_HEADER = "X-Active-Role";
+
     @Inject
     NavigationService navigationService;
 
-    /**
-     * Restituisce le sezioni dell'applicazione accessibili all'utente corrente
-     */
     @GET
     @Path("/navigation/sections")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getAccessibleSections() {
+    public Response getAccessibleSections(@HeaderParam(ACTIVE_ROLE_HEADER) String activeRoleCode) {
+        UserRole activeRole = parseActiveRole(activeRoleCode);
         try {
-            var sections = navigationService.getAccessibleSections();
-            ApiResponse<List<NavigationService.NavigationItem>> response = ApiResponse.success(sections, "Navigation sections retrieved successfully");
+            var sections = navigationService.getAccessibleSections(activeRole);
+            ApiResponse<List<NavigationService.NavigationItem>> response =
+                    ApiResponse.success(sections, "Navigation sections retrieved successfully");
             return Response.ok(response).build();
+        } catch (ForbiddenException e) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(ApiResponse.error("The selected role is not assigned to this account")).build();
         } catch (Exception e) {
-            ApiResponse<Void> errorResponse = ApiResponse.error("Failed to retrieve navigation sections: " + e.getMessage());
+            ApiResponse<Void> errorResponse = ApiResponse.error("Failed to retrieve navigation sections");
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(errorResponse).build();
         }
     }
 
-    /**
-     * Verifica se l'utente corrente può accedere a una specifica sezione
-     */
     @GET
     @Path("/navigation/sections/{sectionId}/access")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response checkSectionAccess(@PathParam("sectionId") String sectionId) {
-        try {
-            boolean canAccess = navigationService.canAccessSection(sectionId);
-            
-            ApiResponse<Boolean> response = ApiResponse.success(canAccess, 
+    public Response checkSectionAccess(
+            @PathParam("sectionId") String sectionId,
+            @HeaderParam(ACTIVE_ROLE_HEADER) String activeRoleCode) {
+        UserRole activeRole = parseActiveRole(activeRoleCode);
+        boolean canAccess = navigationService.canAccessSection(sectionId, activeRole);
+        ApiResponse<Boolean> response = ApiResponse.success(canAccess,
                 canAccess ? "Access granted" : "Access denied");
-            
-            return Response.ok(response).build();
-        } catch (Exception e) {
-            ApiResponse<Void> errorResponse = ApiResponse.error("Failed to check section access: " + e.getMessage());
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(errorResponse).build();
-        }
+        return Response.ok(response).build();
     }
 
-    /**
-     * Restituisce tutte le sezioni disponibili (per admin/debug)
-     */
     @GET
     @Path("/navigation/sections/all")
+    @RolesAllowed("ADMIN")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getAllSections() {
+        var sections = navigationService.getAllSections();
+        ApiResponse<List<NavigationService.NavigationItem>> response =
+                ApiResponse.success(sections, "All navigation sections retrieved successfully");
+        return Response.ok(response).build();
+    }
+
+    private UserRole parseActiveRole(String activeRoleCode) {
+        if (activeRoleCode == null || activeRoleCode.isBlank()) {
+            throw new BadRequestException("Missing required X-Active-Role header");
+        }
         try {
-            var sections = navigationService.getAllSections();
-            ApiResponse<List<NavigationService.NavigationItem>> response = ApiResponse.success(sections, "All navigation sections retrieved successfully");
-            return Response.ok(response).build();
-        } catch (Exception e) {
-            ApiResponse<Void> errorResponse = ApiResponse.error("Failed to retrieve all sections: " + e.getMessage());
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(errorResponse).build();
+            return UserRole.valueOf(activeRoleCode.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid X-Active-Role header");
         }
     }
 }

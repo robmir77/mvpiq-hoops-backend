@@ -110,12 +110,12 @@ public class ProgressTrackingService {
     /**
      * Ottiene il progresso verso un goal specifico
      */
-    public GoalProgress getGoalProgress(UUID goalId) {
+    public GoalProgress getGoalProgress(UUID playerId, UUID goalId) {
         Optional<AthleteGoal> goalOpt = athleteGoalRepository.findByIdOptional(goalId);
-        if (goalOpt.isEmpty()) {
+        if (goalOpt.isEmpty() || !playerId.equals(goalOpt.get().getAthleteId())) {
             return null;
         }
-        
+
         AthleteGoal goal = goalOpt.get();
         GoalProgress progress = new GoalProgress();
         
@@ -149,13 +149,12 @@ public class ProgressTrackingService {
      * Aggiorna il progresso di un goal
      */
     @Transactional
-    public void updateGoalProgress(UUID goalId, double newValue) {
+    public void updateGoalProgress(UUID playerId, UUID goalId, double newValue) {
         Optional<AthleteGoal> goalOpt = athleteGoalRepository.findByIdOptional(goalId);
-        if (goalOpt.isEmpty()) {
-            log.warn("Goal not found: {}", goalId);
-            return;
+        if (goalOpt.isEmpty() || !playerId.equals(goalOpt.get().getAthleteId())) {
+            throw new jakarta.ws.rs.NotFoundException("Goal not found");
         }
-        
+
         AthleteGoal goal = goalOpt.get();
         goal.setCurrentValue(BigDecimal.valueOf(newValue));
         
