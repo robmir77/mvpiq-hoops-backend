@@ -64,7 +64,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error creating conversation", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Unable to create conversation))
+                    .entity(ApiResponse.error("Unable to create conversation"))
                     .build();
         }
     }
@@ -92,7 +92,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error sending message", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Unable to send message))
+                    .entity(ApiResponse.error("Unable to send message"))
                     .build();
         }
     }
@@ -114,7 +114,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving conversation", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Unable to retrieve conversation))
+                    .entity(ApiResponse.error("Unable to retrieve conversation"))
                     .build();
         }
     }
@@ -131,7 +131,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving messages", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Unable to retrieve messages))
+                    .entity(ApiResponse.error("Unable to retrieve messages"))
                     .build();
         }
     }
@@ -148,7 +148,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving participants", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Unable to retrieve participants))
+                    .entity(ApiResponse.error("Unable to retrieve participants"))
                     .build();
         }
     }
@@ -165,7 +165,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving user conversations", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Unable to retrieve conversations))
+                    .entity(ApiResponse.error("Unable to retrieve conversations"))
                     .build();
         }
     }
@@ -196,7 +196,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error adding participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Unable to add participant))
+                    .entity(ApiResponse.error("Unable to add participant"))
                     .build();
         }
     }
@@ -215,7 +215,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error removing participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Unable to remove participant))
+                    .entity(ApiResponse.error("Unable to remove participant"))
                     .build();
         }
     }
