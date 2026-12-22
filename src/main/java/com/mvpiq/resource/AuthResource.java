@@ -6,6 +6,9 @@ import com.mvpiq.dto.LoginResponseDTO;
 import com.mvpiq.dto.RegisterDTO;
 import com.mvpiq.model.User;
 import com.mvpiq.service.AuthService;
+import jakarta.annotation.security.DenyAll;
+import jakarta.annotation.security.PermitAll;
+import io.quarkus.security.Authenticated;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -14,12 +17,14 @@ import jakarta.ws.rs.core.Response;
 
 @Path("/api")
 @RequestScoped
+@DenyAll
 public class AuthResource {
 
     @Inject
     AuthService authService;
 
     @POST
+    @PermitAll
     @Path("/auth/register")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
@@ -30,6 +35,7 @@ public class AuthResource {
     }
 
     @POST
+    @PermitAll
     @Path("/auth/login")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
@@ -41,6 +47,7 @@ public class AuthResource {
     }
 
     @POST
+    @Authenticated
     @Path("/auth/logout")
     @Produces(MediaType.APPLICATION_JSON)
     public Response logout() {
