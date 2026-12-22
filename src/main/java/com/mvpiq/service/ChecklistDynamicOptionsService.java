@@ -21,6 +21,12 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ChecklistDynamicOptionsService {
 
+
+    private static final String BASKET_CATEGORY_SQL =
+            "SELECT bc.code AS value_code, bc.organization || ' - ' || bc.\"name\" AS value_label FROM public.basket_categories bc";
+    private static final String BASKET_POSITION_SQL =
+            "SELECT bp.code AS value_code, bp.name || ' - ' || bp.name AS category_name FROM public.basket_positions bp WHERE bp.active = true ORDER BY bp.display_order";
+
     @Inject
     PositionMetadataRepository positionMetadataRepository;
 
@@ -150,7 +156,7 @@ public class ChecklistDynamicOptionsService {
      * Le colonne aggiuntive oltre alle prime 3 vengono incluse nel metadata
      */
     private List<ChecklistTemplateItemOption> getSqlQueryOptions(String selectQuery) {
-        log.info("Executing SQL query for dynamic options: {}", selectQuery);
+        log.info("Resolving approved SQL-backed dynamic options");
 
         if (selectQuery == null || selectQuery.isBlank()) {
             log.warn("SQL query is null or blank");
@@ -158,9 +164,21 @@ public class ChecklistDynamicOptionsService {
         }
 
         try {
-            // Esegue la query SQL nativa
+            // Only the two reviewed reference-data queries used by current templates are permitted.
+            // Never execute arbitrary SQL stored in template configuration.
+            String normalized = normalizeSql(selectQuery);
+            String approvedQuery;
+            if (normalized.equals(normalizeSql(BASKET_CATEGORY_SQL))) {
+                approvedQuery = BASKET_CATEGORY_SQL;
+            } else if (normalized.equals(normalizeSql(BASKET_POSITION_SQL))) {
+                approvedQuery = BASKET_POSITION_SQL;
+            } else {
+                log.warn("Rejected unapproved SQL dynamic-options configuration");
+                return Collections.emptyList();
+            }
+
             @SuppressWarnings("unchecked")
-            List<Object[]> results = entityManager.createNativeQuery(selectQuery).getResultList();
+            List<Object[]> results = entityManager.createNativeQuery(approvedQuery).getResultList();
 
             log.info("SQL query returned {} rows", results.size());
             
@@ -217,4 +235,10 @@ public class ChecklistDynamicOptionsService {
             return Collections.emptyList();
         }
     }
+
+    private String normalizeSql(String sql) {
+        return sql == null ? "" : sql.replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT)
+                .replaceAll(";+$", "");
+    }
+
 }
