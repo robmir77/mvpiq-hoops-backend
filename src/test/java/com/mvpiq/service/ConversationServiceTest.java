@@ -2,6 +2,8 @@ package com.mvpiq.service;
 
 import com.mvpiq.model.User;
 import com.mvpiq.model.UserFriendship;
+import com.mvpiq.model.Conversation;
+import com.mvpiq.model.ConversationParticipant;
 import com.mvpiq.repositories.ConversationParticipantRepository;
 import com.mvpiq.repositories.ConversationRepository;
 import com.mvpiq.repositories.MessageRepository;
@@ -37,7 +39,7 @@ class ConversationServiceTest {
 
         service.createConversation("Training", List.of(friendId), ownerId);
 
-        verify(service.participantRepository, times(2)).persist(any());
+        verify(service.participantRepository, times(2)).persist(any(ConversationParticipant.class));
     }
 
     @Test
@@ -55,7 +57,7 @@ class ConversationServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> service.createConversation("Training", List.of(strangerId), ownerId));
-        verify(service.conversationRepository, never()).persist(any());
+        verify(service.conversationRepository, never()).persist(any(Conversation.class));
     }
 
     @Test
