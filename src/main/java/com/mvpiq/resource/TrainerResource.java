@@ -1,12 +1,18 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.dto.ApiResponse;
+import com.mvpiq.dto.TrainerFollowDTO;
+import com.mvpiq.dto.PlayerDTO;
+import com.mvpiq.dto.UserDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.TrainerFollows;
+import com.mvpiq.model.Player;
+import com.mvpiq.model.User;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.TrainerService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -14,7 +20,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 @Path("/api/trainer")
@@ -32,13 +37,14 @@ public class TrainerResource {
 
     @POST
     @Path("/follow")
+    @Transactional
     public Response followPlayer(Map<String, Object> request) {
         UUID trainerId = requireTrainer(requestedId(request, "trainerId"));
         UUID playerId = requiredId(request, "playerId");
         try {
             TrainerFollows follow = trainerService.followPlayer(trainerId, playerId);
             return Response.status(Response.Status.CREATED)
-                    .entity(ApiResponse.success(follow, "Player followed successfully")).build();
+                    .entity(ApiResponse.success(toSafeFollowDto(follow), "Player followed successfully")).build();
         } catch (Exception e) {
             log.error("Error following player", e);
             return Response.status(Response.Status.BAD_REQUEST)
@@ -62,10 +68,13 @@ public class TrainerResource {
 
     @GET
     @Path("/follows/{trainerId}")
+    @Transactional
     public Response getTrainerFollows(@PathParam("trainerId") UUID trainerId) {
         trainerId = requireTrainer(trainerId);
         try {
-            List<TrainerFollows> follows = trainerService.getTrainerFollows(trainerId);
+            List<TrainerFollowDTO> follows = trainerService.getTrainerFollows(trainerId).stream()
+                    .map(this::toSafeFollowDto)
+                    .toList();
             return Response.ok(ApiResponse.success(follows, "Trainer follows retrieved successfully")).build();
         } catch (Exception e) {
             log.error("Error retrieving trainer follows", e);
@@ -76,10 +85,13 @@ public class TrainerResource {
 
     @GET
     @Path("/followers/{playerId}")
+    @Transactional
     public Response getPlayerFollowers(@PathParam("playerId") UUID playerId) {
         requireOwnerOrAdmin(playerId);
         try {
-            List<TrainerFollows> followers = trainerService.getPlayerFollowers(playerId);
+            List<TrainerFollowDTO> followers = trainerService.getPlayerFollowers(playerId).stream()
+                    .map(this::toSafeFollowDto)
+                    .toList();
             return Response.ok(ApiResponse.success(followers, "Player followers retrieved successfully")).build();
         } catch (Exception e) {
             log.error("Error retrieving player followers", e);
@@ -119,51 +131,23 @@ public class TrainerResource {
     @GET
     @Path("/players/{trainerId}/progress")
     public Response getTrainerPlayersProgress(@PathParam("trainerId") UUID trainerId) {
-        trainerId = requireTrainer(trainerId);
-        try {
-            List<Map<String, Object>> progress = trainerService.getTrainerPlayersProgress(trainerId);
-            return Response.ok(ApiResponse.success(progress, "Players progress retrieved successfully")).build();
-        } catch (Exception e) {
-            log.error("Error retrieving players progress", e);
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving progress")).build();
-        }
+        requireTrainer(trainerId);
+        return trainerAssignmentRequired();
     }
 
     @GET
     @Path("/players/{playerId}/details")
     public Response getPlayerDetailsForTrainer(@PathParam("playerId") UUID playerId,
                                                @QueryParam("trainerId") UUID trainerId) {
-        trainerId = requireTrainer(trainerId);
-        try {
-            Optional<Map<String, Object>> details = trainerService.getPlayerDetailsForTrainer(trainerId, playerId);
-            if (details.isPresent()) {
-                return Response.ok(ApiResponse.success(details.get(), "Player details retrieved successfully")).build();
-            }
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity(ApiResponse.error("Player details not found")).build();
-        } catch (Exception e) {
-            log.error("Error retrieving player details", e);
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving player details")).build();
-        }
+        requireTrainer(trainerId);
+        return trainerAssignmentRequired();
     }
 
     @POST
     @Path("/feedback")
     public Response addPlayerFeedback(Map<String, Object> request) {
-        UUID trainerId = requireTrainer(requestedId(request, "trainerId"));
-        UUID playerId = requiredId(request, "playerId");
-        String feedback = request.get("feedback") instanceof String value ? value : null;
-        if (feedback == null || feedback.isBlank()) throw new BadRequestException("feedback is required");
-        try {
-            trainerService.addPlayerFeedback(trainerId, playerId, feedback);
-            return Response.ok(ApiResponse.success("Feedback added successfully")).build();
-        } catch (Exception e) {
-            log.error("Error adding feedback", e);
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error adding feedback")).build();
-        }
+        requireTrainer(requestedId(request, "trainerId"));
+        return trainerAssignmentRequired();
     }
 
     @GET
@@ -190,6 +174,49 @@ public class TrainerResource {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(ApiResponse.error("Error retrieving follower count")).build();
         }
+    }
+
+    /**
+     * A follow is a public/social relationship only. Private athlete data and
+     * trainer feedback stay unavailable until formal consent-based assignments exist.
+     */
+    private Response trainerAssignmentRequired() {
+        return Response.status(Response.Status.FORBIDDEN)
+                .entity(ApiResponse.error(
+                        "A formal, active trainer-athlete assignment with athlete consent is required. A follow does not grant access to private training data."))
+                .build();
+    }
+
+    private TrainerFollowDTO toSafeFollowDto(TrainerFollows follow) {
+        User trainer = follow.getTrainer();
+        UserDTO trainerDto = trainer == null ? null : UserDTO.builder()
+                .id(trainer.getId())
+                .username(trainer.getUsername())
+                .displayName(trainer.getDisplayName())
+                .build();
+
+        PlayerDTO playerDto = null;
+        if (follow.getPlayer() instanceof Player player
+                && Boolean.TRUE.equals(player.getPublicProfile())) {
+            playerDto = PlayerDTO.builder()
+                    .id(player.getId())
+                    .username(player.getUsername())
+                    .displayName(player.getDisplayName())
+                    .avatarUrl(player.getAvatarUrl())
+                    .verified(player.getVerified())
+                    .publicProfile(true)
+                    .level(player.getLevel())
+                    .build();
+        }
+
+        return TrainerFollowDTO.builder()
+                .id(follow.getId())
+                .trainerId(trainer != null ? trainer.getId() : null)
+                .playerId(follow.getPlayer() != null ? follow.getPlayer().getId() : null)
+                .createdAt(follow.getCreatedAt())
+                .trainer(trainerDto)
+                .player(playerDto)
+                .build();
     }
 
     private UUID requireTrainer(UUID requestedTrainerId) {
