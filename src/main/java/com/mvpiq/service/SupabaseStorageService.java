@@ -74,10 +74,10 @@ public class SupabaseStorageService {
                 throw new RuntimeException("Signed URL creation failed: " + response.body());
             }
             java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("\\"signedURL\\"\\\\s*:\\\\s*\\"([^\\"]+)\\"")
+                    .compile("\"signedURL\"\\s*:\\s*\"([^\"]+)\"")
                     .matcher(response.body());
             if (!matcher.find()) throw new RuntimeException("Supabase response did not contain signedURL");
-            String signedPath = matcher.group(1).replace("\\\\/", "/");
+            String signedPath = matcher.group(1).replace("\\/", "/");
             return signedPath.startsWith("http") ? signedPath : supabaseUrl + "/storage/v1" + signedPath;
         } catch (Exception e) {
             throw new RuntimeException(e);
