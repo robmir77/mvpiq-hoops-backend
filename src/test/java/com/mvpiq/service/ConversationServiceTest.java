@@ -77,6 +77,35 @@ class ConversationServiceTest {
         verify(service.conversationRepository, never()).persist(any(Conversation.class));
     }
 
+    @Test
+    void blocksMessagesWhenAnyTwoConversationMembersHaveBlockedEachOther() {
+        UUID senderId = UUID.randomUUID();
+        UUID firstMemberId = UUID.randomUUID();
+        UUID secondMemberId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        UserRepository users = mock(UserRepository.class);
+        UserFriendshipRepository friendships = mock(UserFriendshipRepository.class);
+        UserBlockRepository blocks = mock(UserBlockRepository.class);
+        ConversationService service = service(users, friendships, blocks);
+        when(service.conversationRepository.findById(conversationId)).thenReturn(new Conversation());
+        when(service.participantRepository.existsByUserAndConversation(senderId, conversationId)).thenReturn(true);
+        when(service.participantRepository.findByConversationId(conversationId)).thenReturn(List.of(
+                participant(senderId), participant(firstMemberId), participant(secondMemberId)));
+        when(blocks.existsBetween(senderId, firstMemberId)).thenReturn(false);
+        when(blocks.existsBetween(senderId, secondMemberId)).thenReturn(false);
+        when(blocks.existsBetween(firstMemberId, secondMemberId)).thenReturn(true);
+
+        assertThrows(ForbiddenException.class,
+                () -> service.sendMessage(conversationId, senderId, "hello", "text", null));
+        verify(service.messageRepository, never()).persist(any());
+    }
+
+    private ConversationParticipant participant(UUID userId) {
+        ConversationParticipant participant = new ConversationParticipant();
+        participant.setUser(User.builder().id(userId).build());
+        return participant;
+    }
+
     private ConversationService service(UserRepository users, UserFriendshipRepository friendships,
                                         UserBlockRepository blocks) {
         ConversationService service = new ConversationService();
