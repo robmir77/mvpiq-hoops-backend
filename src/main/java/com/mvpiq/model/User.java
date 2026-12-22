@@ -52,8 +52,9 @@ public class User {
     @Column(name = "verified_at")
     private OffsetDateTime verifiedAt;
 
+    @Builder.Default
     @Column(name = "public_profile")
-    private Boolean publicProfile = true;
+    private Boolean publicProfile = false;
 
     @Column(name = "bio", columnDefinition = "TEXT")
     private String bio;

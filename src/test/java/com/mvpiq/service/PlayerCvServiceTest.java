@@ -5,6 +5,7 @@ import com.mvpiq.dto.PlayerCvDTO;
 import com.mvpiq.model.MediaAsset;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.PlayerCv;
+import com.mvpiq.model.PlayerCvHighlight;
 import com.mvpiq.repositories.MediaAssetRepository;
 import com.mvpiq.repositories.PlayerCvHighlightRepository;
 import com.mvpiq.repositories.PlayerCvRepository;
@@ -64,7 +65,7 @@ class PlayerCvServiceTest {
         request.setMediaId(mediaId.toString());
 
         assertThrows(ForbiddenException.class, () -> service.addHighlight(playerId, request));
-        verify(service.highlightRepository, never()).persist(any());
+        verify(service.highlightRepository, never()).persist(any(PlayerCvHighlight.class));
     }
 
     @Test

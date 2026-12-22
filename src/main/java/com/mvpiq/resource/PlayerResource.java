@@ -103,7 +103,16 @@ public class PlayerResource {
     public Response getPlayer(@PathParam("playerId") UUID playerId) {
         Player player = playerRepository.findById(playerId);
         if (player == null) return Response.status(Response.Status.NOT_FOUND).build();
-        return Response.ok(PlayerDTO.fromEntity(player)).build();
+
+        boolean ownerOrAdmin = securityService.isOwner(playerId) || securityService.hasRole(UserRole.ADMIN);
+        if (!ownerOrAdmin && !Boolean.TRUE.equals(player.getPublicProfile())) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        PlayerDTO profile = ownerOrAdmin
+                ? PlayerDTO.fromEntity(player)
+                : PlayerDTO.fromPublicEntity(player);
+        return Response.ok(profile).build();
     }
 
     @PUT

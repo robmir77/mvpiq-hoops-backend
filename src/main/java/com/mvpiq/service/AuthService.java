@@ -59,6 +59,7 @@ public class AuthService {
             player.setEmail(dto.getEmail());
             player.setDisplayName(dto.getDisplayName());
             player.setPasswordHash(hashedPassword);
+            player.setPublicProfile(false);
             player.setCreatedAt(java.time.OffsetDateTime.now());
             player.setUpdatedAt(java.time.OffsetDateTime.now());
             playerRepository.persist(player);
@@ -69,6 +70,7 @@ public class AuthService {
             user.setEmail(dto.getEmail());
             user.setDisplayName(dto.getDisplayName());
             user.setPasswordHash(hashedPassword);
+            user.setPublicProfile(false);
             user.setCreatedAt(java.time.OffsetDateTime.now());
             user.setUpdatedAt(java.time.OffsetDateTime.now());
             userRepository.persist(user);
