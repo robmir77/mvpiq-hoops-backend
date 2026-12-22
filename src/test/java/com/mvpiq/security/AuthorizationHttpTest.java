@@ -6,7 +6,6 @@ import io.quarkus.test.security.TestSecurity;
 
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import io.restassured.RestAssured;
 import org.junit.jupiter.api.Test;
@@ -35,11 +34,12 @@ class AuthorizationHttpTest {
     @Test
     @TestSecurity(user = "player-test", roles = {"PLAYER"})
     void playerCannotReadAnotherPlayersJournal() {
-        when(securityService.isOwner(any(UUID.class))).thenReturn(false);
-        when(securityService.hasRole(com.mvpiq.enums.UserRole.ADMIN)).thenReturn(false);
+        UUID authenticatedUserId = UUID.randomUUID();
+        UUID anotherPlayerId = UUID.randomUUID();
+        when(securityService.getCurrentUserId()).thenReturn(authenticatedUserId);
 
         RestAssured.given()
-                .when().get("/api/players/{playerId}/journal", UUID.randomUUID())
+                .when().get("/api/players/{playerId}/journal", anotherPlayerId)
                 .then().statusCode(403);
     }
 
