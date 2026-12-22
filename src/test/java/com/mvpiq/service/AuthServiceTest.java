@@ -73,6 +73,32 @@ class AuthServiceTest {
         verifyNoInteractions(service.userRoleRepository, service.athleteGoalsRepository);
     }
 
+    @Test
+    void logoutPersistsTheCurrentTokenRevocationUntilItsExpiry() {
+        AuthService service = serviceWithUserRepository();
+        service.revokedTokenRepository = mock(RevokedAccessTokenRepository.class);
+        UUID userId = UUID.randomUUID();
+        long expiresAt = java.time.Instant.now().plusSeconds(1800).getEpochSecond();
+
+        service.logout("jti-test-123", userId, expiresAt);
+
+        verify(service.revokedTokenRepository).deleteExpired(any());
+        verify(service.revokedTokenRepository).persist(argThat(token ->
+                "jti-test-123".equals(token.getJti())
+                        && userId.equals(token.getUserId())
+                        && token.getExpiresAt().toEpochSecond() == expiresAt));
+    }
+
+    @Test
+    void logoutGracefullyAcceptsLegacyTokensWithoutJti() {
+        AuthService service = serviceWithUserRepository();
+        service.revokedTokenRepository = mock(RevokedAccessTokenRepository.class);
+
+        service.logout(null, UUID.randomUUID(), java.time.Instant.now().plusSeconds(1200).getEpochSecond());
+
+        verifyNoInteractions(service.revokedTokenRepository);
+    }
+
     private AuthService serviceWithUserRepository() {
         AuthService service = new AuthService();
         service.userRepository = mock(UserRepository.class);
