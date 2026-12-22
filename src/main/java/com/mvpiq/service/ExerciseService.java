@@ -9,6 +9,8 @@ import com.mvpiq.repositories.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.OffsetDateTime;
@@ -39,8 +41,13 @@ public class ExerciseService {
         }
         
         if (mediaId != null) {
-            Optional<MediaAsset> media = Optional.ofNullable(mediaAssetRepository.findById(mediaId));
-            media.ifPresent(exercise::setMedia);
+            MediaAsset media = mediaAssetRepository.findById(mediaId);
+            if (media == null) throw new NotFoundException("Media asset not found");
+            boolean publicMedia = "PUBLIC".equalsIgnoreCase(media.getVisibility());
+            if (!ownerId.equals(media.getOwnerId()) && !publicMedia) {
+                throw new ForbiddenException("An exercise can only use media owned by its trainer or explicitly public media");
+            }
+            exercise.setMedia(media);
         }
         
         exercise.setOwner(owner);

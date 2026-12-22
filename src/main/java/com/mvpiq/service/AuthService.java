@@ -44,16 +44,16 @@ public class AuthService {
     @Transactional
     public LoginResponseDTO register(RegisterDTO dto) {
 
+        if (dto.getRole() != null && dto.getRole() != UserRole.PLAYER) {
+            throw new ForbiddenException("Professional roles require administrator assignment and verification");
+        }
+        UserRole requestedRole = UserRole.PLAYER;
+
         if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
             throw new RuntimeException("Email already in use");
         }
 
         String hashedPassword = PasswordUtils.hashWithSaltString(dto.getPassword());
-
-        if (dto.getRole() != null && dto.getRole() != UserRole.PLAYER) {
-            throw new ForbiddenException("Professional roles require administrator assignment and verification");
-        }
-        UserRole requestedRole = UserRole.PLAYER;
 
         User user;
 
