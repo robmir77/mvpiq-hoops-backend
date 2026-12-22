@@ -47,7 +47,11 @@ class JwtAuthorizationHttpTest {
     @Test
     void rejectsJwtWithInvalidSignature() {
         String token = signedToken(PLAYER_ID, "PLAYER");
-        String tampered = token.substring(0, token.length() - 1) + (token.endsWith("a") ? "b" : "a");
+        String[] parts = token.split("\\.");
+        String signature = parts[2];
+        char first = signature.charAt(0);
+        String changedSignature = (first == 'a' ? "b" : "a") + signature.substring(1);
+        String tampered = parts[0] + "." + parts[1] + "." + changedSignature;
 
         RestAssured.given()
                 .auth().oauth2(tampered)
