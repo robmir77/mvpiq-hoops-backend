@@ -15,11 +15,29 @@ CREATE TABLE IF NOT EXISTS auth_rate_limits (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_blocked_until ON auth_rate_limits (blocked_until);
 
-ALTER TABLE exercises ADD COLUMN IF NOT EXISTS visibility VARCHAR(16) NOT NULL DEFAULT 'PRIVATE';
--- Preserve the existing public catalog as closely as possible.
-UPDATE exercises e
-SET visibility = CASE
-    WHEN u.public_profile = TRUE AND u.deleted_at IS NULL AND COALESCE(u.status, 'ACTIVE') = 'ACTIVE'
-    THEN 'PUBLIC' ELSE 'PRIVATE' END
-FROM users u
-WHERE e.owner_id = u.id;
+-- Backfill only when the column is first introduced. Re-running this migration
+-- must never overwrite visibility choices made after the initial rollout.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'exercises'
+          AND column_name = 'visibility'
+    ) THEN
+        ALTER TABLE exercises
+            ADD COLUMN visibility VARCHAR(16) NOT NULL DEFAULT 'PRIVATE';
+
+        UPDATE exercises e
+        SET visibility = CASE
+            WHEN u.public_profile = TRUE
+             AND u.deleted_at IS NULL
+             AND COALESCE(u.status, 'ACTIVE') = 'ACTIVE'
+            THEN 'PUBLIC'
+            ELSE 'PRIVATE'
+        END
+        FROM users u
+        WHERE e.owner_id = u.id;
+    END IF;
+END $$;
