@@ -1,0 +1,72 @@
+package com.mvpiq.security;
+
+import com.mvpiq.enums.UserRole;
+import com.mvpiq.model.UserRoleAssignment;
+import com.mvpiq.repositories.UserRoleRepository;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.security.runtime.QuarkusSecurityIdentity;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.control.ActivateRequestContext;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import org.eclipse.microprofile.jwt.Claims;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Performs the blocking, request-context-dependent lookup of authoritative roles.
+ */
+@ApplicationScoped
+public class UserRoleIdentityAugmentor {
+
+    @Inject
+    UserRoleRepository userRoleRepository;
+
+    @ActivateRequestContext
+    @Transactional
+    public SecurityIdentity augment(SecurityIdentity identity) {
+        if (!(identity.getPrincipal() instanceof JsonWebToken jwt)) {
+            return identity;
+        }
+
+        QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
+                .setPrincipal(identity.getPrincipal())
+                .addAttributes(identity.getAttributes())
+                .addCredentials(identity.getCredentials());
+
+        String userIdStr = jwt.getClaim(Claims.sub);
+        if (userIdStr == null || userIdStr.isBlank()) {
+            return builder.build();
+        }
+
+        final UUID userId;
+        try {
+            userId = UUID.fromString(userIdStr);
+        } catch (IllegalArgumentException ex) {
+            return builder.build();
+        }
+
+        // Database assignments are authoritative: do not copy JWT-derived roles.
+        Set<String> roles = new HashSet<>();
+        List<UserRoleAssignment> assignments = userRoleRepository.findByUserId(userId);
+        for (UserRoleAssignment assignment : assignments) {
+            String roleCode = assignment.getRole().getCode();
+            try {
+                roles.add(UserRole.valueOf(roleCode).name());
+            } catch (IllegalArgumentException ignored) {
+                // Unknown or retired role codes grant no authority.
+            }
+        }
+
+        builder.addRoles(roles)
+                .addAttribute("user_id", userIdStr)
+                .addAttribute("username", jwt.getClaim("preferred_username"))
+                .addAttribute("email", jwt.getClaim("email"));
+
+        return builder.build();
+    }
+}
