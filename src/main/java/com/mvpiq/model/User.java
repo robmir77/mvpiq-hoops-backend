@@ -29,6 +29,7 @@ public class User {
     @Column(name = "username", length = 50, nullable = false, unique = true)
     private String username;
 
+    @JsonIgnore
     @Column(name = "email", length = 100, nullable = false, unique = true)
     private String email;
 
@@ -49,9 +50,11 @@ public class User {
     @Column(name = "verified")
     private Boolean verified = false;
 
+    @JsonIgnore
     @Column(name = "verified_by")
     private UUID verifiedBy;
 
+    @JsonIgnore
     @Column(name = "verified_at")
     private OffsetDateTime verifiedAt;
 
@@ -65,12 +68,15 @@ public class User {
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
 
+    @JsonIgnore
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
+    @JsonIgnore
     @Column(name = "status", length = 20)
     private String status = "ACTIVE";
 
+    @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private java.util.Set<com.mvpiq.model.UserRoleAssignment> userRoles = new java.util.HashSet<>();
