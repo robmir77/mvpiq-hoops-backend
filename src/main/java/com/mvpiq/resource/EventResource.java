@@ -6,7 +6,6 @@ import com.mvpiq.dto.EventParticipantDTO;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.EventService;
 import io.quarkus.security.Authenticated;
-import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.annotation.security.RolesAllowed;
