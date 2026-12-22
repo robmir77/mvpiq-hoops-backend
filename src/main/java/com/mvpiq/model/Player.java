@@ -68,6 +68,7 @@ public class Player extends User {
     private PositionMetadata preferredPosition;
 
     // RELAZIONE POSITIONS
+    @JsonIgnore
     @OneToMany(mappedBy = "player", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PlayerPosition> positions = new ArrayList<>();
 }
