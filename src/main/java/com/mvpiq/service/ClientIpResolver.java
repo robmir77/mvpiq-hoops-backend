@@ -7,8 +7,9 @@ import java.util.List;
 
 /**
  * Resolves the client address from Render's forwarded chain.
- * Render appends the address observed at its edge; therefore the rightmost
- * valid address is selected rather than trusting a caller-controlled leftmost value.
+ * Render forwards the client chain in X-Forwarded-For. The rightmost valid
+ * address is selected to avoid trusting a caller-controlled prefix; verify the
+ * exact proxy chain in the deployed environment before relying on IP lockouts.
  */
 @ApplicationScoped
 public class ClientIpResolver {
