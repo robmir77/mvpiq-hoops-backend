@@ -39,7 +39,6 @@ public class TrainingResource {
 
     @GET
     @Path("/stats/{userId}")
-    @Authenticated
     @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getUserStats(@PathParam("userId") UUID userId) {
         requireOwnerOrAdmin(userId);
