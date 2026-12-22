@@ -121,4 +121,22 @@ class PlayerCvServiceTest {
         assertNull(sharing.getPublicUrl());
     }
 
+    @Test
+    void rejectsExpiredPublicCvShareTokens() {
+        UUID token = UUID.randomUUID();
+        PlayerCv expired = PlayerCv.builder()
+                .id(UUID.randomUUID())
+                .shareToken(token)
+                .shareEnabled(true)
+                .publicUpdatedAt(java.time.OffsetDateTime.now().minusDays(31))
+                .build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.cvTokenValidityDays = 30;
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(expired));
+
+        assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.getPublicCv(token));
+    }
+
 }
