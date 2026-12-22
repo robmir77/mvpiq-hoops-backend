@@ -30,6 +30,9 @@ public class PlayerCvService {
     @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
     String publicBaseUrl;
 
+    @ConfigProperty(name = "app.public.cv-token-validity-days", defaultValue = "30")
+    int cvTokenValidityDays;
+
     // ─── ACCESS POLICY ────────────────────────────────────────
     public boolean isSharingEnabled(UUID playerId) {
         return cvRepository.findByPlayerIdNativeQuery(playerId)
@@ -98,8 +101,10 @@ public class PlayerCvService {
     // ─── ENABLE SHARE ─────────────────────────────────────────
     public CvSharingDTO enableSharing(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
+        // Each activation creates a new capability token; previously shared URLs stay invalid.
+        cv.setShareToken(UUID.randomUUID());
         cv.setShareEnabled(true);
-        // shareToken è già generato alla creazione — non si rigenera mai
+        cv.setPublicUpdatedAt(OffsetDateTime.now());
         return buildSharingDTO(cv);
     }
 
@@ -107,6 +112,9 @@ public class PlayerCvService {
     public CvSharingDTO disableSharing(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
         cv.setShareEnabled(false);
+        // Rotate on revocation as well, invalidating every previously distributed URL.
+        cv.setShareToken(UUID.randomUUID());
+        cv.setPublicUpdatedAt(OffsetDateTime.now());
         return buildSharingDTO(cv);
     }
 
@@ -194,6 +202,10 @@ public class PlayerCvService {
     public PlayerCvDTO getPublicCv(UUID shareToken) {
         PlayerCv cv = cvRepository.findByShareTokenAndEnabled(shareToken)
                 .orElseThrow(() -> new NotFoundException("CV not found or not public"));
+        OffsetDateTime issuedAt = cv.getPublicUpdatedAt();
+        if (issuedAt == null || issuedAt.isBefore(OffsetDateTime.now().minusDays(cvTokenValidityDays))) {
+            throw new NotFoundException("CV sharing link has expired");
+        }
 
         List<PlayerCvTeam>      teams      = teamRepository.findByPlayerIdColumn(cv.getPlayer().getId());
         List<PlayerCvHighlight> highlights = highlightRepository.findByCvId(cv.getId());

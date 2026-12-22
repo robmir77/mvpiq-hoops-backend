@@ -51,10 +51,12 @@ public class ConversationResource {
                     .collect(Collectors.toList());
 
             if (!participantUuids.contains(currentUserId)) participantUuids.add(currentUserId);
-            Conversation created = conversationService.createConversation(request.getTitle(), participantUuids);
+            Conversation created = conversationService.createConversation(request.getTitle(), participantUuids, currentUserId);
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(created, "Conversation created successfully"))
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(ApiResponse.error("Invalid UUID in participantIds: " + e.getMessage()))
@@ -62,7 +64,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error creating conversation", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error creating conversation: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to create conversation"))
                     .build();
         }
     }
@@ -85,10 +87,12 @@ public class ConversationResource {
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(message, "Message sent successfully"))
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error sending message", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error sending message: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to send message"))
                     .build();
         }
     }
@@ -110,7 +114,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving conversation", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving conversation: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve conversation"))
                     .build();
         }
     }
@@ -127,7 +131,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving messages", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving messages: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve messages"))
                     .build();
         }
     }
@@ -144,7 +148,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving participants", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving participants: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve participants"))
                     .build();
         }
     }
@@ -161,7 +165,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving user conversations", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving conversations: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve conversations"))
                     .build();
         }
     }
@@ -185,12 +189,14 @@ public class ConversationResource {
                 requireParticipant(conversationId, currentUserId);
         try {
             UUID userId = UUID.fromString(request.get("userId").toString());
-            conversationService.addParticipant(conversationId, userId);
+            conversationService.addParticipant(conversationId, userId, currentUserId);
             return Response.ok(ApiResponse.success("Participant added successfully")).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error adding participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error adding participant: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to add participant"))
                     .build();
         }
     }
@@ -209,7 +215,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error removing participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error removing participant: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to remove participant"))
                     .build();
         }
     }

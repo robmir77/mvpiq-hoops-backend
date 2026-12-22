@@ -132,7 +132,7 @@ public class SupabaseStorageService {
      * for the service_role authorization to be applied. New sb_secret_* keys
      * are opaque API keys and must only be sent through the apikey header.
      */
-    private HttpRequest.Builder authorizedRequest(String url) {
+    HttpRequest.Builder authorizedRequest(String url) {
         HttpRequest.Builder request = HttpRequest.newBuilder().uri(URI.create(url));
         request.header("apikey", secretKey);
         if (secretKey != null && secretKey.startsWith("eyJ")) {

@@ -39,6 +39,7 @@ class TokenServiceTest {
         assertEquals(TokenService.ISSUER, claims.path("iss").asText());
         assertEquals(userId.toString(), claims.path("sub").asText());
         assertEquals(UserRole.PLAYER.name(), claims.path("role").asText());
+        assertDoesNotThrow(() -> UUID.fromString(claims.path("jti").asText()));
 
         long expiresAt = claims.path("exp").asLong();
         assertTrue(expiresAt > issuedAt, "Access token must expire in the future");

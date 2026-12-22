@@ -3,6 +3,8 @@ package com.mvpiq.security;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.repositories.RevokedAccessTokenRepository;
+import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,11 +28,19 @@ public class UserRoleIdentityAugmentor {
     @Inject
     UserRoleRepository userRoleRepository;
 
+    @Inject
+    RevokedAccessTokenRepository revokedTokenRepository;
+
     @ActivateRequestContext
     @Transactional
     public SecurityIdentity augment(SecurityIdentity identity) {
         if (!(identity.getPrincipal() instanceof JsonWebToken jwt)) {
             return identity;
+        }
+
+        String tokenId = jwt.getTokenID();
+        if (tokenId != null && revokedTokenRepository.existsByJti(tokenId)) {
+            throw new AuthenticationFailedException("Access token has been revoked");
         }
 
         QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()

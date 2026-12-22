@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Path("/api")
+@Authenticated
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class EventResource {

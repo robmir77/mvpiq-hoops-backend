@@ -4,6 +4,7 @@ import com.mvpiq.enums.UserRole;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.TrainingService;
 import jakarta.annotation.security.RolesAllowed;
+import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -12,6 +13,7 @@ import jakarta.ws.rs.core.Response;
 import java.util.UUID;
 
 @Path("/api/training")
+@Authenticated
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class TrainingResource {

@@ -3,6 +3,8 @@ package com.mvpiq.security;
 import com.mvpiq.model.Role;
 import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.repositories.RevokedAccessTokenRepository;
+import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 import org.eclipse.microprofile.jwt.Claims;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -37,6 +39,7 @@ class UserRoleIdentityAugmentorTest {
 
         UserRoleIdentityAugmentor augmentor = new UserRoleIdentityAugmentor();
         augmentor.userRoleRepository = repository;
+        augmentor.revokedTokenRepository = mock(RevokedAccessTokenRepository.class);
 
         var result = augmentor.augment(original);
 
@@ -69,4 +72,20 @@ class UserRoleIdentityAugmentorTest {
         assertNull(result.getAttribute("user_id"));
         verifyNoInteractions(repository);
     }
+    @Test
+    void rejectsPreviouslyRevokedJwtBeforeBuildingIdentity() {
+        JsonWebToken jwt = mock(JsonWebToken.class);
+        when(jwt.getTokenID()).thenReturn("revoked-token-id");
+        var identity = QuarkusSecurityIdentity.builder().setPrincipal(jwt).addRole("PLAYER").build();
+        RevokedAccessTokenRepository revoked = mock(RevokedAccessTokenRepository.class);
+        when(revoked.existsByJti("revoked-token-id")).thenReturn(true);
+
+        UserRoleIdentityAugmentor augmentor = new UserRoleIdentityAugmentor();
+        augmentor.revokedTokenRepository = revoked;
+        augmentor.userRoleRepository = mock(UserRoleRepository.class);
+
+        assertThrows(AuthenticationFailedException.class, () -> augmentor.augment(identity));
+        verifyNoInteractions(augmentor.userRoleRepository);
+    }
+
 }

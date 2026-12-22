@@ -26,6 +26,7 @@ public class TokenService {
         return Jwt.issuer(ISSUER)
                 .subject(userId.toString())
                 .claim("role", role.name())
+                .claim("jti", UUID.randomUUID().toString())
                 .expiresIn(ACCESS_TOKEN_LIFETIME_SECONDS)
                 .sign();
     }
