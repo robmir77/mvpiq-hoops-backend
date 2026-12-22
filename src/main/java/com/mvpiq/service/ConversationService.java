@@ -91,11 +91,15 @@ public class ConversationService {
         }
     }
 
-    private void requireNoBlockedParticipants(UUID senderId, UUID conversationId) {
-        for (ConversationParticipant participant : participantRepository.findByConversationId(conversationId)) {
-            UUID otherId = participant.getUser().getId();
-            if (!senderId.equals(otherId) && blockRepository.existsBetween(senderId, otherId)) {
-                throw new ForbiddenException("Messaging is unavailable because a participant is blocked");
+    private void requireNoBlockedParticipants(UUID conversationId) {
+        List<ConversationParticipant> participants = participantRepository.findByConversationId(conversationId);
+        for (int i = 0; i < participants.size(); i++) {
+            UUID firstId = participants.get(i).getUser().getId();
+            for (int j = i + 1; j < participants.size(); j++) {
+                UUID secondId = participants.get(j).getUser().getId();
+                if (blockRepository.existsBetween(firstId, secondId)) {
+                    throw new ForbiddenException("Messaging is unavailable because a participant is blocked");
+                }
             }
         }
     }
@@ -119,7 +123,7 @@ public class ConversationService {
         if (!isParticipant) {
             throw new ForbiddenException("User is not a participant in this conversation");
         }
-        requireNoBlockedParticipants(senderId, conversationId);
+        requireNoBlockedParticipants(conversationId);
 
         User sender = userRepository.findById(senderId);
         if (sender == null) {
