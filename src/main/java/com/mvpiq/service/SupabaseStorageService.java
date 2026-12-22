@@ -18,8 +18,8 @@ public class SupabaseStorageService {
     @ConfigProperty(name = "supabase.url")
     String supabaseUrl;
 
-    @ConfigProperty(name = "supabase.service.key")
-    String serviceKey;
+    @ConfigProperty(name = "supabase.secret.key")
+    String secretKey;
 
     @ConfigProperty(name = "supabase.bucket.profile-images")
     String profileImagesBucket;
@@ -39,8 +39,7 @@ public class SupabaseStorageService {
 
             HttpRequest request = HttpRequest.newBuilder()
                      .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
-                    .header("Authorization", "Bearer " + serviceKey)
-                    .header("apikey", serviceKey)
+                                        .header("apikey", secretKey)
                     .header("Content-Type", contentType == null ? "video/mp4" : contentType)
                     .PUT(HttpRequest.BodyPublishers.ofFile(file.toPath()))
                     .build();
@@ -70,8 +69,7 @@ public class SupabaseStorageService {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = HttpRequest.newBuilder()
                      .uri(URI.create(supabaseUrl + "/storage/v1/object/sign/" + targetBucket + "/" + path))
-                    .header("Authorization", "Bearer " + serviceKey)
-                    .header("apikey", serviceKey)
+                                        .header("apikey", secretKey)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":" + expiresInSeconds + "}"))
                     .build();
@@ -99,8 +97,7 @@ public class SupabaseStorageService {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = HttpRequest.newBuilder()
                      .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
-                    .header("Authorization", "Bearer " + serviceKey)
-                    .header("apikey", serviceKey)
+                                        .header("apikey", secretKey)
                     .DELETE().build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200 && response.statusCode() != 204) {
@@ -119,8 +116,7 @@ public class SupabaseStorageService {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(supabaseUrl + "/storage/v1/object/" + profileImagesBucket + "/" + path))
-                    .header("Authorization", "Bearer " + serviceKey)
-                    .header("apikey", serviceKey)
+                                        .header("apikey", secretKey)
                     .header("Content-Type", contentType)
                     .PUT(HttpRequest.BodyPublishers.ofFile(file.toPath()))
                     .build();
