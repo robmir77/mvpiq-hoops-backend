@@ -4,6 +4,7 @@ import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Role;
 import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.service.TokenService;
 import com.mvpiq.service.NavigationService;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -31,7 +32,7 @@ class JwtAuthorizationHttpTest {
     UserRoleRepository userRoleRepository;
 
     @Inject
-    com.mvpiq.service.TokenService tokenService;
+    TokenService tokenService;
 
     @InjectMock
     NavigationService navigationService;
