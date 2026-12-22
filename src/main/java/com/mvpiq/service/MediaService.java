@@ -12,6 +12,7 @@ import jakarta.transaction.Transactional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
+import java.io.IOException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
@@ -49,10 +50,19 @@ public class MediaService {
     public MediaAssetDTO uploadVideo(File file, UUID userId, String title, String description, String visibility, String contentType) {
         if (file == null || !file.isFile() || file.length() == 0) throw new BadRequestException("Video file is empty");
         if (file.length() > 10L * 1024 * 1024) throw new BadRequestException("Video exceeds the 10 MB upload limit");
-        String mime = contentType == null || contentType.isBlank() ? "video/mp4" : contentType;
-        if (!mime.startsWith("video/")) throw new BadRequestException("Only video files are supported");
-        String safeName = file.getName() == null ? "video.mp4" : file.getName();
-        String extension = safeName.contains(".") ? safeName.substring(safeName.lastIndexOf('.')) : ".mp4";
+        VideoContentInspector.DetectedVideo detected;
+        try {
+            detected = VideoContentInspector.inspect(file);
+        } catch (IOException e) {
+            throw new BadRequestException("Unable to inspect uploaded video", e);
+        }
+        String mime = detected.mimeType();
+        if (contentType != null && !contentType.isBlank()
+                && !"application/octet-stream".equalsIgnoreCase(contentType)
+                && !mime.equalsIgnoreCase(contentType.trim())) {
+            throw new BadRequestException("Declared content type does not match the uploaded video");
+        }
+        String extension = detected.extension();
         String safeVisibility = visibility == null || visibility.isBlank() ? "PRIVATE" : visibility.toUpperCase();
         if (!List.of("PRIVATE", "PUBLIC").contains(safeVisibility)) throw new BadRequestException("Invalid media visibility");
         String targetBucket = "PUBLIC".equals(safeVisibility) ? "videos" : privateVideosBucket;
@@ -99,7 +109,7 @@ public class MediaService {
         if ("SUPABASE".equalsIgnoreCase(m.getStorageProvider()) && m.getStoragePath() != null
                 && isPrivateBucket
                 && ("PUBLIC".equalsIgnoreCase(m.getVisibility()) || (requesterId != null && requesterId.equals(m.getOwnerId())))) {
-            resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 86400, bucketName);
+            resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 900, bucketName);
         }
 
 

@@ -98,8 +98,10 @@ public class PlayerCvService {
     // ─── ENABLE SHARE ─────────────────────────────────────────
     public CvSharingDTO enableSharing(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
+        // Each activation creates a new capability token; previously shared URLs stay invalid.
+        cv.setShareToken(UUID.randomUUID());
         cv.setShareEnabled(true);
-        // shareToken è già generato alla creazione — non si rigenera mai
+        cv.setPublicUpdatedAt(OffsetDateTime.now());
         return buildSharingDTO(cv);
     }
 
@@ -107,6 +109,9 @@ public class PlayerCvService {
     public CvSharingDTO disableSharing(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
         cv.setShareEnabled(false);
+        // Rotate on revocation as well, invalidating every previously distributed URL.
+        cv.setShareToken(UUID.randomUUID());
+        cv.setPublicUpdatedAt(OffsetDateTime.now());
         return buildSharingDTO(cv);
     }
 
