@@ -1,5 +1,6 @@
 package com.mvpiq.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.mvpiq.enums.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
@@ -28,9 +29,13 @@ public class User {
     @Column(name = "username", length = 50, nullable = false, unique = true)
     private String username;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "email", length = 100, nullable = false, unique = true)
     private String email;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
@@ -46,9 +51,13 @@ public class User {
     @Column(name = "verified")
     private Boolean verified = false;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "verified_by")
     private UUID verifiedBy;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "verified_at")
     private OffsetDateTime verifiedAt;
 
@@ -62,12 +71,17 @@ public class User {
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "status", length = 20)
     private String status = "ACTIVE";
 
+    @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private java.util.Set<com.mvpiq.model.UserRoleAssignment> userRoles = new java.util.HashSet<>();

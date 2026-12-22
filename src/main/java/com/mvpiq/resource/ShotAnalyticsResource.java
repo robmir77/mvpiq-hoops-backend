@@ -34,7 +34,7 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/shot-chart")
-    @RolesAllowed({"PLAYER", "TRAINER", "ADMIN"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getShotChart(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId) {
@@ -45,7 +45,7 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/stats")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getSessionStatistics(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId) {
@@ -56,7 +56,7 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/zones")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getZoneStatistics(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId) {
@@ -67,7 +67,7 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/hot-zones")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getHotZones(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId,
@@ -91,7 +91,7 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/cold-zones")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getColdZones(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId,
@@ -115,7 +115,7 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/career-stats")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getCareerStats(@QueryParam("userId") UUID userId) {
         userId = requireOwnerOrAdmin(userId);
         CareerStatsDTO careerStats = analyticsService.getPlayerCareerStats(userId);

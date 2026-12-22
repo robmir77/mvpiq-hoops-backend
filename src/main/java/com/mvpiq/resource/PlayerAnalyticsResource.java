@@ -33,7 +33,7 @@ public class PlayerAnalyticsResource {
 
     @GET
     @Path("/career-stats")
-    @RolesAllowed({"PLAYER", "TRAINER", "ADMIN"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getCareerStats(@QueryParam("userId") UUID userId) {
         userId = requireOwnerOrAdmin(userId);
         CareerStatsDTO careerStats = analyticsService.getPlayerCareerStats(userId);

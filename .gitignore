@@ -38,6 +38,8 @@ nb-configuration.xml
 
 # Local environment
 .env
+.env.*
+!.env.example
 
 # Plugin directory
 /.quarkus/cli/plugins/
@@ -45,3 +47,6 @@ nb-configuration.xml
 # Windows desktop files
 desktop.ini
 Thumbs.db
+
+# Never commit runtime JWT signing keys
+/src/main/resources/privateKey.pem
