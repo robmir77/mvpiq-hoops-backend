@@ -2,7 +2,6 @@ package com.mvpiq.service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
-import jakarta.ws.rs.TooManyRequestsException;
 import org.junit.jupiter.api.Test;
 import java.sql.Timestamp;
 import java.time.Instant;
