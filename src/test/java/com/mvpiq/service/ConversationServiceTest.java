@@ -4,6 +4,7 @@ import com.mvpiq.model.User;
 import com.mvpiq.model.UserFriendship;
 import com.mvpiq.model.Conversation;
 import com.mvpiq.model.ConversationParticipant;
+import com.mvpiq.model.Message;
 import com.mvpiq.repositories.ConversationParticipantRepository;
 import com.mvpiq.repositories.ConversationRepository;
 import com.mvpiq.repositories.MessageRepository;
@@ -97,7 +98,7 @@ class ConversationServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> service.sendMessage(conversationId, senderId, "hello", "text", null));
-        verify(service.messageRepository, never()).persist(any());
+        verify(service.messageRepository, never()).persist(any(Message.class));
     }
 
     private ConversationParticipant participant(UUID userId) {
