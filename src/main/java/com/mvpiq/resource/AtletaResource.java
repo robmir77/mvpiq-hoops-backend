@@ -57,7 +57,7 @@ public class AtletaResource {
     public Response getAthleteProfile(@PathParam("id") UUID id) {
 
         return playerRepository.findByIdOptional(id)
-                .map(PlayerDTO::fromEntity)
+                .map(this::toVisibleProfile)
                 .map(Response::ok)
                 .orElse(Response.status(Response.Status.NOT_FOUND))
                 .build();
@@ -70,7 +70,7 @@ public class AtletaResource {
     public Response getAthleteProfileByUserId(@PathParam("userId") UUID userId) {
 
         return playerRepository.findByIdOptional(userId)
-                .map(PlayerDTO::fromEntity)
+                .map(this::toVisibleProfile)
                 .map(Response::ok)
                 .orElse(Response.status(Response.Status.NOT_FOUND))
                 .build();
