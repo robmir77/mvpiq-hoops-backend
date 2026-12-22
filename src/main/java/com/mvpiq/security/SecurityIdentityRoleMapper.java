@@ -5,9 +5,10 @@ import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
 import io.quarkus.security.identity.AuthenticationRequestContext;
 import io.quarkus.security.identity.SecurityIdentity;
-import io.quarkus.security.runtime.QuarkusPrincipal;
+import io.quarkus.security.identity.SecurityIdentityAugmentor;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 import io.smallrye.mutiny.Uni;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.jwt.Claims;
@@ -19,21 +20,34 @@ import java.util.Set;
 import java.util.UUID;
 
 @ApplicationScoped
-public class SecurityIdentityRoleMapper {
+@Priority(1)
+public class SecurityIdentityRoleMapper implements SecurityIdentityAugmentor {
 
     @Inject
     UserRoleRepository userRoleRepository;
 
-    public Uni<SecurityIdentity> map(SecurityIdentity identity, AuthenticationRequestContext context) {
+    @Override
+    public Uni<SecurityIdentity> augment(SecurityIdentity identity, AuthenticationRequestContext context) {
         if (identity.isAnonymous()) {
             return Uni.createFrom().item(identity);
         }
 
-        JsonWebToken jwt = (JsonWebToken) identity.getPrincipal();
-        Set<String> roles = new HashSet<>();
+        if (!(identity.getPrincipal() instanceof JsonWebToken jwt)) {
+            return Uni.createFrom().item(identity);
+        }
 
+        Set<String> roles = new HashSet<>();
         String userIdStr = jwt.getClaim(Claims.sub);
-        UUID userId = UUID.fromString(userIdStr);
+        if (userIdStr == null || userIdStr.isBlank()) {
+            return Uni.createFrom().item(identity);
+        }
+
+        final UUID userId;
+        try {
+            userId = UUID.fromString(userIdStr);
+        } catch (IllegalArgumentException ex) {
+            return Uni.createFrom().item(identity);
+        }
 
         // The RBAC database is authoritative. Never restore a removed role
         // from a stale JWT claim and never invent PLAYER when assignments are absent.
@@ -47,8 +61,10 @@ public class SecurityIdentityRoleMapper {
             }
         }
 
+        // Build a fresh identity so roles from stale JWT claims cannot survive.
+        // Keep the JWT principal itself so downstream code can still read its claims.
         QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
-                .setPrincipal(new QuarkusPrincipal(jwt.getName()))
+                .setPrincipal(jwt)
                 .addRoles(roles)
                 .addAttribute("user_id", userIdStr)
                 .addAttribute("username", jwt.getClaim("preferred_username"))
