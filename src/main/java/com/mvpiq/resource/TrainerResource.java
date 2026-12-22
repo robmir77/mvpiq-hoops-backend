@@ -2,8 +2,12 @@ package com.mvpiq.resource;
 
 import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.dto.TrainerFollowDTO;
+import com.mvpiq.dto.PlayerDTO;
+import com.mvpiq.dto.UserDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.TrainerFollows;
+import com.mvpiq.model.Player;
+import com.mvpiq.model.User;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.TrainerService;
 import io.quarkus.security.Authenticated;
@@ -180,11 +184,26 @@ public class TrainerResource {
     }
 
     private TrainerFollowDTO toSafeFollowDto(TrainerFollows follow) {
+        User trainer = follow.getTrainer();
+        UserDTO trainerDto = trainer == null ? null : UserDTO.builder()
+                .id(trainer.getId())
+                .username(trainer.getUsername())
+                .displayName(trainer.getDisplayName())
+                .build();
+
+        PlayerDTO playerDto = null;
+        if (follow.getPlayer() instanceof Player player
+                && Boolean.TRUE.equals(player.getPublicProfile())) {
+            playerDto = PlayerDTO.fromPublicEntity(player);
+        }
+
         return TrainerFollowDTO.builder()
                 .id(follow.getId())
-                .trainerId(follow.getTrainer() != null ? follow.getTrainer().getId() : null)
+                .trainerId(trainer != null ? trainer.getId() : null)
                 .playerId(follow.getPlayer() != null ? follow.getPlayer().getId() : null)
                 .createdAt(follow.getCreatedAt())
+                .trainer(trainerDto)
+                .player(playerDto)
                 .build();
     }
 
