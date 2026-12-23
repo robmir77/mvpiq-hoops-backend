@@ -23,6 +23,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.time.OffsetDateTime;
+import java.net.URI;
 import java.util.*;
 
 @Path("/api")
@@ -152,7 +153,11 @@ public class OrganizationResource {
 
         Team team = Team.builder().organization(organization).sport(sport).name(name)
                 .ageGroup(optionalText(body, "ageGroup"))
-                .genderCategory(optionalText(body, "genderCategory")).status("ACTIVE").build();
+                .genderCategory(optionalText(body, "genderCategory"))
+                .primaryColor(optionalColor(body, "primaryColor", "#FF8C00"))
+                .secondaryColor(optionalColor(body, "secondaryColor", "#0B0F1A"))
+                .logoUrl(optionalHttpsUrl(body, "logoUrl"))
+                .status("ACTIVE").build();
         teams.persist(team);
         return Response.status(Response.Status.CREATED)
                 .entity(ApiResponse.success(teamView(team), "Team created")).build();
@@ -187,7 +192,8 @@ public class OrganizationResource {
         if (existing.isPresent()) throw new ClientErrorException("User is already an active team member", Response.Status.CONFLICT);
 
         TeamMembership membership = TeamMembership.builder().team(team).user(target)
-                .membershipRole(role).status("ACTIVE").startsAt(OffsetDateTime.now())
+                .membershipRole(role).jerseyNumber(optionalJerseyNumber(body))
+                .status("ACTIVE").startsAt(OffsetDateTime.now())
                 .invitedBy(users.findById(actorId)).build();
         teamMemberships.persist(membership);
         return Response.status(Response.Status.CREATED)
@@ -314,6 +320,9 @@ public class OrganizationResource {
         view.put("sportCode", team.getSport() == null ? null : team.getSport().getCode());
         view.put("sportName", team.getSport() == null ? null : team.getSport().getName());
         view.put("name", team.getName());
+        view.put("primaryColor", team.getPrimaryColor());
+        view.put("secondaryColor", team.getSecondaryColor());
+        view.put("logoUrl", team.getLogoUrl());
         view.put("ageGroup", team.getAgeGroup());
         view.put("genderCategory", team.getGenderCategory());
         view.put("status", team.getStatus());
@@ -340,7 +349,43 @@ public class OrganizationResource {
         view.put("username", membership.getUser().getUsername());
         view.put("displayName", membership.getUser().getDisplayName());
         view.put("membershipRole", membership.getMembershipRole());
+        view.put("jerseyNumber", membership.getJerseyNumber());
         view.put("status", membership.getStatus());
         return view;
     }
+    private String optionalColor(Map<String, Object> body, String key, String defaultValue) {
+        String value = optionalText(body, key);
+        if (value == null) return defaultValue;
+        if (!value.matches("^#[0-9A-Fa-f]{6}$")) {
+            throw new BadRequestException(key + " must be a six-digit hex color (for example #FF8C00)");
+        }
+        return value.toUpperCase(Locale.ROOT);
+    }
+
+    private String optionalHttpsUrl(Map<String, Object> body, String key) {
+        String value = optionalText(body, key);
+        if (value == null) return null;
+        if (value.length() > 2048) throw new BadRequestException(key + " is too long");
+        try {
+            URI uri = URI.create(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+                throw new BadRequestException(key + " must be a valid HTTPS URL");
+            }
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(key + " must be a valid HTTPS URL");
+        }
+        return value;
+    }
+
+    private Integer optionalJerseyNumber(Map<String, Object> body) {
+        if (body == null || body.get("jerseyNumber") == null || body.get("jerseyNumber").toString().isBlank()) return null;
+        try {
+            int value = Integer.parseInt(body.get("jerseyNumber").toString());
+            if (value < 0 || value > 99) throw new BadRequestException("jerseyNumber must be between 0 and 99");
+            return value;
+        } catch (NumberFormatException ex) {
+            throw new BadRequestException("jerseyNumber must be a whole number between 0 and 99");
+        }
+    }
+
 }

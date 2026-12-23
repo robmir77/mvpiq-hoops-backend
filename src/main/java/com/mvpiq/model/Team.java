@@ -28,6 +28,9 @@ public class Team {
     @JoinColumn(name="sport_id", nullable=false)
     @ToString.Exclude private Sport sport;
     @Column(name="name", nullable=false, length=120) private String name;
+    @Column(name="primary_color", nullable=false, length=7) @Builder.Default private String primaryColor="#FF8C00";
+    @Column(name="secondary_color", nullable=false, length=7) @Builder.Default private String secondaryColor="#0B0F1A";
+    @Column(name="logo_url", length=2048) private String logoUrl;
     @Column(name="age_group", length=40) private String ageGroup;
     @Column(name="gender_category", length=30) private String genderCategory;
     @Column(name="status", nullable=false, length=20)

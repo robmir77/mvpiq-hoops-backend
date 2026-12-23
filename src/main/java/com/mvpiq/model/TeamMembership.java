@@ -25,6 +25,7 @@ public class TeamMembership {
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="user_id", nullable=false)
     @JsonIgnore @ToString.Exclude private User user;
     @Column(name="membership_role", nullable=false, length=30) @Builder.Default private String membershipRole="PLAYER";
+    @Column(name="jersey_number") private Integer jerseyNumber;
     @Column(name="status", nullable=false, length=20) @Builder.Default private String status="ACTIVE";
     @Column(name="starts_at") private OffsetDateTime startsAt;
     @Column(name="ends_at") private OffsetDateTime endsAt;
