@@ -6,7 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ConflictException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 
@@ -53,7 +53,7 @@ public class GuardianConsentService {
         GuardianRelationship existing = guardianRepository
                 .find("athlete.userId = ?1 and guardian.id = ?2 and status in ('PENDING','VERIFIED')",
                         athleteId, resolvedGuardianId).firstResult();
-        if (existing != null) throw new ConflictException("A pending or verified guardian relationship already exists");
+        if (existing != null) throw new WebApplicationException("A pending or verified guardian relationship already exists", jakarta.ws.rs.core.Response.Status.CONFLICT);
 
         GuardianRelationship relationship = GuardianRelationship.builder()
                 .athlete(athlete)
@@ -71,7 +71,7 @@ public class GuardianConsentService {
         GuardianRelationship relationship = guardianRepository.findById(relationshipId);
         if (relationship == null) throw new NotFoundException("Guardian relationship not found");
         if (!"PENDING".equals(relationship.getStatus()))
-            throw new ConflictException("Only pending relationships can be verified");
+            throw new WebApplicationException("Only pending relationships can be verified", jakarta.ws.rs.core.Response.Status.CONFLICT);
         User admin = userRepository.findById(adminId);
         if (admin == null) throw new NotFoundException("Administrator account not found");
         relationship.setStatus("VERIFIED");
@@ -89,7 +89,7 @@ public class GuardianConsentService {
         if (!admin && !actorId.equals(athleteId) && !actorId.equals(guardianId))
             throw new ForbiddenException("Only the athlete, linked guardian, or administrator can revoke this relationship");
         if ("REVOKED".equals(relationship.getStatus()))
-            throw new ConflictException("Guardian relationship is already revoked");
+            throw new WebApplicationException("Guardian relationship is already revoked", jakarta.ws.rs.core.Response.Status.CONFLICT);
         relationship.setStatus("REVOKED");
         return relationship;
     }
