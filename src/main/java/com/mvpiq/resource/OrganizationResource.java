@@ -1,6 +1,7 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.dto.ApiResponse;
+import com.mvpiq.dto.TeamImageUploadFormDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Organization;
 import com.mvpiq.model.OrganizationMembership;
@@ -15,12 +16,17 @@ import com.mvpiq.repositories.TeamMembershipRepository;
 import com.mvpiq.repositories.TeamRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.service.SupabaseStorageService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.jboss.resteasy.annotations.providers.multipart.MultipartForm;
+
+import java.io.File;
+import java.nio.file.Files;
 
 import java.time.OffsetDateTime;
 import java.net.URI;
@@ -39,6 +45,7 @@ public class OrganizationResource {
     @Inject SportRepository sports;
     @Inject UserRepository users;
     @Inject RoleBasedSecurityService security;
+    @Inject SupabaseStorageService storage;
 
     @POST
     @Path("/organizations")
@@ -176,6 +183,92 @@ public class OrganizationResource {
         teams.persist(team);
         return Response.status(Response.Status.CREATED)
                 .entity(ApiResponse.success(teamView(team), "Team created")).build();
+    }
+
+    @GET
+    @Path("/teams/{teamId}")
+    @Transactional
+    public Response getTeamProfile(@PathParam("teamId") UUID teamId) {
+        UUID actorId = requireUser();
+        Team team = teams.findById(teamId);
+        if (team == null || !"ACTIVE".equals(team.getStatus())) throw new NotFoundException("Team not found");
+        if (team.getOrganization() == null) throw new NotFoundException("Team not found");
+        requireOrganizationMember(team.getOrganization(), actorId);
+        Map<String, Object> profile = teamView(team);
+        long activeMembers = teamMemberships.count(
+                "team.id = ?1 and status = 'ACTIVE'", teamId);
+        profile.put("activeMemberCount", activeMembers);
+        return Response.ok(ApiResponse.success(profile, "Team profile retrieved")).build();
+    }
+
+    @PUT
+    @Path("/teams/{teamId}")
+    @Transactional
+    public Response updateTeamProfile(@PathParam("teamId") UUID teamId, Map<String, Object> body) {
+        UUID actorId = requireUser();
+        Team team = teams.findById(teamId);
+        if (team == null || !"ACTIVE".equals(team.getStatus())) throw new NotFoundException("Team not found");
+        if (team.getOrganization() == null) throw new NotFoundException("Team not found");
+        requireOrganizationManager(team.getOrganization(), actorId);
+
+        String name = optionalText(body, "name");
+        if (name != null) {
+            if (name.length() > 120) throw new BadRequestException("name must be at most 120 characters");
+            team.setName(name);
+        }
+        if (body != null && body.containsKey("ageGroup")) {
+            String value = optionalText(body, "ageGroup");
+            if (value != null && value.length() > 40) throw new BadRequestException("ageGroup must be at most 40 characters");
+            team.setAgeGroup(value);
+        }
+        if (body != null && body.containsKey("genderCategory")) {
+            String value = optionalText(body, "genderCategory");
+            if (value != null && value.length() > 30) throw new BadRequestException("genderCategory must be at most 30 characters");
+            team.setGenderCategory(value);
+        }
+        if (body != null && body.containsKey("primaryColor")) {
+            team.setPrimaryColor(optionalColor(body, "primaryColor", team.getPrimaryColor()));
+        }
+        if (body != null && body.containsKey("secondaryColor")) {
+            team.setSecondaryColor(optionalColor(body, "secondaryColor", team.getSecondaryColor()));
+        }
+        return Response.ok(ApiResponse.success(teamView(team), "Team profile updated")).build();
+    }
+
+    @POST
+    @Path("/teams/{teamId}/logo")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
+    public Response uploadTeamLogo(@PathParam("teamId") UUID teamId,
+                                   @MultipartForm TeamImageUploadFormDTO form) {
+        UUID actorId = requireUser();
+        Team team = teams.findById(teamId);
+        if (team == null || !"ACTIVE".equals(team.getStatus())) throw new NotFoundException("Team not found");
+        if (team.getOrganization() == null) throw new NotFoundException("Team not found");
+        requireOrganizationManager(team.getOrganization(), actorId);
+        if (form == null || form.file == null || !form.file.isFile()) {
+            throw new BadRequestException("Team image file is required");
+        }
+        String contentType = form.contentType == null ? "" : form.contentType.trim().toLowerCase(Locale.ROOT);
+        String extension = switch (contentType) {
+            case "image/jpeg", "image/jpg" -> "jpg";
+            case "image/png" -> "png";
+            case "image/webp" -> "webp";
+            default -> throw new BadRequestException("Only JPEG, PNG or WebP images are supported");
+        };
+        try {
+            long size = Files.size(form.file.toPath());
+            if (size <= 0 || size > 5L * 1024L * 1024L) {
+                throw new BadRequestException("Team image must be smaller than 5 MB");
+            }
+        } catch (java.io.IOException ex) {
+            throw new BadRequestException("Unable to read uploaded team image");
+        }
+        String path = "teams/" + teamId + "/" + UUID.randomUUID() + "." + extension;
+        String logoUrl = storage.uploadProfileImage(form.file, path, contentType);
+        team.setLogoUrl(logoUrl);
+        return Response.ok(ApiResponse.success(teamView(team), "Team image uploaded")).build();
     }
 
     @POST
@@ -391,6 +484,7 @@ public class OrganizationResource {
         view.put("sportCode", team.getSport() == null ? null : team.getSport().getCode());
         view.put("sportName", team.getSport() == null ? null : team.getSport().getName());
         view.put("name", team.getName());
+        view.put("organizationName", team.getOrganization() == null ? null : team.getOrganization().getName());
         view.put("primaryColor", team.getPrimaryColor());
         view.put("secondaryColor", team.getSecondaryColor());
         view.put("logoUrl", team.getLogoUrl());
