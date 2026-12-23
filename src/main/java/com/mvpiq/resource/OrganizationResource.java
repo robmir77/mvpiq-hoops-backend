@@ -251,6 +251,61 @@ public class OrganizationResource {
         return Response.ok(ApiResponse.success(result, "Team members retrieved")).build();
     }
 
+    @PUT
+    @Path("/teams/{teamId}/members/{membershipId}")
+    @Transactional
+    public Response updateTeamMember(@PathParam("teamId") UUID teamId,
+                                     @PathParam("membershipId") UUID membershipId,
+                                     Map<String, Object> body) {
+        UUID actorId = requireUser();
+        Team team = teams.findById(teamId);
+        if (team == null || !"ACTIVE".equals(team.getStatus()) || team.getOrganization() == null) {
+            throw new NotFoundException("Team not found");
+        }
+        requireOrganizationManager(team.getOrganization(), actorId);
+
+        TeamMembership membership = teamMemberships.findById(membershipId);
+        if (membership == null || membership.getTeam() == null
+                || !teamId.equals(membership.getTeam().getId())
+                || !"ACTIVE".equals(membership.getStatus())
+                || !isCurrent(membership.getStartsAt(), membership.getEndsAt())) {
+            throw new NotFoundException("Active team membership not found");
+        }
+
+        String role = requiredText(body, "membershipRole", 30).toUpperCase(Locale.ROOT);
+        if (!Set.of("PLAYER", "TRAINER").contains(role)) {
+            throw new BadRequestException("membershipRole must be PLAYER or TRAINER");
+        }
+        membership.setMembershipRole(role);
+        membership.setJerseyNumber("PLAYER".equals(role) ? optionalJerseyNumber(body) : null);
+        return Response.ok(ApiResponse.success(membershipView(membership), "Team member updated")).build();
+    }
+
+    @DELETE
+    @Path("/teams/{teamId}/members/{membershipId}")
+    @Transactional
+    public Response removeTeamMember(@PathParam("teamId") UUID teamId,
+                                     @PathParam("membershipId") UUID membershipId) {
+        UUID actorId = requireUser();
+        Team team = teams.findById(teamId);
+        if (team == null || !"ACTIVE".equals(team.getStatus()) || team.getOrganization() == null) {
+            throw new NotFoundException("Team not found");
+        }
+        requireOrganizationManager(team.getOrganization(), actorId);
+
+        TeamMembership membership = teamMemberships.findById(membershipId);
+        if (membership == null || membership.getTeam() == null
+                || !teamId.equals(membership.getTeam().getId())
+                || !"ACTIVE".equals(membership.getStatus())
+                || !isCurrent(membership.getStartsAt(), membership.getEndsAt())) {
+            throw new NotFoundException("Active team membership not found");
+        }
+
+        membership.setStatus("INACTIVE");
+        membership.setEndsAt(OffsetDateTime.now());
+        return Response.ok(ApiResponse.success(membershipView(membership), "Team member removed")).build();
+    }
+
     private UUID requireUser() {
         UUID id = security.getCurrentUserId();
         if (id == null) throw new NotAuthorizedException("Authentication required");
