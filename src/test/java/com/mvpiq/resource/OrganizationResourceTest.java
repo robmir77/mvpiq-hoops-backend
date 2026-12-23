@@ -2,6 +2,7 @@ package com.mvpiq.resource;
 
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Organization;
+import com.mvpiq.model.OrganizationMembership;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.OrganizationMembershipRepository;
 import com.mvpiq.repositories.OrganizationRepository;
@@ -13,6 +14,7 @@ import com.mvpiq.security.RoleBasedSecurityService;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.Map;
 import java.util.Optional;
@@ -56,10 +58,13 @@ class OrganizationResourceTest {
 
         assertEquals(201, response.getStatus());
         verify(resource.organizations).persist(any(Organization.class));
-        verify(resource.organizationMemberships).persist(argThat(membership ->
-                "OWNER".equals(membership.getMembershipRole())
-                        && "ACTIVE".equals(membership.getStatus())
-                        && membership.getUser() == creator));
+        ArgumentCaptor<OrganizationMembership> membershipCaptor =
+                ArgumentCaptor.forClass(OrganizationMembership.class);
+        verify(resource.organizationMemberships).persist(membershipCaptor.capture());
+        OrganizationMembership membership = membershipCaptor.getValue();
+        assertEquals("OWNER", membership.getMembershipRole());
+        assertEquals("ACTIVE", membership.getStatus());
+        assertSame(creator, membership.getUser());
     }
 
     private OrganizationResource resource(RoleBasedSecurityService security) {
