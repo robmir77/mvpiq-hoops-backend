@@ -115,7 +115,7 @@ class TeamMatchResourceTest {
         when(resource.security.getCurrentUserId()).thenReturn(actorId);
         when(resource.security.hasRole(UserRole.ADMIN)).thenReturn(false);
         when(resource.teams.findById(teamId)).thenReturn(team);
-        when(resource.organizationMemberships.find(anyString(), any(), any())).thenReturn(membershipQuery);
+        doReturn(membershipQuery).when(resource.organizationMemberships).find(anyString(), any(Object[].class));
         when(membershipQuery.firstResult()).thenReturn(null);
 
         assertThrows(ForbiddenException.class, () -> resource.list(teamId, null, null));
