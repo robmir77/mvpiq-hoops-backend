@@ -1,0 +1,164 @@
+package com.mvpiq.service;
+
+import com.mvpiq.model.*;
+import com.mvpiq.repositories.*;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ConflictException;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+@ApplicationScoped
+public class GuardianConsentService {
+    public static final String TRAINER_DATA_ACCESS = "TRAINER_DATA_ACCESS";
+    private static final Set<String> CONSENT_TYPES = Set.of(TRAINER_DATA_ACCESS);
+    private static final Set<String> CONSENT_STATUSES = Set.of("GRANTED", "REVOKED", "DENIED");
+
+    @Inject GuardianRelationshipRepository guardianRepository;
+    @Inject ConsentRecordRepository consentRepository;
+    @Inject AthleteProfileRepository athleteRepository;
+    @Inject UserRepository userRepository;
+
+    @Transactional
+    public GuardianRelationship requestRelationship(UUID athleteId, UUID actorId, UUID guardianId, String relationshipType) {
+        if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and authenticated actor are required");
+        if (relationshipType == null || relationshipType.isBlank() || relationshipType.length() > 40)
+            throw new BadRequestException("A valid relationshipType is required");
+
+        UUID resolvedGuardianId;
+        if (athleteId.equals(actorId)) {
+            if (guardianId == null) throw new BadRequestException("guardianId is required when the athlete creates the request");
+            resolvedGuardianId = guardianId;
+        } else if (guardianId == null || actorId.equals(guardianId)) {
+            resolvedGuardianId = actorId;
+        } else {
+            throw new ForbiddenException("Only the athlete or the proposed guardian can request this relationship");
+        }
+
+        if (athleteId.equals(resolvedGuardianId)) throw new BadRequestException("An athlete cannot be their own guardian");
+        AthleteProfile athlete = athleteRepository.findById(athleteId);
+        if (athlete == null) throw new NotFoundException("Athlete profile not found");
+        User guardian = userRepository.findById(resolvedGuardianId);
+        if (guardian == null) throw new NotFoundException("Guardian account not found");
+        User actor = userRepository.findById(actorId);
+        if (actor == null) throw new NotFoundException("Authenticated account not found");
+
+        GuardianRelationship existing = guardianRepository
+                .find("athlete.userId = ?1 and guardian.id = ?2 and status in ('PENDING','VERIFIED')",
+                        athleteId, resolvedGuardianId).firstResult();
+        if (existing != null) throw new ConflictException("A pending or verified guardian relationship already exists");
+
+        GuardianRelationship relationship = GuardianRelationship.builder()
+                .athlete(athlete)
+                .guardian(guardian)
+                .relationshipType(relationshipType.trim())
+                .status("PENDING")
+                .requestedBy(actor)
+                .build();
+        guardianRepository.persist(relationship);
+        return relationship;
+    }
+
+    @Transactional
+    public GuardianRelationship verifyRelationship(UUID relationshipId, UUID adminId) {
+        GuardianRelationship relationship = guardianRepository.findById(relationshipId);
+        if (relationship == null) throw new NotFoundException("Guardian relationship not found");
+        if (!"PENDING".equals(relationship.getStatus()))
+            throw new ConflictException("Only pending relationships can be verified");
+        User admin = userRepository.findById(adminId);
+        if (admin == null) throw new NotFoundException("Administrator account not found");
+        relationship.setStatus("VERIFIED");
+        relationship.setVerifiedBy(admin);
+        relationship.setVerifiedAt(OffsetDateTime.now());
+        return relationship;
+    }
+
+    @Transactional
+    public GuardianRelationship revokeRelationship(UUID relationshipId, UUID actorId, boolean admin) {
+        GuardianRelationship relationship = guardianRepository.findById(relationshipId);
+        if (relationship == null) throw new NotFoundException("Guardian relationship not found");
+        UUID athleteId = relationship.getAthlete().getUserId();
+        UUID guardianId = relationship.getGuardian().getId();
+        if (!admin && !actorId.equals(athleteId) && !actorId.equals(guardianId))
+            throw new ForbiddenException("Only the athlete, linked guardian, or administrator can revoke this relationship");
+        if ("REVOKED".equals(relationship.getStatus()))
+            throw new ConflictException("Guardian relationship is already revoked");
+        relationship.setStatus("REVOKED");
+        return relationship;
+    }
+
+    @Transactional
+    public ConsentRecord appendConsent(UUID athleteId, UUID actorId, String consentType, String policyVersion,
+                                       String status, UUID guardianRelationshipId, String evidenceReference) {
+        if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and authenticated actor are required");
+        if (!CONSENT_TYPES.contains(consentType)) throw new BadRequestException("Unsupported consentType");
+        if (policyVersion == null || policyVersion.isBlank() || policyVersion.length() > 80)
+            throw new BadRequestException("A valid policyVersion is required");
+        if (!CONSENT_STATUSES.contains(status)) throw new BadRequestException("status must be GRANTED, DENIED, or REVOKED");
+        if (evidenceReference != null && evidenceReference.length() > 500)
+            throw new BadRequestException("evidenceReference is too long");
+
+        User athlete = userRepository.findById(athleteId);
+        if (athlete == null) throw new NotFoundException("Athlete account not found");
+        User actor = userRepository.findById(actorId);
+        if (actor == null) throw new NotFoundException("Authenticated account not found");
+
+        GuardianRelationship guardianRelationship = null;
+        if (!athleteId.equals(actorId)) {
+            if (guardianRelationshipId == null) throw new ForbiddenException("A verified guardian relationship is required");
+            guardianRelationship = guardianRepository.findById(guardianRelationshipId);
+            if (guardianRelationship == null
+                    || !"VERIFIED".equals(guardianRelationship.getStatus())
+                    || guardianRelationship.getVerifiedAt() == null
+                    || guardianRelationship.getVerifiedBy() == null
+                    || !athleteId.equals(guardianRelationship.getAthlete().getUserId())
+                    || !actorId.equals(guardianRelationship.getGuardian().getId())) {
+                throw new ForbiddenException("The authenticated user is not a verified guardian of this athlete");
+            }
+        } else if (guardianRelationshipId != null) {
+            throw new BadRequestException("The athlete must not submit a guardianRelationshipId");
+        }
+
+        ConsentRecord event = ConsentRecord.builder()
+                .subject(athlete)
+                .consentType(consentType)
+                .policyVersion(policyVersion.trim())
+                .status(status)
+                .eventBy(actor)
+                .guardianRelationship(guardianRelationship)
+                .source("MOBILE_APP")
+                .evidenceReference(evidenceReference)
+                .occurredAt(OffsetDateTime.now())
+                .build();
+        consentRepository.persist(event);
+        return event;
+    }
+
+    public List<ConsentRecord> history(UUID athleteId, UUID actorId, boolean admin, String consentType) {
+        requireConsentReadAccess(athleteId, actorId, admin);
+        if (consentType == null || !CONSENT_TYPES.contains(consentType))
+            throw new BadRequestException("Unsupported consentType");
+        return consentRepository.findHistory(athleteId, consentType);
+    }
+
+    public ConsentRecord current(UUID athleteId, UUID actorId, boolean admin, String consentType) {
+        requireConsentReadAccess(athleteId, actorId, admin);
+        if (consentType == null || !CONSENT_TYPES.contains(consentType))
+            throw new BadRequestException("Unsupported consentType");
+        return consentRepository.findLatest(athleteId, consentType);
+    }
+
+    private void requireConsentReadAccess(UUID athleteId, UUID actorId, boolean admin) {
+        if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and authenticated actor are required");
+        if (admin || athleteId.equals(actorId)) return;
+        boolean verified = guardianRepository.hasVerifiedRelationship(athleteId, actorId);
+        if (!verified) throw new ForbiddenException("Only the athlete, a verified guardian, or administrator can read consent records");
+    }
+}
