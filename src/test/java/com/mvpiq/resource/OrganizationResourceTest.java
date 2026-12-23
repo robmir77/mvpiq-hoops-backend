@@ -1,6 +1,7 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.enums.UserRole;
+import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.model.Organization;
 import com.mvpiq.model.OrganizationMembership;
 import com.mvpiq.model.Sport;
@@ -18,14 +19,17 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import org.mockito.ArgumentCaptor;
 
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class OrganizationResourceTest {
@@ -194,6 +198,53 @@ class OrganizationResourceTest {
 
         assertThrows(jakarta.ws.rs.NotFoundException.class,
                 () -> resource.updateTeamMember(teamId, membershipId, Map.of("membershipRole", "TRAINER")));
+    }
+
+    @Test
+    void teamRosterIncludesAvatarOnlyForPublicProfiles() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        OrganizationResource resource = resource(security);
+        UUID teamId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(UUID.randomUUID()).status("ACTIVE").build();
+        Team team = Team.builder().id(teamId).organization(organization).status("ACTIVE").build();
+
+        User publicUser = new User();
+        publicUser.setId(UUID.randomUUID());
+        publicUser.setUsername("public_player");
+        publicUser.setDisplayName("Public Player");
+        publicUser.setPublicProfile(true);
+        publicUser.setAvatarUrl("https://cdn.example.com/public-player.png");
+
+        User privateUser = new User();
+        privateUser.setId(UUID.randomUUID());
+        privateUser.setUsername("private_player");
+        privateUser.setDisplayName("Private Player");
+        privateUser.setPublicProfile(false);
+        privateUser.setAvatarUrl("https://cdn.example.com/private-player.png");
+
+        TeamMembership publicMembership = TeamMembership.builder().id(UUID.randomUUID()).team(team)
+                .user(publicUser).membershipRole("PLAYER").status("ACTIVE").build();
+        TeamMembership privateMembership = TeamMembership.builder().id(UUID.randomUUID()).team(team)
+                .user(privateUser).membershipRole("PLAYER").status("ACTIVE").build();
+
+        @SuppressWarnings("unchecked")
+        PanacheQuery<TeamMembership> query = mock(PanacheQuery.class);
+        when(security.getCurrentUserId()).thenReturn(viewerId);
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(true);
+        when(resource.teams.findById(teamId)).thenReturn(team);
+        when(resource.teamMemberships.find(eq("team.id = ?1 and status = 'ACTIVE' order by createdAt"), eq(teamId)))
+                .thenReturn(query);
+        when(query.list()).thenReturn(List.of(publicMembership, privateMembership));
+
+        Response response = resource.getTeamMembers(teamId);
+        ApiResponse<?> envelope = (ApiResponse<?>) response.getEntity();
+        List<?> members = (List<?>) envelope.getData();
+        Map<?, ?> publicView = (Map<?, ?>) members.get(0);
+        Map<?, ?> privateView = (Map<?, ?>) members.get(1);
+
+        assertEquals("https://cdn.example.com/public-player.png", publicView.get("avatarUrl"));
+        assertNull(privateView.get("avatarUrl"));
     }
 
     private OrganizationResource resource(RoleBasedSecurityService security) {
