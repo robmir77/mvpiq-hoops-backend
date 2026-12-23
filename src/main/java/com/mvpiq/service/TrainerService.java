@@ -2,6 +2,7 @@ package com.mvpiq.service;
 
 import com.mvpiq.model.*;
 import com.mvpiq.repositories.*;
+import com.mvpiq.security.AthleteDataAccessPolicy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -16,6 +17,12 @@ public class TrainerService {
 
     @Inject
     TrainerFollowRepository trainerFollowRepository;
+
+    @Inject
+    TrainerAthleteAssignmentRepository assignmentRepository;
+
+    @Inject
+    AthleteDataAccessPolicy athleteDataAccessPolicy;
 
     @Inject
     UserRepository userRepository;
@@ -114,15 +121,22 @@ public class TrainerService {
     public List<Map<String, Object>> getTrainerPlayersProgress(UUID trainerId) {
         log.info("Getting progress for trainer's players: {}", trainerId);
         
-        List<TrainerFollows> follows = trainerFollowRepository.findByTrainerId(trainerId);
+        List<TrainerAthleteAssignment> assignments = assignmentRepository.findActiveByTrainerId(trainerId);
         List<Map<String, Object>> progressList = new ArrayList<>();
-        
-        for (TrainerFollows f : follows) {
-            User player = f.getPlayer();
-            ProgressTrackingService.ProgressSummary summary = progressTrackingService.getProgressSummary(player.getId());
+
+        for (TrainerAthleteAssignment assignment : assignments) {
+            UUID athleteId = assignment.getAthlete().getUserId();
+            if (!athleteDataAccessPolicy.canTrainerAccess(trainerId, athleteId)) {
+                continue;
+            }
+            Player player = playerRepository.findById(athleteId);
+            if (player == null) {
+                continue;
+            }
+            ProgressTrackingService.ProgressSummary summary = progressTrackingService.getProgressSummary(athleteId);
             
             Map<String, Object> playerProgress = new HashMap<>();
-            playerProgress.put("playerId", player.getId());
+            playerProgress.put("playerId", athleteId);
             playerProgress.put("displayName", player.getDisplayName());
             playerProgress.put("avatarUrl", player.getAvatarUrl());
             playerProgress.put("totalSessions", summary.getTotalSessions());
@@ -146,8 +160,8 @@ public class TrainerService {
         log.info("Getting player {} details for trainer {}", playerId, trainerId);
         
         // Verify trainer follows this player
-        if (!trainerFollowRepository.existsByTrainerAndPlayer(trainerId, playerId)) {
-            throw new IllegalArgumentException("Trainer is not following this player");
+        if (!athleteDataAccessPolicy.canTrainerAccess(trainerId, playerId)) {
+            throw new SecurityException("Active trainer assignment and current athlete consent are required");
         }
         
         Player player = playerRepository.findById(playerId);

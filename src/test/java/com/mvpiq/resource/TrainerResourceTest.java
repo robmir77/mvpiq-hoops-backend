@@ -2,6 +2,7 @@ package com.mvpiq.resource;
 
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.security.AthleteDataAccessPolicy;
 import com.mvpiq.service.TrainerService;
 import jakarta.ws.rs.ForbiddenException;
 import org.junit.jupiter.api.Test;
@@ -39,11 +40,14 @@ class TrainerResourceTest {
         UUID playerId = UUID.randomUUID();
         RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
         TrainerService service = mock(TrainerService.class);
+        AthleteDataAccessPolicy policy = mock(AthleteDataAccessPolicy.class);
         TrainerResource resource = new TrainerResource();
         resource.securityService = security;
         resource.trainerService = service;
+        resource.athleteDataAccessPolicy = policy;
 
         when(security.getCurrentUserId()).thenReturn(trainerId);
+        when(policy.canTrainerAccess(trainerId, playerId)).thenReturn(false);
         when(security.hasRole(UserRole.TRAINER)).thenReturn(true);
 
         Response progress = resource.getTrainerPlayersProgress(trainerId);

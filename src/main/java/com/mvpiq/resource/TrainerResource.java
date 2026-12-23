@@ -9,6 +9,7 @@ import com.mvpiq.model.TrainerFollows;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.User;
 import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.security.AthleteDataAccessPolicy;
 import com.mvpiq.service.TrainerService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
@@ -34,6 +35,9 @@ public class TrainerResource {
 
     @Inject
     RoleBasedSecurityService securityService;
+
+    @Inject
+    AthleteDataAccessPolicy athleteDataAccessPolicy;
 
     @POST
     @Path("/follow")
@@ -139,15 +143,35 @@ public class TrainerResource {
     @Path("/players/{playerId}/details")
     public Response getPlayerDetailsForTrainer(@PathParam("playerId") UUID playerId,
                                                @QueryParam("trainerId") UUID trainerId) {
-        requireTrainer(trainerId);
-        return trainerAssignmentRequired();
+        UUID authenticatedTrainerId = requireTrainer(trainerId);
+        requireAthleteDataAccess(authenticatedTrainerId, playerId);
+        try {
+            return trainerService.getPlayerDetailsForTrainer(authenticatedTrainerId, playerId)
+                    .map(details -> Response.ok(ApiResponse.success(details, "Player details retrieved")).build())
+                    .orElseGet(() -> Response.status(Response.Status.NOT_FOUND)
+                            .entity(ApiResponse.error("Player not found")).build());
+        } catch (SecurityException e) {
+            throw new ForbiddenException(e.getMessage());
+        }
     }
 
     @POST
     @Path("/feedback")
     public Response addPlayerFeedback(Map<String, Object> request) {
-        requireTrainer(requestedId(request, "trainerId"));
-        return trainerAssignmentRequired();
+        UUID authenticatedTrainerId = requireTrainer(requestedId(request, "trainerId"));
+        UUID playerId = requiredId(request, "playerId");
+        Object feedbackValue = request.get("feedback");
+        if (feedbackValue == null || feedbackValue.toString().isBlank()) {
+            throw new BadRequestException("feedback is required");
+        }
+        requireAthleteDataAccess(authenticatedTrainerId, playerId);
+        try {
+            trainerService.addPlayerFeedback(authenticatedTrainerId, playerId, feedbackValue.toString().trim());
+            return Response.status(Response.Status.CREATED)
+                    .entity(ApiResponse.success("Feedback created")).build();
+        } catch (SecurityException e) {
+            throw new ForbiddenException(e.getMessage());
+        }
     }
 
     @GET
@@ -173,6 +197,12 @@ public class TrainerResource {
             log.error("Error retrieving follower count", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(ApiResponse.error("Error retrieving follower count")).build();
+        }
+    }
+
+    private void requireAthleteDataAccess(UUID trainerId, UUID athleteId) {
+        if (!athleteDataAccessPolicy.canTrainerAccess(trainerId, athleteId)) {
+            throw new ForbiddenException("An active trainer assignment and current athlete consent are required");
         }
     }
 
