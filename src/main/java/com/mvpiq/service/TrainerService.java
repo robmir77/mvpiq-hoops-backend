@@ -171,7 +171,9 @@ public class TrainerService {
         
         ProgressTrackingService.ProgressSummary summary = progressTrackingService.getProgressSummary(playerId);
         List<AthleteGoal> activeGoals = athleteGoalRepository.findActiveGoals(playerId);
-        List<TrainerFeedback> feedbackHistory = trainerFeedbackRepository.findByPlayerId(playerId);
+        List<Map<String, Object>> feedbackHistory = trainerFeedbackRepository.findByPlayerId(playerId).stream()
+                .map(this::toFeedbackHistoryDto)
+                .toList();
         List<WorkoutSession> recentWorkouts = workoutSessionRepository.findByPlayerAndStatus(playerId, "COMPLETED");
         if (recentWorkouts.size() > 5) {
             recentWorkouts = recentWorkouts.subList(0, 5);
@@ -202,6 +204,20 @@ public class TrainerService {
         details.put("recentWorkouts", recentWorkouts);
         
         return Optional.of(details);
+    }
+
+    /**
+     * Convert feedback entities to a serialization-safe response shape.
+     * Never expose Hibernate lazy proxies through the REST response.
+     */
+    private Map<String, Object> toFeedbackHistoryDto(TrainerFeedback feedback) {
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("id", feedback.getId());
+        dto.put("trainer_id", feedback.getTrainer() != null ? feedback.getTrainer().getId() : null);
+        dto.put("player_id", feedback.getPlayer() != null ? feedback.getPlayer().getId() : null);
+        dto.put("feedback", feedback.getFeedback());
+        dto.put("created_at", feedback.getCreatedAt());
+        return dto;
     }
 
     /**
