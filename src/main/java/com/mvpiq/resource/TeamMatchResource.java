@@ -27,7 +27,7 @@ import java.util.*;
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class TeamMatchResource {
-    private static final Set<String> STATUSES = Set.of("SCHEDULED", "CONFIRMED", "POSTPONED", "CANCELLED", "COMPLETED");
+    private static final Set<String> STATUSES = Set.of("SCHEDULED", "CONFIRMED", "POSTPONED", "CANCELLED");
     private static final Set<String> HOME_AWAY = Set.of("HOME", "AWAY", "NEUTRAL");
 
     @Inject TeamRepository teams;
