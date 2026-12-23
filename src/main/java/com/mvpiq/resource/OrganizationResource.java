@@ -407,6 +407,7 @@ public class OrganizationResource {
         view.put("userId", membership.getUser().getId());
         view.put("username", membership.getUser().getUsername());
         view.put("displayName", membership.getUser().getDisplayName());
+        view.put("avatarUrl", visibleAvatarUrl(membership.getUser()));
         view.put("membershipRole", membership.getMembershipRole());
         view.put("status", membership.getStatus());
         return view;
@@ -419,11 +420,18 @@ public class OrganizationResource {
         view.put("userId", membership.getUser().getId());
         view.put("username", membership.getUser().getUsername());
         view.put("displayName", membership.getUser().getDisplayName());
+        view.put("avatarUrl", visibleAvatarUrl(membership.getUser()));
         view.put("membershipRole", membership.getMembershipRole());
         view.put("jerseyNumber", membership.getJerseyNumber());
         view.put("status", membership.getStatus());
         return view;
     }
+    private String visibleAvatarUrl(User user) {
+        return user != null && Boolean.TRUE.equals(user.getPublicProfile())
+                ? user.getAvatarUrl()
+                : null;
+    }
+
     private String optionalColor(Map<String, Object> body, String key, String defaultValue) {
         String value = optionalText(body, key);
         if (value == null) return defaultValue;
