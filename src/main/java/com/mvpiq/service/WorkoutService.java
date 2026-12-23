@@ -72,6 +72,7 @@ public class WorkoutService {
 
         WorkoutSession session = WorkoutSession.builder()
                 .player(player)
+                .sessionType(request.getSessionType() != null ? request.getSessionType() : WorkoutSession.SessionType.CAMERA)
                 .cameraMode(request.getCameraMode())
                 .courtType(request.getCourtType())
                 .startTime(OffsetDateTime.now())
@@ -138,10 +139,15 @@ public class WorkoutService {
             }
         }
 
+        if (session.getSessionType() == WorkoutSession.SessionType.MANUAL
+                && (request.getShotValue() == null || (request.getShotValue() != 2 && request.getShotValue() != 3))) {
+            throw new IllegalArgumentException("Manual shots must specify shotValue 2 or 3");
+        }
         ShotEvent shot = ShotEvent.builder()
                 .workoutSession(session)
                 .timestampMs(request.getTimestampMs())
                 .shotResult(request.getShotResult())
+                .shotValue(request.getShotValue())
                 .courtX(request.getCourtX())
                 .courtY(request.getCourtY())
                 .distanceFromHoop(request.getDistanceFromHoop())
@@ -163,6 +169,22 @@ public class WorkoutService {
 
         LOGGER.info("Added shot event: " + shot.getId() + " to session: " + sessionId);
         return shot;
+    }
+
+    @Transactional
+    public void deleteShotEvent(UUID sessionId, UUID shotId, UUID playerId) {
+        WorkoutSession session = workoutSessionRepository.findByIdAndPlayer(sessionId, playerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workout session not found"));
+        ShotEvent shot = shotEventRepository.findByIdOptional(shotId)
+                .orElseThrow(() -> new ResourceNotFoundException("Shot event not found"));
+        if (!shot.getWorkoutSession().getId().equals(sessionId)) {
+            throw new IllegalStateException("Shot event does not belong to this session");
+        }
+        if (session.getSessionType() != WorkoutSession.SessionType.MANUAL) {
+            throw new IllegalStateException("Only manual workout shots can be individually removed");
+        }
+        shotEventRepository.delete(shot);
+        updateSessionStatistics(session);
     }
 
     @Transactional

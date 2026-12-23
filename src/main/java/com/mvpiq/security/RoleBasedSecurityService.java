@@ -10,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Slf4j
@@ -23,23 +22,16 @@ public class RoleBasedSecurityService {
     UserRoleRepository userRoleRepository;
 
     public boolean hasRole(UserRole role) {
-        // Debug del token JWT (commentato perché sistema funzionante)
-        // debugJwtToken();
-        
-        boolean result = securityIdentity.hasRole(role.name());
-        //log.info("hasRole({}) = {} | Available roles: {}", role.name(), result, securityIdentity.getRoles());
-        return result;
+        return securityIdentity.hasRole(role.name());
     }
 
     private void debugJwtToken() {
         try {
-            if (securityIdentity.getPrincipal() instanceof JsonWebToken) {
-                JsonWebToken jwt = (JsonWebToken) securityIdentity.getPrincipal();
+            if (securityIdentity.getPrincipal() instanceof JsonWebToken jwt) {
                 log.info("=== JWT TOKEN DEBUG ===");
                 log.info("Subject: {}", jwt.getSubject());
                 log.info("Issuer: {}", jwt.getIssuer());
                 log.info("All Claims: {}", jwt.getClaimNames());
-                log.info("Role Claim: {}", Optional.ofNullable(jwt.getClaim("role")));
                 log.info("Available Roles: {}", securityIdentity.getRoles());
                 log.info("Principal Name: {}", jwt.getName());
                 log.info("==================");
@@ -52,28 +44,19 @@ public class RoleBasedSecurityService {
     }
 
     public boolean hasAnyRole(UserRole... roles) {
-        return Arrays.stream(roles)
-                .anyMatch(role -> securityIdentity.hasRole(role.name()));
+        return Arrays.stream(roles).anyMatch(role -> securityIdentity.hasRole(role.name()));
     }
 
     public boolean hasAllRoles(UserRole... roles) {
-        return Arrays.stream(roles)
-                .allMatch(role -> securityIdentity.hasRole(role.name()));
+        return Arrays.stream(roles).allMatch(role -> securityIdentity.hasRole(role.name()));
     }
 
     public boolean isOwner(UUID resourceOwnerId) {
-        if (resourceOwnerId == null) {
-            return false;
-        }
-        
+        if (resourceOwnerId == null) return false;
         String currentUserId = securityIdentity.getAttribute("user_id");
-        if (currentUserId == null) {
-            return false;
-        }
-        
+        if (currentUserId == null) return false;
         try {
-            UUID currentUuid = UUID.fromString(currentUserId);
-            return currentUuid.equals(resourceOwnerId);
+            return UUID.fromString(currentUserId).equals(resourceOwnerId);
         } catch (IllegalArgumentException e) {
             log.error("Invalid UUID format for current user ID: {}", currentUserId);
             return false;
@@ -82,16 +65,22 @@ public class RoleBasedSecurityService {
 
     public UUID getCurrentUserId() {
         String userIdStr = securityIdentity.getAttribute("user_id");
-        if (userIdStr == null) {
-            return null;
-        }
-        
+        if (userIdStr == null) return null;
         try {
             return UUID.fromString(userIdStr);
         } catch (IllegalArgumentException e) {
             log.error("Invalid UUID format for current user ID: {}", userIdStr);
             return null;
         }
+    }
+
+    /** Checks an active UI role against current database assignments, not JWT claims. */
+    public boolean hasAssignedRole(UserRole role) {
+        UUID userId = getCurrentUserId();
+        if (userId == null || role == null) return false;
+        return userRoleRepository.findByUserId(userId).stream()
+                .map(UserRoleAssignment::getRole)
+                .anyMatch(assigned -> role.name().equals(assigned.getCode()));
     }
 
     public String getCurrentUsername() {
@@ -103,34 +92,21 @@ public class RoleBasedSecurityService {
     }
 
     public boolean canAccessResource(UUID resourceOwnerId, UserRole... allowedRoles) {
-        // Admin can access everything
-        if (hasRole(UserRole.ADMIN)) {
-            return true;
-        }
-        
-        // Owner can access their own resources
-        if (isOwner(resourceOwnerId)) {
-            return true;
-        }
-        
-        // Check if user has any of the allowed roles
+        if (hasRole(UserRole.ADMIN)) return true;
+        if (isOwner(resourceOwnerId)) return true;
         return hasAnyRole(allowedRoles);
     }
 
     public boolean canScout() {
-        return hasRole(UserRole.SCOUT) || 
-               hasRole(UserRole.ADMIN) || 
-               hasRole(UserRole.TRAINER);
+        return hasRole(UserRole.SCOUT) || hasRole(UserRole.ADMIN) || hasRole(UserRole.TRAINER);
     }
 
     public boolean canTrain() {
-        return hasRole(UserRole.TRAINER) || 
-               hasRole(UserRole.ADMIN);
+        return hasRole(UserRole.TRAINER) || hasRole(UserRole.ADMIN);
     }
 
     public boolean canCreateContent() {
-        return hasRole(UserRole.CREATOR) || 
-               hasRole(UserRole.ADMIN);
+        return hasRole(UserRole.CREATOR) || hasRole(UserRole.ADMIN);
     }
 
     public boolean canManageUsers() {
@@ -148,15 +124,12 @@ public class RoleBasedSecurityService {
     public UserSecurityInfo getCurrentUserSecurityInfo() {
         UUID userId = getCurrentUserId();
         Set<String> roleCodes = new HashSet<>();
-        
-        // Fetch actual roles from database using RBAC
         if (userId != null) {
             List<UserRoleAssignment> userRoles = userRoleRepository.findByUserId(userId);
             roleCodes = userRoles.stream()
                     .map(ur -> ur.getRole().getCode())
-                    .collect(Collectors.toSet());
+                    .collect(java.util.stream.Collectors.toSet());
         }
-        
         return UserSecurityInfo.builder()
                 .userId(userId)
                 .username(getCurrentUsername())

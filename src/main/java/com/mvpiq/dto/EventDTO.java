@@ -43,6 +43,13 @@ public class EventDTO {
     /** Numero massimo di partecipanti. NULL = nessun limite. */
     private Integer maxParticipants;
 
+    private java.math.BigDecimal entryFeeAmount;
+    private String entryFeeCurrency;
+    private String prizeDescription;
+    private Boolean allowWaitlist;
+    private Integer waitlistCount;
+    private UUID conversationId;
+
     /**
      * Stato: DRAFT | OPEN | FULL | CANCELLED | COMPLETED.
      * Default: OPEN.

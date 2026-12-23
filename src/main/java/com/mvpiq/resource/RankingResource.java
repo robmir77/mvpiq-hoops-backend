@@ -6,6 +6,7 @@ import com.mvpiq.model.Ranking;
 import com.mvpiq.repositories.RankingRepository;
 import com.mvpiq.service.RankingCalculationService;
 import jakarta.enterprise.context.RequestScoped;
+import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Path("/api")
+@Authenticated
 @RequestScoped
 public class RankingResource {
 

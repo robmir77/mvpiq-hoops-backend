@@ -143,9 +143,15 @@ public class NotificationService {
     }
 
     @Transactional
-    public void markNotificationAsRead(UUID notificationId) {
+    public void markNotificationAsRead(UUID notificationId, UUID authenticatedUserId) {
         Notification notification = notificationRepository.findById(notificationId);
-        if (notification != null && !notification.isRead()) {
+        if (notification == null) {
+            throw new jakarta.ws.rs.NotFoundException("Notification not found");
+        }
+        if (notification.getUser() == null || !authenticatedUserId.equals(notification.getUser().getId())) {
+            throw new jakarta.ws.rs.ForbiddenException("You can only update your own notifications");
+        }
+        if (!notification.isRead()) {
             notification.markAsRead();
             notificationRepository.persist(notification);
             log.info("Marked notification as read: {}", notificationId);

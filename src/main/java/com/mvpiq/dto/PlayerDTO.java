@@ -120,6 +120,46 @@ public class PlayerDTO {
         // 🔥 Le posizioni si aggiornano nel PlayerPositionService
     }
 
+
+    /**
+     * Public projection: expose sports identity only. Personal measurements,
+     * age/date of birth, gender, location and free-form bio remain private.
+     */
+    public static PlayerDTO fromPublicEntity(Player p) {
+        UUID mainId = null;
+        String mainLabel = null;
+        List<UUID> secondaryIds = new ArrayList<>();
+        List<String> secondaryLabels = new ArrayList<>();
+
+        if (p.getPositions() != null) {
+            for (PlayerPosition pp : p.getPositions()) {
+                PositionMetadata meta = pp.getPosition();
+                if (meta == null) continue;
+                if (Boolean.TRUE.equals(pp.getIsPrimary())) {
+                    mainId = meta.getId();
+                    mainLabel = meta.getLabel();
+                } else {
+                    secondaryIds.add(meta.getId());
+                    secondaryLabels.add(meta.getLabel());
+                }
+            }
+        }
+
+        return PlayerDTO.builder()
+                .id(p.getId())
+                .username(p.getUsername())
+                .displayName(p.getDisplayName())
+                .avatarUrl(p.getAvatarUrl())
+                .verified(p.getVerified())
+                .publicProfile(true)
+                .mainPositionId(mainId)
+                .mainPositionLabel(mainLabel)
+                .secondaryPositionIds(secondaryIds)
+                .secondaryPositionLabels(secondaryLabels)
+                .level(p.getLevel())
+                .build();
+    }
+
     public static PlayerDTO toDTO(Player p) {
         return fromEntity(p);
     }

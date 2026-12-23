@@ -11,6 +11,14 @@ import java.util.UUID;
 public class MediaAssetRepository implements PanacheRepositoryBase<MediaAsset, UUID> {
 
     public List<MediaAsset> findByOwner(UUID ownerId) {
-        return list("ownerId", ownerId);
+        return find("ownerId = ?1 order by createdAt desc", ownerId).list();
+    }
+
+    public List<MediaAsset> findPublicByOwner(UUID ownerId) {
+        return find("ownerId = ?1 and visibility = 'PUBLIC' order by createdAt desc", ownerId).list();
+    }
+
+    public List<MediaAsset> findPublic() {
+        return find("visibility = 'PUBLIC' order by createdAt desc").page(0, 100).list();
     }
 }

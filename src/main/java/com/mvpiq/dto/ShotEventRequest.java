@@ -16,6 +16,7 @@ public class ShotEventRequest {
     
     private Long timestampMs;
     private ShotEvent.ShotResult shotResult;
+    private Integer shotValue;
     private Double courtX;
     private Double courtY;
     private Double distanceFromHoop;

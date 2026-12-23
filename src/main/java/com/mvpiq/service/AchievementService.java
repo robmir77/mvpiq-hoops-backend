@@ -144,13 +144,6 @@ public class AchievementService {
             case "TEN_BADGES":
                 return athleteBadgeRepository.countByPlayerId(userId) >= 10;
             
-            case "VIDEO_ANALYSIS_FIRST":
-                return "VIDEO_ANALYSIS".equals(activityType) &&
-                       hasVideoAnalysis(userId);
-            
-            case "VIDEO_ANALYSIS_TEN":
-                return getVideoAnalysisCount(userId) >= 10;
-            
             case "POINTS_HUNDRED":
                 return getPlayerPoints(userId) >= 100;
             
@@ -202,8 +195,6 @@ public class AchievementService {
             createBadge("HUNDRED_WORKOUTS", "Centenario", "Hai completato 100 allenamenti", 500, "training"),
             createBadge("FIVE_BADGES", "Collezionista", "Hai ottenuto 5 badge", 30, "achievement"),
             createBadge("TEN_BADGES", "Super Collezionista", "Hai ottenuto 10 badge", 75, "achievement"),
-            createBadge("VIDEO_ANALYSIS_FIRST", "Prima Analisi", "Hai analizzato il tuo primo video", 40, "video"),
-            createBadge("VIDEO_ANALYSIS_TEN", "Analista Esperto", "Hai analizzato 10 video", 150, "video"),
             createBadge("POINTS_HUNDRED", "Centenario Punti", "Hai raggiunto 100 punti", 20, "points"),
             createBadge("POINTS_THOUSAND", "Milla Punti", "Hai raggiunto 1000 punti", 100, "points"),
             createBadge("GOAL_FIRST", "Primo Obiettivo", "Hai completato il primo obiettivo", 35, "goals"),
@@ -247,14 +238,6 @@ public class AchievementService {
         return (int) activityLogRepository.countByUserIdAndActivityType(userId, "DAILY_PROGRESS");
     }
 
-    private boolean hasVideoAnalysis(UUID userId) {
-        return videoAnalysisSessionRepository.countByUserId(userId) > 0;
-    }
-
-    private int getVideoAnalysisCount(UUID userId) {
-        return (int) videoAnalysisSessionRepository.countByUserId(userId);
-    }
-
     private long getPlayerPoints(UUID userId) {
         Optional<AthletePoints> points = athletePointsRepository.findByPlayer(userId);
         return points.map(AthletePoints::getTotalPoints).orElse(0L);
@@ -279,9 +262,6 @@ public class AchievementService {
         return badge;
     }
 
-    // Repository injection aggiuntivi
-    @Inject
-    VideoAnalysisSessionRepository videoAnalysisSessionRepository;
     
     @Inject
     AthleteGoalRepository athleteGoalRepository;

@@ -1,6 +1,5 @@
 package com.mvpiq.service;
 
-import io.smallrye.jwt.build.Jwt;
 import com.mvpiq.dto.LoginDTO;
 import com.mvpiq.dto.LoginResponseDTO;
 import com.mvpiq.dto.RegisterDTO;
@@ -14,16 +13,29 @@ import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.repositories.RoleRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.repositories.RevokedAccessTokenRepository;
 import com.mvpiq.security.PasswordUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotAuthorizedException;
+
+import java.util.Comparator;
+import java.util.List;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
 
 @ApplicationScoped
 public class AuthService {
 
     @Inject
     UserRepository userRepository;
+
+    @Inject
+    TokenService tokenService;
 
     @Inject
     PlayerRepository playerRepository;
@@ -37,8 +49,16 @@ public class AuthService {
     @Inject
     UserRoleRepository userRoleRepository;
 
+    @Inject
+    RevokedAccessTokenRepository revokedTokenRepository;
+
     @Transactional
     public LoginResponseDTO register(RegisterDTO dto) {
+
+        if (dto.getRole() != null && dto.getRole() != UserRole.PLAYER) {
+            throw new ForbiddenException("Professional roles require administrator assignment and verification");
+        }
+        UserRole requestedRole = UserRole.PLAYER;
 
         if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
             throw new RuntimeException("Email already in use");
@@ -46,53 +66,41 @@ public class AuthService {
 
         String hashedPassword = PasswordUtils.hashWithSaltString(dto.getPassword());
 
-        UserRole requestedRole = dto.getRole() != null ? dto.getRole() : UserRole.PLAYER;
-
         User user;
 
-        // Se è player → creiamo direttamente Player (eredita da User)
         if (requestedRole == UserRole.PLAYER) {
-
             Player player = new Player();
             player.setUsername(dto.getUsername());
             player.setEmail(dto.getEmail());
             player.setDisplayName(dto.getDisplayName());
             player.setPasswordHash(hashedPassword);
+            player.setPublicProfile(false);
             player.setCreatedAt(java.time.OffsetDateTime.now());
             player.setUpdatedAt(java.time.OffsetDateTime.now());
-
             playerRepository.persist(player);
             user = player;
         } else {
-            // Altri ruoli → solo User base
             user = new User();
             user.setUsername(dto.getUsername());
             user.setEmail(dto.getEmail());
             user.setDisplayName(dto.getDisplayName());
             user.setPasswordHash(hashedPassword);
+            user.setPublicProfile(false);
             user.setCreatedAt(java.time.OffsetDateTime.now());
             user.setUpdatedAt(java.time.OffsetDateTime.now());
-
             userRepository.persist(user);
         }
 
-        // Assegna il ruolo usando il nuovo sistema RBAC
         Role role = roleRepository.findByCode(requestedRole.name())
                 .orElseThrow(() -> new RuntimeException("Role not found: " + requestedRole.name()));
-        
+
         UserRoleAssignment userRole = new UserRoleAssignment();
         userRole.setUser(user);
         userRole.setRole(role);
         userRoleRepository.persist(userRole);
 
-        // Genera token JWT dopo la registrazione
-        String token = Jwt.issuer("mvpiq-hoops")
-                .subject(user.getId().toString())
-                .claim("role", requestedRole.name())
-                .expiresIn(3600)
-                .sign();
+        String token = tokenService.issueAccessToken(user.getId(), requestedRole);
 
-        // Verifica se l'utente ha già dei goal
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
         return LoginResponseDTO.builder()
@@ -102,35 +110,48 @@ public class AuthService {
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
                 .role(requestedRole)
+                .roles(List.of(requestedRole))
+                .activeRole(requestedRole)
                 .verified(user.getVerified())
                 .hasGoals(hasGoals)
                 .build();
     }
 
-    // LOGIN
+    @Transactional
     public LoginResponseDTO login(LoginDTO dto) {
 
         User user = userRepository.findByEmail(dto.getEmail())
-                .orElseThrow(() -> new RuntimeException("Invalid credentials"));
+                .orElseThrow(() -> new NotAuthorizedException("Invalid credentials"));
 
         if (!PasswordUtils.verifyWithSaltString(dto.getPassword(), user.getPasswordHash())) {
-            throw new RuntimeException("Invalid credentials");
+            throw new NotAuthorizedException("Invalid credentials");
         }
 
-        // Recupera il ruolo principale dell'utente dal nuovo sistema RBAC
-        UserRoleAssignment primaryUserRole = userRoleRepository.findByUserId(user.getId()).stream()
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("User has no roles assigned"));
-        
-        com.mvpiq.enums.UserRole roleEnum = com.mvpiq.enums.UserRole.valueOf(primaryUserRole.getRole().getCode());
+        List<UserRole> assignedRoles = userRoleRepository.findByUserId(user.getId()).stream()
+                .map(UserRoleAssignment::getRole)
+                .map(Role::getCode)
+                .map(code -> {
+                    try {
+                        return UserRole.valueOf(code);
+                    } catch (IllegalArgumentException ex) {
+                        return null;
+                    }
+                })
+                .filter(role -> role != null)
+                .distinct()
+                .sorted(Comparator.comparingInt(AuthService::rolePriority))
+                .toList();
 
-        String token = Jwt.issuer("mvpiq-hoops")
-                .subject(user.getId().toString())
-                .claim("role", roleEnum.name())
-                .expiresIn(3600)
-                .sign();
+        if (assignedRoles.isEmpty()) {
+            throw new RuntimeException("User has no valid roles assigned");
+        }
 
-        // Verifica se l'utente ha già dei goal
+        // Default to the athlete context when available; the user can switch later.
+        // This is a UI default only: backend authorization still checks database roles.
+        UserRole activeRole = assignedRoles.get(0);
+
+        String token = tokenService.issueAccessToken(user.getId(), activeRole);
+
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
         return LoginResponseDTO.builder()
@@ -139,16 +160,33 @@ public class AuthService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
-                .role(roleEnum)
+                .role(activeRole)
+                .roles(assignedRoles)
+                .activeRole(activeRole)
                 .verified(user.getVerified())
                 .hasGoals(hasGoals)
                 .build();
     }
 
-    // LOGOUT
-    public void logout() {
-        // Con JWT stateless, il logout viene gestito lato client
-        // Questo metodo esiste per completezza API e future implementazioni
-        // come token blacklist o refresh token invalidation
+    private static int rolePriority(UserRole role) {
+        return switch (role) {
+            case PLAYER -> 0;
+            case TRAINER -> 1;
+            case SCOUT -> 2;
+            case CREATOR -> 3;
+            case GUEST -> 4;
+            case ADMIN -> 5;
+        };
+    }
+
+    @Transactional
+    public void logout(String tokenId, UUID userId, long expirationEpochSeconds) {
+        // Legacy tokens issued before jti support remain usable until their natural expiry.
+        if (tokenId == null || tokenId.isBlank()) return;
+        if (userId == null) throw new ForbiddenException("The access token subject is invalid");
+        OffsetDateTime expiresAt = OffsetDateTime.ofInstant(Instant.ofEpochSecond(expirationEpochSeconds), ZoneOffset.UTC);
+        if (!expiresAt.isAfter(OffsetDateTime.now())) return;
+        revokedTokenRepository.deleteExpired(OffsetDateTime.now());
+        revokedTokenRepository.revoke(tokenId, userId, expiresAt, OffsetDateTime.now());
     }
 }

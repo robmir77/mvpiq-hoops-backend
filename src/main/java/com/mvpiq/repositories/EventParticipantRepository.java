@@ -36,6 +36,15 @@ public class EventParticipantRepository implements PanacheRepositoryBase<EventPa
         return count("event.id = ?1 and rsvpStatus = 'GOING'", eventId);
     }
 
+    public long countWaitlistedByEvent(UUID eventId) {
+        return count("event.id = ?1 and rsvpStatus = 'WAITLISTED'", eventId);
+    }
+
+    public Optional<EventParticipant> findNextWaitlistedByEvent(UUID eventId) {
+        return find("event.id = ?1 and rsvpStatus = 'WAITLISTED' order by joinedAt asc", eventId)
+                .firstResultOptional();
+    }
+
     /** Tutti gli eventi futuri a cui un utente ha confermato la presenza. */
     public List<EventParticipant> findGoingByUser(UUID userId) {
         return find("""

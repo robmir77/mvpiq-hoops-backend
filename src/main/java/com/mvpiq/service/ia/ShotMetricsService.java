@@ -5,6 +5,7 @@ import com.mvpiq.dto.BallPointDTO;
 import com.mvpiq.dto.KeyPointDTO;
 import com.mvpiq.dto.PoseFrameDTO;
 import com.mvpiq.dto.ShotMetricsDTO;
+import com.mvpiq.enums.HandSide;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
@@ -20,9 +21,6 @@ import org.apache.commons.math3.analysis.polynomials.PolynomialFunction;
 
 @ApplicationScoped
 public class ShotMetricsService {
-
-    @Inject
-    PoseTrackingService poseTracking;
 
     @Inject
     TrajectoryService trajectoryService;
@@ -398,12 +396,12 @@ public class ShotMetricsService {
             PoseFrameDTO poseNext1 = poses.get(i + 1);
             PoseFrameDTO poseNext2 = poses.get(i + 2);
 
-            KeyPointDTO prevWrist = poseTracking.getWrist(prevPose, ctx.shootingHand);
-            KeyPointDTO wrist = poseTracking.getWrist(pose, ctx.shootingHand);
-            KeyPointDTO elbow = poseTracking.getElbow(pose, ctx.shootingHand);
-            KeyPointDTO shoulder = poseTracking.getShoulder(pose, ctx.shootingHand);
-            KeyPointDTO wristNext1 = poseTracking.getWrist(poseNext1, ctx.shootingHand);
-            KeyPointDTO wristNext2 = poseTracking.getWrist(poseNext2, ctx.shootingHand);
+            KeyPointDTO prevWrist = getWrist(prevPose, ctx.shootingHand);
+            KeyPointDTO wrist = getWrist(pose, ctx.shootingHand);
+            KeyPointDTO elbow = getElbow(pose, ctx.shootingHand);
+            KeyPointDTO shoulder = getShoulder(pose, ctx.shootingHand);
+            KeyPointDTO wristNext1 = getWrist(poseNext1, ctx.shootingHand);
+            KeyPointDTO wristNext2 = getWrist(poseNext2, ctx.shootingHand);
 
             if (prevWrist == null || wrist == null || elbow == null || shoulder == null
                     || wristNext1 == null || wristNext2 == null) {
@@ -492,6 +490,36 @@ public class ShotMetricsService {
         }
 
         return bestIndex;
+    }
+
+
+    // Local DTO accessors: retain release-frame analysis without the retired
+    // model-inference service.
+    private KeyPointDTO getWrist(PoseFrameDTO pose, HandSide side) {
+        if (pose == null || side == null) return null;
+        return switch (side) {
+            case LEFT -> pose.getLeftWrist();
+            case RIGHT -> pose.getRightWrist();
+            default -> null;
+        };
+    }
+
+    private KeyPointDTO getElbow(PoseFrameDTO pose, HandSide side) {
+        if (pose == null || side == null) return null;
+        return switch (side) {
+            case LEFT -> pose.getLeftElbow();
+            case RIGHT -> pose.getRightElbow();
+            default -> null;
+        };
+    }
+
+    private KeyPointDTO getShoulder(PoseFrameDTO pose, HandSide side) {
+        if (pose == null || side == null) return null;
+        return switch (side) {
+            case LEFT -> pose.getLeftShoulder();
+            case RIGHT -> pose.getRightShoulder();
+            default -> null;
+        };
     }
 
     public ShotMetricsDTO computeAll(ShotContext ctx) {

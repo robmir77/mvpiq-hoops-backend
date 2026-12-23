@@ -33,11 +33,16 @@ public class WorkoutSession {
     private Player player;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "camera_mode", nullable = false)
+    @Column(name = "session_type", nullable = false)
+    @Builder.Default
+    private SessionType sessionType = SessionType.CAMERA;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "camera_mode")
     private CameraMode cameraMode;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "court_type", nullable = false)
+    @Column(name = "court_type")
     private CourtType courtType;
 
     @Column(name = "start_time", nullable = false)
@@ -47,12 +52,15 @@ public class WorkoutSession {
     private OffsetDateTime endTime;
 
     @Column(name = "total_shots")
+    @Builder.Default
     private Integer totalShots = 0;
 
     @Column(name = "made_shots")
+    @Builder.Default
     private Integer madeShots = 0;
 
     @Column(name = "session_status", nullable = false)
+    @Builder.Default
     private String sessionStatus = "ACTIVE"; // ACTIVE, COMPLETED, PAUSED
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -73,9 +81,11 @@ public class WorkoutSession {
     private List<ShotEvent> shots;
 
     @Column(name = "created_at", nullable = false)
+    @Builder.Default
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
     @Column(name = "updated_at", nullable = false)
+    @Builder.Default
     private OffsetDateTime updatedAt = OffsetDateTime.now();
 
     @Column(name = "fps")
@@ -112,6 +122,8 @@ public class WorkoutSession {
     public void preUpdate() {
         updatedAt = OffsetDateTime.now();
     }
+
+    public enum SessionType { CAMERA, MANUAL }
 
     public enum CameraMode {
         LATERAL,

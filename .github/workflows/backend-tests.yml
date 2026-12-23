@@ -1,0 +1,53 @@
+name: Backend Tests
+
+on:
+  push:
+    branches:
+      - Validation-1.0
+      - refactoring/platform-evolution
+  pull_request:
+    branches:
+      - Validation-1.0
+      - refactoring/platform-evolution
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-quarkus-tests:
+    name: Unit and Quarkus tests (JDK 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MVPIQ_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/mvpiq_test
+      MVPIQ_TEST_DB_USERNAME: mvpiq_test
+      MVPIQ_TEST_DB_PASSWORD: mvpiq_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: mvpiq_test
+          POSTGRES_USER: mvpiq_test
+          POSTGRES_PASSWORD: mvpiq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mvpiq_test -d mvpiq_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run tests
+        run: mvn --batch-mode --no-transfer-progress clean test

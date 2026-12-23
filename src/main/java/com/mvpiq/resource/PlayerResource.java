@@ -1,9 +1,13 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.dto.PlayerDTO;
+import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Player;
 import com.mvpiq.repositories.PlayerRepository;
+import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.SupabaseStorageService;
+import io.quarkus.security.Authenticated;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -20,6 +24,7 @@ import java.util.UUID;
 
 @Path("/api")
 @RequestScoped
+@Authenticated
 public class PlayerResource {
 
     @Inject
@@ -28,121 +33,107 @@ public class PlayerResource {
     @Inject
     SupabaseStorageService supabaseStorageService;
 
-    // --- Upload profile image ---
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @PUT
     @Path("/players/{playerId}/profile-image")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response uploadProfileImageMultipart(
             @PathParam("playerId") UUID playerId,
             @org.jboss.resteasy.annotations.providers.multipart.MultipartForm ProfileImageForm form) {
-
+        requireOwnerOrAdmin(playerId);
         Player player = playerRepository.findById(playerId);
-        if (player == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Player not found\"}")
-                    .build();
-        }
+        if (player == null) return Response.status(Response.Status.NOT_FOUND)
+                .entity("{\"error\": \"Player not found\"}").build();
 
         try {
-            if (form == null || form.file == null) {
-                return Response.status(Response.Status.BAD_REQUEST)
-                        .entity("{\"error\": \"No file provided\"}")
-                        .build();
-            }
+            if (form == null || form.file == null) return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\": \"No file provided\"}").build();
 
-            // Determina estensione dal nome file o usa jpg come default
             String fileName = form.fileName != null ? form.fileName : "profile.jpg";
-            String ext      = getFileExtension(fileName);
-            String ct       = getContentType(fileName);
-
-            // Scrivi in un file temporaneo
+            String ext = getFileExtension(fileName);
+            String contentType = getContentType(fileName);
             java.nio.file.Path tempPath = Files.createTempFile("profile-image-", ext);
             File tempFile = tempPath.toFile();
             Files.copy(form.file, tempPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 
-            // Path su Supabase: {username}/profile-{timestamp}.{ext}
-            String timestamp = String.valueOf(System.currentTimeMillis());
-            String path = player.getUsername() + "/profile-" + timestamp + ext;
-
-            String imageUrl = supabaseStorageService.uploadProfileImage(tempFile, path, ct);
-
+            String path = player.getUsername() + "/profile-" + System.currentTimeMillis() + ext;
+            String imageUrl = supabaseStorageService.uploadProfileImage(tempFile, path, contentType);
             player.setAvatarUrl(imageUrl);
             playerRepository.persist(player);
-
             Files.deleteIfExists(tempPath);
-
             return Response.ok("{\"avatarUrl\": \"" + imageUrl + "\"}").build();
-
         } catch (IOException e) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity("{\"error\": \"Failed to process image: " + e.getMessage() + "\"}")
-                    .build();
+                    .entity("{\"error\": \"Failed to process image\"}").build();
         } catch (Exception e) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity("{\"error\": \"Upload failed: " + e.getMessage() + "\"}")
-                    .build();
+                    .entity("{\"error\": \"Upload failed\"}").build();
         }
     }
 
-    // Endpoint JSON fallback: aggiorna solo l'URL già caricato altrove
     @PUT
     @Path("/players/{playerId}/profile-image")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
-    public Response uploadProfileImageJson(
-            @PathParam("playerId") UUID playerId,
-            Map<String, Object> body) {
-
+    @RolesAllowed({"PLAYER", "ADMIN"})
+    public Response uploadProfileImageJson(@PathParam("playerId") UUID playerId, Map<String, Object> body) {
+        requireOwnerOrAdmin(playerId);
         Player player = playerRepository.findById(playerId);
-        if (player == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Player not found\"}")
-                    .build();
-        }
+        if (player == null) return Response.status(Response.Status.NOT_FOUND)
+                .entity("{\"error\": \"Player not found\"}").build();
 
         String avatarUrl = body != null ? (String) body.get("avatarUrl") : null;
-        if (avatarUrl == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"avatarUrl is required\"}")
-                    .build();
-        }
+        if (avatarUrl == null) return Response.status(Response.Status.BAD_REQUEST)
+                .entity("{\"error\": \"avatarUrl is required\"}").build();
 
         player.setAvatarUrl(avatarUrl);
         playerRepository.persist(player);
         return Response.ok("{\"avatarUrl\": \"" + avatarUrl + "\"}").build();
     }
 
-    // --- Get player profile ---
     @GET
     @Path("/players/{playerId}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getPlayer(@PathParam("playerId") UUID playerId) {
         Player player = playerRepository.findById(playerId);
-        if (player == null) {
+        if (player == null) return Response.status(Response.Status.NOT_FOUND).build();
+
+        boolean ownerOrAdmin = securityService.isOwner(playerId) || securityService.hasRole(UserRole.ADMIN);
+        if (!ownerOrAdmin && !Boolean.TRUE.equals(player.getPublicProfile())) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        return Response.ok(PlayerDTO.fromEntity(player)).build();
+
+        PlayerDTO profile = ownerOrAdmin
+                ? PlayerDTO.fromEntity(player)
+                : PlayerDTO.fromPublicEntity(player);
+        return Response.ok(profile).build();
     }
 
-    // --- Update player profile ---
     @PUT
     @Path("/players/{playerId}")
     @Produces(MediaType.APPLICATION_JSON)
     @Transactional
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response updatePlayer(@PathParam("playerId") UUID playerId, PlayerDTO dto) {
+        requireOwnerOrAdmin(playerId);
         Player player = playerRepository.findById(playerId);
-        if (player == null) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
+        if (player == null) return Response.status(Response.Status.NOT_FOUND).build();
         dto.updateEntity(player);
         playerRepository.persist(player);
         return Response.ok(PlayerDTO.fromEntity(player)).build();
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+    private void requireOwnerOrAdmin(UUID playerId) {
+        if (!securityService.isOwner(playerId) && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only update your own player profile");
+        }
+    }
 
     private String getFileExtension(String filename) {
         if (filename == null || !filename.contains(".")) return ".jpg";
@@ -151,18 +142,15 @@ public class PlayerResource {
 
     private String getContentType(String filename) {
         if (filename == null) return "image/jpeg";
-        switch (getFileExtension(filename).toLowerCase()) {
-            case ".png":  return "image/png";
-            case ".gif":  return "image/gif";
-            case ".webp": return "image/webp";
-            default:      return "image/jpeg";
-        }
+        return switch (getFileExtension(filename).toLowerCase()) {
+            case ".png" -> "image/png";
+            case ".gif" -> "image/gif";
+            case ".webp" -> "image/webp";
+            default -> "image/jpeg";
+        };
     }
 
-    // ── Form class per multipart ──────────────────────────────────────────────
-
     public static class ProfileImageForm {
-
         @org.jboss.resteasy.annotations.jaxrs.FormParam("file")
         @org.jboss.resteasy.annotations.providers.multipart.PartType("application/octet-stream")
         public InputStream file;

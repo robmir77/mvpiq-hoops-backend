@@ -9,6 +9,8 @@ import com.mvpiq.repositories.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.OffsetDateTime;
@@ -32,21 +34,23 @@ public class ExerciseService {
     @Transactional
     public Exercise createExercise(Exercise exercise, UUID ownerId, UUID mediaId) {
         log.info("Creating exercise: {} for owner: {}", exercise.getTitle(), ownerId);
-        
         User owner = userRepository.findById(ownerId);
-        if (owner == null) {
-            throw new IllegalArgumentException("Owner not found: " + ownerId);
-        }
-        
+        if (owner == null) throw new IllegalArgumentException("Owner not found: " + ownerId);
+
         if (mediaId != null) {
-            Optional<MediaAsset> media = Optional.ofNullable(mediaAssetRepository.findById(mediaId));
-            media.ifPresent(exercise::setMedia);
+            MediaAsset media = mediaAssetRepository.findById(mediaId);
+            if (media == null) throw new NotFoundException("Media asset not found");
+            boolean publicMedia = "PUBLIC".equalsIgnoreCase(media.getVisibility());
+            if (!ownerId.equals(media.getOwnerId()) && !publicMedia) {
+                throw new ForbiddenException("An exercise can only use media owned by its trainer or explicitly public media");
+            }
+            exercise.setMedia(media);
         }
-        
+
         exercise.setOwner(owner);
+        exercise.setVisibility(normalizeVisibility(exercise.getVisibility()));
         exercise.setCreatedAt(OffsetDateTime.now());
         exercise.setUpdatedAt(OffsetDateTime.now());
-        
         exerciseRepository.persist(exercise);
         log.info("Exercise created with ID: {}", exercise.getId());
         return exercise;
@@ -55,21 +59,19 @@ public class ExerciseService {
     @Transactional
     public Exercise updateExercise(UUID exerciseId, Exercise updatedExercise) {
         log.info("Updating exercise: {}", exerciseId);
-        
-        Optional<Exercise> existingExercise = Optional.ofNullable(exerciseRepository.findById(exerciseId));
-        if (existingExercise.isEmpty()) {
-            throw new IllegalArgumentException("Exercise not found: " + exerciseId);
-        }
-        
-        Exercise exercise = existingExercise.get();
+        Exercise exercise = exerciseRepository.findById(exerciseId);
+        if (exercise == null) throw new NotFoundException("Exercise not found");
+
         exercise.setTitle(updatedExercise.getTitle());
         exercise.setDescription(updatedExercise.getDescription());
         exercise.setCategory(updatedExercise.getCategory());
         exercise.setDifficulty(updatedExercise.getDifficulty());
         exercise.setDurationSeconds(updatedExercise.getDurationSeconds());
         exercise.setInstructions(updatedExercise.getInstructions());
+        if (updatedExercise.getVisibility() != null) {
+            exercise.setVisibility(normalizeVisibility(updatedExercise.getVisibility()));
+        }
         exercise.setUpdatedAt(OffsetDateTime.now());
-        
         exerciseRepository.persist(exercise);
         log.info("Exercise updated: {}", exerciseId);
         return exercise;
@@ -108,6 +110,14 @@ public class ExerciseService {
 
     public List<Exercise> searchExercises(String title) {
         return exerciseRepository.searchByTitle(title);
+    }
+
+    private String normalizeVisibility(String visibility) {
+        String normalized = visibility == null ? "PRIVATE" : visibility.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"PUBLIC".equals(normalized) && !"PRIVATE".equals(normalized)) {
+            throw new IllegalArgumentException("Exercise visibility must be PUBLIC or PRIVATE");
+        }
+        return normalized;
     }
 
     public List<Exercise> getExercisesByMediaType(String mediaType) {

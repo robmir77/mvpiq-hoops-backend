@@ -39,6 +39,9 @@ public class ShotEvent {
     @Column(name = "shot_result", nullable = false)
     private ShotResult shotResult;
 
+    @Column(name = "shot_value")
+    private Integer shotValue;
+
     @Column(name = "court_x")
     private Double courtX;
 
@@ -80,6 +83,7 @@ public class ShotEvent {
     private List<RawPoseFrame> rawPoseFrames;
 
     @Column(name = "created_at", nullable = false)
+    @Builder.Default
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
     public enum ShotResult {

@@ -48,14 +48,15 @@ public class ScoutService {
     }
 
     @Transactional
-    public ScoutSavedFilter updateSavedFilter(UUID filterId, String name, Map<String, Object> filterJson) {
+    public ScoutSavedFilter updateSavedFilter(UUID filterId, UUID scoutId, String name, Map<String, Object> filterJson) {
         log.info("Updating saved filter: {}", filterId);
-        
+
         Optional<ScoutSavedFilter> existingFilter = scoutSavedFilterRepository.findByIdOptional(filterId);
-        if (existingFilter.isEmpty()) {
-            throw new IllegalArgumentException("Filter not found: " + filterId);
+        if (existingFilter.isEmpty() || existingFilter.get().getScout() == null
+                || !scoutId.equals(existingFilter.get().getScout().getId())) {
+            throw new jakarta.ws.rs.NotFoundException("Saved filter not found");
         }
-        
+
         ScoutSavedFilter filter = existingFilter.get();
         filter.setName(name);
         filter.setFilterJson(filterJson);
@@ -67,22 +68,27 @@ public class ScoutService {
     }
 
     @Transactional
-    public void deleteSavedFilter(UUID filterId) {
+    public void deleteSavedFilter(UUID filterId, UUID scoutId) {
         log.info("Deleting saved filter: {}", filterId);
-        
+
         ScoutSavedFilter filter = scoutSavedFilterRepository.findById(filterId);
-        if (filter != null) {
-            scoutSavedFilterRepository.delete(filter);
-            log.info("Saved filter deleted: {}", filterId);
+        if (filter == null || filter.getScout() == null || !scoutId.equals(filter.getScout().getId())) {
+            throw new jakarta.ws.rs.NotFoundException("Saved filter not found");
         }
+        scoutSavedFilterRepository.delete(filter);
+        log.info("Saved filter deleted: {}", filterId);
     }
 
     public List<ScoutSavedFilter> getScoutSavedFilters(UUID scoutId) {
         return scoutSavedFilterRepository.findByScoutId(scoutId);
     }
 
-    public Optional<ScoutSavedFilter> getSavedFilter(UUID filterId) {
-        return Optional.ofNullable(scoutSavedFilterRepository.findById(filterId));
+    public Optional<ScoutSavedFilter> getSavedFilter(UUID filterId, UUID scoutId) {
+        ScoutSavedFilter filter = scoutSavedFilterRepository.findById(filterId);
+        if (filter == null || filter.getScout() == null || !scoutId.equals(filter.getScout().getId())) {
+            return Optional.empty();
+        }
+        return Optional.of(filter);
     }
 
     public List<ScoutSavedFilter> searchSavedFilters(UUID scoutId, String name) {

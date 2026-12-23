@@ -1,5 +1,6 @@
 package com.mvpiq.resource;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Path("/health")
+@PermitAll
 public class HealthResource {
 
     @GET

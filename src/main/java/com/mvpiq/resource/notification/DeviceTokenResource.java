@@ -6,7 +6,8 @@ import com.mvpiq.enums.DevicePlatform;
 import com.mvpiq.model.DeviceToken;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.DeviceTokenRepository;
-import io.quarkus.security.Authenticated;
+import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
@@ -21,36 +22,53 @@ import java.util.stream.Collectors;
 @Path("/api/device-tokens")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@Authenticated
+@RolesAllowed({"PLAYER", "TRAINER", "SCOUT", "CREATOR", "ADMIN"})
 @Slf4j
 public class DeviceTokenResource {
 
     @Inject
     DeviceTokenRepository deviceTokenRepository;
 
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @POST
     @Path("/register")
     @Transactional
     public Response registerDeviceToken(DeviceTokenDTO tokenDTO) {
+        UUID currentUserId = requireCurrentUser(null);
         try {
-            // Check if token already exists
+            if (tokenDTO == null || tokenDTO.getToken() == null || tokenDTO.getToken().isBlank()
+                    || tokenDTO.getPlatform() == null) {
+                throw new BadRequestException("Device token and platform are required");
+            }
+            if (tokenDTO.getUserId() != null && !currentUserId.equals(tokenDTO.getUserId())) {
+                throw new ForbiddenException("The supplied user ID does not match the authenticated account");
+            }
+            // A live token cannot be reassigned to another account. Logout must deactivate it first.
             DeviceToken existingToken = deviceTokenRepository.findByToken(tokenDTO.getToken());
+            if (existingToken != null && Boolean.TRUE.equals(existingToken.getIsActive())
+                    && existingToken.getUser() != null
+                    && !currentUserId.equals(existingToken.getUser().getId())) {
+                throw new ForbiddenException("This device token is already assigned to another account");
+            }
             
             if (existingToken != null) {
                 // Update existing token
+                existingToken.setUser(User.builder().id(currentUserId).build());
                 existingToken.setIsActive(true);
                 existingToken.setLastUsedAt(java.time.OffsetDateTime.now());
                 existingToken.setAppVersion(tokenDTO.getAppVersion());
                 deviceTokenRepository.persist(existingToken);
                 
-                log.info("Updated existing device token for user: {}", tokenDTO.getUserId());
+                log.info("Updated device token for authenticated user");
                 return Response.ok(ApiResponse.success(DeviceTokenDTO.fromEntity(existingToken), "Token updated successfully"))
                         .build();
             }
 
             // Create new token
             DeviceToken deviceToken = DeviceToken.builder()
-                    .user(User.builder().id(tokenDTO.getUserId()).build())
+                    .user(User.builder().id(currentUserId).build())
                     .token(tokenDTO.getToken())
                     .platform(tokenDTO.getPlatform())
                     .deviceId(tokenDTO.getDeviceId())
@@ -60,11 +78,13 @@ public class DeviceTokenResource {
 
             deviceTokenRepository.persist(deviceToken);
             
-            log.info("Registered new device token for user: {}", tokenDTO.getUserId());
+            log.info("Registered device token for authenticated user");
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(DeviceTokenDTO.fromEntity(deviceToken), "Token registered successfully"))
                     .build();
 
+        } catch (ForbiddenException | BadRequestException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error registering device token", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -77,6 +97,7 @@ public class DeviceTokenResource {
     @Path("/user/{userId}")
     public Response getUserDeviceTokens(@PathParam("userId") UUID userId,
                                      @QueryParam("platform") DevicePlatform platform) {
+        userId = requireCurrentUser(userId);
         try {
             List<DeviceToken> tokens;
 
@@ -105,6 +126,7 @@ public class DeviceTokenResource {
     @Path("/deactivate")
     @Transactional
     public Response deactivateDeviceToken(@QueryParam("token") String token) {
+        UUID currentUserId = requireCurrentUser(null);
         try {
             if (token == null || token.trim().isEmpty()) {
                 return Response.status(Response.Status.BAD_REQUEST)
@@ -113,8 +135,9 @@ public class DeviceTokenResource {
             }
 
             DeviceToken deviceToken = deviceTokenRepository.findByToken(token);
-            
-            if (deviceToken == null) {
+
+            if (deviceToken == null || deviceToken.getUser() == null
+                    || !currentUserId.equals(deviceToken.getUser().getId())) {
                 return Response.status(Response.Status.NOT_FOUND)
                         .entity(ApiResponse.error("Device token not found"))
                         .build();
@@ -123,7 +146,7 @@ public class DeviceTokenResource {
             deviceToken.deactivate();
             deviceTokenRepository.persist(deviceToken);
             
-            log.info("Deactivated device token: {}", token);
+            log.info("Deactivated device token owned by authenticated user");
             return Response.ok(ApiResponse.success(null, "Device token deactivated successfully"))
                     .build();
 
@@ -139,6 +162,7 @@ public class DeviceTokenResource {
     @Path("/user/{userId}/deactivate-all")
     @Transactional
     public Response deactivateAllUserTokens(@PathParam("userId") UUID userId) {
+        userId = requireCurrentUser(userId);
         try {
             deviceTokenRepository.deactivateByUserId(userId);
             
@@ -158,8 +182,9 @@ public class DeviceTokenResource {
     @Path("/device/{deviceId}/deactivate")
     @Transactional
     public Response deactivateDeviceByDeviceId(@PathParam("deviceId") String deviceId) {
+        UUID currentUserId = requireCurrentUser(null);
         try {
-            deviceTokenRepository.deactivateByDeviceId(deviceId);
+            deviceTokenRepository.deactivateByDeviceIdAndUserId(deviceId, currentUserId);
             
             log.info("Deactivated device tokens for device ID: {}", deviceId);
             return Response.ok(ApiResponse.success(null, "Device tokens deactivated successfully"))
@@ -175,6 +200,7 @@ public class DeviceTokenResource {
 
     @DELETE
     @Path("/cleanup")
+    @RolesAllowed("ADMIN")
     @Transactional
     public Response cleanupInactiveTokens() {
         try {
@@ -190,5 +216,14 @@ public class DeviceTokenResource {
                     .entity(ApiResponse.error("Failed to cleanup inactive tokens: " + e.getMessage()))
                     .build();
         }
+    }
+
+    private UUID requireCurrentUser(UUID requestedUserId) {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (requestedUserId != null && !requestedUserId.equals(currentUserId)) {
+            throw new ForbiddenException("The supplied user ID does not match the authenticated account");
+        }
+        return currentUserId;
     }
 }

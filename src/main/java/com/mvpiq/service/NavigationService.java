@@ -6,6 +6,8 @@ import com.mvpiq.repositories.RolePermissionRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.*;
@@ -21,84 +23,35 @@ public class NavigationService {
     @Inject
     RoleBasedSecurityService securityService;
 
-    /**
-     * Restituisce le sezioni accessibili per l'utente corrente dal database
-     */
-    public List<NavigationItem> getAccessibleSections() {
-        log.info("Getting accessible sections for current user from database");
-        
-        boolean isAnonymous = securityService.isAnonymous();
-        log.info("User is anonymous: {}", isAnonymous);
-        
-        if (isAnonymous) {
-            log.info("User is anonymous - returning empty list");
+    /** Returns only the sections belonging to the explicitly selected, assigned role. */
+    public List<NavigationItem> getAccessibleSections(UserRole activeRole) {
+        if (securityService.isAnonymous()) {
             return Collections.emptyList();
         }
-
-        Set<NavigationSection> accessibleSections = new HashSet<>();
-        
-        // Aggiungi sezioni specifiche per ruolo
-        for (UserRole role : UserRole.values()) {
-            if (hasRole(role)) {
-                List<NavigationSection> roleSections = permissionRepository.findAccessibleSectionsByRole(role);
-                log.info("Found {} sections for role {}", roleSections.size(), role);
-                accessibleSections.addAll(roleSections);
-            }
+        if (activeRole == null || !securityService.hasAssignedRole(activeRole)) {
+            throw new ForbiddenException("The selected role is not assigned to the current account");
         }
-        
-        log.info("Total accessible sections: {}", accessibleSections.size());
-        
-        return accessibleSections.stream()
-                .sorted(Comparator.comparing(NavigationSection::getSortOrder).thenComparing(NavigationSection::getTitle))
-                .map(this::createNavigationItem)
+
+        return permissionRepository.findAccessibleSectionsByRole(activeRole).stream()
+                .map(section -> createNavigationItem(section, true))
                 .collect(Collectors.toList());
     }
 
-    /**
-     * Metodo helper per verificare i ruoli in modo sicuro
-     */
-    private boolean hasRole(UserRole role) {
-        try {
-            boolean result = securityService.hasRole(role);
-            //log.info("Checking role {}: {}", role, result);
-            return result;
-        } catch (Exception e) {
-            log.warn("Error checking role {}: {}", role, e.getMessage());
+    /** A section access check is evaluated only in the selected role context. */
+    public boolean canAccessSection(String sectionKey, UserRole activeRole) {
+        if (securityService.isAnonymous()
+                || activeRole == null
+                || !securityService.hasAssignedRole(activeRole)) {
             return false;
         }
-    }
-
-    /**
-     * Verifica se l'utente corrente può accedere a una specifica sezione
-     */
-    public boolean canAccessSection(String sectionKey) {
-        if (securityService.isAnonymous()) {
-            return false;
-        }
-        
-        // Admin può accedere a tutto
-        if (hasRole(UserRole.ADMIN)) {
+        if (activeRole == UserRole.ADMIN) {
             return true;
         }
-        
-        // Controlla se la sezione è accessibile per uno dei ruoli dell'utente
-        for (UserRole role : UserRole.values()) {
-            if (hasRole(role)) {
-                List<NavigationSection> roleSections = permissionRepository.findAccessibleSectionsByRole(role);
-                boolean hasAccess = roleSections.stream()
-                        .anyMatch(section -> section.getSectionKey().equals(sectionKey));
-                if (hasAccess) {
-                    return true;
-                }
-            }
-        }
-        
-        return false;
+        return permissionRepository.findAccessibleSectionsByRole(activeRole).stream()
+                .anyMatch(section -> section.getSectionKey().equals(sectionKey));
     }
 
-    /**
-     * Restituisce tutte le sezioni disponibili (per admin/debug)
-     */
+    /** Admin-only catalogue; the resource also enforces @RolesAllowed("ADMIN"). */
     public List<NavigationItem> getAllSections() {
         List<NavigationSection> allSections = permissionRepository.findAll().stream()
                 .map(rp -> rp.getSection())
@@ -106,20 +59,20 @@ public class NavigationService {
                 .distinct()
                 .sorted(Comparator.comparing(NavigationSection::getSortOrder).thenComparing(NavigationSection::getTitle))
                 .collect(Collectors.toList());
-        
+
         return allSections.stream()
-                .map(this::createNavigationItem)
+                .map(section -> createNavigationItem(section, false))
                 .collect(Collectors.toList());
     }
 
-    private NavigationItem createNavigationItem(NavigationSection section) {
+    private NavigationItem createNavigationItem(NavigationSection section, boolean accessible) {
         return NavigationItem.builder()
                 .id(section.getSectionKey())
                 .title(section.getTitle())
                 .description(section.getDescription())
                 .icon(section.getIcon())
                 .iconColor(section.getIconColor())
-                .accessible(canAccessSection(section.getSectionKey()))
+                .accessible(accessible)
                 .sortOrder(section.getSortOrder())
                 .build();
     }

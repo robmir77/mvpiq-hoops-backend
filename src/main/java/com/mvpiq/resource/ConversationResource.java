@@ -5,7 +5,8 @@ import com.mvpiq.dto.CreateConversationRequest;
 import com.mvpiq.model.Conversation;
 import com.mvpiq.model.Message;
 import com.mvpiq.service.ConversationService;
-import io.quarkus.security.Authenticated;
+import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -22,17 +23,21 @@ import java.util.stream.Collectors;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Slf4j
-@Authenticated
+@RolesAllowed({"PLAYER", "TRAINER", "SCOUT", "CREATOR", "ADMIN"})
 public class ConversationResource {
 
     @Inject
     ConversationService conversationService;
+
+    @Inject
+    RoleBasedSecurityService securityService;
 
     // ─── CREATE CONVERSATION ─────────────────────────────────
     // Fix: usa DTO tipizzato — Map<String,Object> causava ClassCastException
     // perché Jackson deserializza le stringhe come List<String>, non List<UUID>
     @POST
     public Response createConversation(CreateConversationRequest request) {
+        UUID currentUserId = requireCurrentUser();
         try {
             if (request.getParticipantIds() == null || request.getParticipantIds().isEmpty()) {
                 return Response.status(Response.Status.BAD_REQUEST)
@@ -45,10 +50,13 @@ public class ConversationResource {
                     .map(UUID::fromString)
                     .collect(Collectors.toList());
 
-            Conversation created = conversationService.createConversation(request.getTitle(), participantUuids);
+            if (!participantUuids.contains(currentUserId)) participantUuids.add(currentUserId);
+            Conversation created = conversationService.createConversation(request.getTitle(), participantUuids, currentUserId);
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(created, "Conversation created successfully"))
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(ApiResponse.error("Invalid UUID in participantIds: " + e.getMessage()))
@@ -56,7 +64,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error creating conversation", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error creating conversation: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to create conversation"))
                     .build();
         }
     }
@@ -65,8 +73,10 @@ public class ConversationResource {
     @POST
     @Path("/{id}/messages")
     public Response sendMessage(@PathParam("id") UUID id, Map<String, Object> messageRequest) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(id, currentUserId);
         try {
-            UUID senderId = UUID.fromString(messageRequest.get("senderId").toString());
+            UUID senderId = currentUserId;
             String content = (String) messageRequest.get("content");
             String messageType = (String) messageRequest.getOrDefault("messageType", "text");
             UUID mediaId = messageRequest.get("mediaId") != null
@@ -77,10 +87,12 @@ public class ConversationResource {
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(message, "Message sent successfully"))
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error sending message", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error sending message: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to send message"))
                     .build();
         }
     }
@@ -89,6 +101,8 @@ public class ConversationResource {
     @GET
     @Path("/{id}")
     public Response getConversation(@PathParam("id") UUID id) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(id, currentUserId);
         try {
             Optional<Conversation> conversation = conversationService.getConversation(id);
             if (conversation.isPresent()) {
@@ -100,7 +114,7 @@ public class ConversationResource {
         } catch (Exception e) {
             log.error("Error retrieving conversation", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving conversation: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve conversation"))
                     .build();
         }
     }
@@ -109,13 +123,15 @@ public class ConversationResource {
     @GET
     @Path("/{id}/messages")
     public Response getConversationMessages(@PathParam("id") UUID id) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(id, currentUserId);
         try {
             List<Message> messages = conversationService.getConversationMessages(id);
             return Response.ok(ApiResponse.success(messages, "Messages retrieved successfully")).build();
         } catch (Exception e) {
             log.error("Error retrieving messages", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving messages: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve messages"))
                     .build();
         }
     }
@@ -124,13 +140,15 @@ public class ConversationResource {
     @GET
     @Path("/{id}/participants")
     public Response getConversationParticipants(@PathParam("id") UUID id) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(id, currentUserId);
         try {
             List<?> participants = conversationService.getConversationParticipants(id);
             return Response.ok(ApiResponse.success(participants, "Participants retrieved successfully")).build();
         } catch (Exception e) {
             log.error("Error retrieving participants", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving participants: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve participants"))
                     .build();
         }
     }
@@ -139,13 +157,15 @@ public class ConversationResource {
     @GET
     @Path("/user/{userId}")
     public Response getUserConversations(@PathParam("userId") UUID userId) {
+        UUID currentUserId = requireCurrentUser();
+                if (!currentUserId.equals(userId)) throw new ForbiddenException("You can only view your own conversations");
         try {
             List<Conversation> conversations = conversationService.getUserConversations(userId);
             return Response.ok(ApiResponse.success(conversations, "User conversations retrieved successfully")).build();
         } catch (Exception e) {
             log.error("Error retrieving user conversations", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(ApiResponse.error("Error retrieving conversations: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to retrieve conversations"))
                     .build();
         }
     }
@@ -154,6 +174,8 @@ public class ConversationResource {
     @PUT
     @Path("/{id}/read")
     public Response markAsRead(@PathParam("id") UUID id) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(id, currentUserId);
         // Il FE chiama questo endpoint ma non era implementato → 405
         // Per ora è un no-op che restituisce 200 — può essere implementato con un campo read_at
         return Response.ok(ApiResponse.success("Messages marked as read")).build();
@@ -163,14 +185,18 @@ public class ConversationResource {
     @POST
     @Path("/{id}/participants")
     public Response addParticipant(@PathParam("id") UUID conversationId, Map<String, Object> request) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(conversationId, currentUserId);
         try {
             UUID userId = UUID.fromString(request.get("userId").toString());
-            conversationService.addParticipant(conversationId, userId);
+            conversationService.addParticipant(conversationId, userId, currentUserId);
             return Response.ok(ApiResponse.success("Participant added successfully")).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error adding participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error adding participant: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to add participant"))
                     .build();
         }
     }
@@ -180,14 +206,29 @@ public class ConversationResource {
     @Path("/{id}/participants/{userId}")
     public Response removeParticipant(@PathParam("id") UUID conversationId,
                                        @PathParam("userId") UUID userId) {
+        UUID currentUserId = requireCurrentUser();
+                requireParticipant(conversationId, currentUserId);
+                if (!currentUserId.equals(userId)) throw new ForbiddenException("You can only remove yourself from a conversation");
         try {
             conversationService.removeParticipant(conversationId, userId);
             return Response.ok(ApiResponse.success("Participant removed successfully")).build();
         } catch (Exception e) {
             log.error("Error removing participant", e);
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error removing participant: " + e.getMessage()))
+                    .entity(ApiResponse.error("Unable to remove participant"))
                     .build();
+        }
+    }
+
+    private UUID requireCurrentUser() {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        return currentUserId;
+    }
+
+    private void requireParticipant(UUID conversationId, UUID userId) {
+        if (!conversationService.isParticipant(userId, conversationId)) {
+            throw new NotFoundException("Conversation not found");
         }
     }
 }

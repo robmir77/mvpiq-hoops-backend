@@ -7,10 +7,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.time.OffsetDateTime;
+import java.net.URI;
 import java.time.Year;
 import java.util.*;
 
@@ -28,10 +30,28 @@ public class PlayerCvService {
     @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
     String publicBaseUrl;
 
+    @ConfigProperty(name = "app.public.cv-token-validity-days", defaultValue = "30")
+    int cvTokenValidityDays;
+
+    // ─── ACCESS POLICY ────────────────────────────────────────
+    public boolean isSharingEnabled(UUID playerId) {
+        return cvRepository.findByPlayerIdNativeQuery(playerId)
+                .map(cv -> Boolean.TRUE.equals(cv.getShareEnabled()))
+                .orElse(false);
+    }
+
     // ─── GET CV ───────────────────────────────────────────────
     public PlayerCvDTO getCv(UUID playerId) {
-        PlayerCv cv = findOrCreateCv(playerId);
-        List<PlayerCvTeam>      teams      = teamRepository.findByPlayerIdColumn(playerId);
+        PlayerCv cv = cvRepository.findByPlayerIdNativeQuery(playerId).orElse(null);
+        if (cv == null) {
+            requirePlayer(playerId);
+            PlayerCvDTO empty = new PlayerCvDTO();
+            empty.setTeams(List.of());
+            empty.setHighlights(List.of());
+            empty.setSharing(CvSharingDTO.builder().shareEnabled(false).build());
+            return empty;
+        }
+        List<PlayerCvTeam> teams = teamRepository.findByPlayerIdColumn(playerId);
         List<PlayerCvHighlight> highlights = highlightRepository.findByCvId(cv.getId());
         return toDTO(cv, teams, highlights);
     }
@@ -81,8 +101,10 @@ public class PlayerCvService {
     // ─── ENABLE SHARE ─────────────────────────────────────────
     public CvSharingDTO enableSharing(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
+        // Each activation creates a new capability token; previously shared URLs stay invalid.
+        cv.setShareToken(UUID.randomUUID());
         cv.setShareEnabled(true);
-        // shareToken è già generato alla creazione — non si rigenera mai
+        cv.setPublicUpdatedAt(OffsetDateTime.now());
         return buildSharingDTO(cv);
     }
 
@@ -90,12 +112,19 @@ public class PlayerCvService {
     public CvSharingDTO disableSharing(UUID playerId) {
         PlayerCv cv = findOrCreateCv(playerId);
         cv.setShareEnabled(false);
+        // Rotate on revocation as well, invalidating every previously distributed URL.
+        cv.setShareToken(UUID.randomUUID());
+        cv.setPublicUpdatedAt(OffsetDateTime.now());
         return buildSharingDTO(cv);
     }
 
     // ─── GET HIGHLIGHTS ───────────────────────────────────────
     public List<PlayerCvHighlightDTO> getHighlights(UUID playerId) {
-        PlayerCv cv = findOrCreateCv(playerId);
+        PlayerCv cv = cvRepository.findByPlayerIdNativeQuery(playerId).orElse(null);
+        if (cv == null) {
+            requirePlayer(playerId);
+            return List.of();
+        }
         return highlightRepository.findByCvId(cv.getId())
                 .stream().map(PlayerCvHighlightDTO::fromEntity).toList();
     }
@@ -112,21 +141,32 @@ public class PlayerCvService {
 
         if (req.getExternalUrl() != null && !req.getExternalUrl().isBlank()) {
             // Link esterno: crea un MediaAsset con solo externalUrl
+            String externalUrl = validateExternalUrl(req.getExternalUrl());
             media = MediaAsset.builder()
                     .id(UUID.randomUUID())
                     .ownerId(playerId)
                     .title(req.getTitle())
                     .description(req.getDescription())
                     .mediaType("highlight")
-                    .storageUrl(req.getExternalUrl()) // storageUrl è NOT NULL, usiamo l'url esterno
+                    .storageUrl(externalUrl)
+                    .externalUrl(externalUrl)
                     .visibility("PRIVATE")
                     .build();
             mediaAssetRepository.persist(media);
 
         } else if (req.getMediaId() != null && !req.getMediaId().isBlank()) {
             // MediaAsset già esistente
-            media = mediaAssetRepository.findByIdOptional(UUID.fromString(req.getMediaId()))
-                    .orElseThrow(() -> new NotFoundException("MediaAsset not found: " + req.getMediaId()));
+            UUID mediaId;
+            try {
+                mediaId = UUID.fromString(req.getMediaId());
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException("mediaId is invalid");
+            }
+            media = mediaAssetRepository.findByIdOptional(mediaId)
+                    .orElseThrow(() -> new NotFoundException("MediaAsset not found"));
+            if (media.getOwnerId() == null || !playerId.equals(media.getOwnerId())) {
+                throw new ForbiddenException("A CV can only include media owned by its athlete");
+            }
         } else {
             throw new BadRequestException("Either externalUrl or mediaId is required");
         }
@@ -162,6 +202,10 @@ public class PlayerCvService {
     public PlayerCvDTO getPublicCv(UUID shareToken) {
         PlayerCv cv = cvRepository.findByShareTokenAndEnabled(shareToken)
                 .orElseThrow(() -> new NotFoundException("CV not found or not public"));
+        OffsetDateTime issuedAt = cv.getPublicUpdatedAt();
+        if (issuedAt == null || issuedAt.isBefore(OffsetDateTime.now().minusDays(cvTokenValidityDays))) {
+            throw new NotFoundException("CV sharing link has expired");
+        }
 
         List<PlayerCvTeam>      teams      = teamRepository.findByPlayerIdColumn(cv.getPlayer().getId());
         List<PlayerCvHighlight> highlights = highlightRepository.findByCvId(cv.getId());
@@ -261,11 +305,12 @@ public class PlayerCvService {
         StringBuilder highlights = new StringBuilder();
         if (cv.getHighlights() != null) {
             for (var h : cv.getHighlights()) {
-                String url = h.getExternalUrl() != null ? h.getExternalUrl() : h.getStorageUrl();
+                String candidateUrl = h.getExternalUrl() != null ? h.getExternalUrl() : h.getStorageUrl();
+                String url = safeHttpUrl(candidateUrl);
                 highlights.append("<div class='card highlight-card'>")
                           .append("<div class='card-title'>").append(esc(h.getTitle())).append("</div>");
                 if (h.getDescription() != null) highlights.append("<div class='card-note'>").append(esc(h.getDescription())).append("</div>");
-                if (url != null) highlights.append("<a class='hl-link' href='").append(url).append("' target='_blank' rel='noopener'>▶ Guarda video</a>");
+                if (url != null) highlights.append("<a class='hl-link' href='").append(esc(url)).append("' target='_blank' rel='noopener noreferrer'>▶ Guarda video</a>");
                 highlights.append("</div>");
             }
         }
@@ -334,8 +379,30 @@ public class PlayerCvService {
         );
     }
 
+    private String validateExternalUrl(String value) {
+        String safe = safeHttpUrl(value);
+        if (safe == null) throw new BadRequestException("externalUrl must be a valid HTTP or HTTPS URL");
+        return safe;
+    }
+
+    private String safeHttpUrl(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            URI uri = URI.create(value.trim());
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null || uri.getUserInfo() != null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                return null;
+            }
+            return uri.toASCIIString();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private static String esc(String s) {
         if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
     }
 }

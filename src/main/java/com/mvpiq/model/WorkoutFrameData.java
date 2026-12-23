@@ -68,9 +68,11 @@ public class WorkoutFrameData {
     private Double ballVelocityY;
 
     @Column(name = "shot_detected")
+    @Builder.Default
     private Boolean shotDetected = false;
 
     @Column(name = "created_at", nullable = false)
+    @Builder.Default
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
     @PrePersist

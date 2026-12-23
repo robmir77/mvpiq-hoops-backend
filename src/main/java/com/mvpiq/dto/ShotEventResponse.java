@@ -20,6 +20,7 @@ public class ShotEventResponse {
     private UUID sessionId;
     private Long timestampMs;
     private ShotEvent.ShotResult shotResult;
+    private Integer shotValue;
     private Double courtX;
     private Double courtY;
     private Double distanceFromHoop;
@@ -39,6 +40,7 @@ public class ShotEventResponse {
                 .sessionId(shot.getWorkoutSession() != null ? shot.getWorkoutSession().getId() : null)
                 .timestampMs(shot.getTimestampMs())
                 .shotResult(shot.getShotResult())
+                .shotValue(shot.getShotValue())
                 .courtX(shot.getCourtX())
                 .courtY(shot.getCourtY())
                 .distanceFromHoop(shot.getDistanceFromHoop())

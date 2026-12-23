@@ -4,6 +4,8 @@ import com.mvpiq.dto.CareerStatsDTO;
 import com.mvpiq.dto.ShotChartResponse;
 import com.mvpiq.model.ShotEvent;
 import com.mvpiq.service.ShotAnalyticsService;
+import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.enums.UserRole;
 import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -27,44 +29,51 @@ public class ShotAnalyticsResource {
     @Inject
     ShotAnalyticsService analyticsService;
 
+    @Inject
+    RoleBasedSecurityService securityService;
+
     @GET
     @Path("/shot-chart")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getShotChart(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId) {
+        userId = requireOwnerOrAdmin(userId);
         var shotChart = analyticsService.getShotChart(sessionId, userId);
         return Response.ok(shotChart).build();
     }
 
     @GET
     @Path("/stats")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getSessionStatistics(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId) {
+        userId = requireOwnerOrAdmin(userId);
         var shotChart = analyticsService.getShotChart(sessionId, userId);
         return Response.ok(shotChart.getSessionStats()).build();
     }
 
     @GET
     @Path("/zones")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getZoneStatistics(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId) {
+        userId = requireOwnerOrAdmin(userId);
         var shotChart = analyticsService.getShotChart(sessionId, userId);
         return Response.ok(shotChart.getZoneStats()).build();
     }
 
     @GET
     @Path("/hot-zones")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getHotZones(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId,
             @DefaultValue("10") @QueryParam("limit") int limit) {
-        var hotShots = analyticsService.getHotZones(userId, limit);
+        userId = requireOwnerOrAdmin(userId);
+        var hotShots = analyticsService.getHotZones(sessionId, userId, limit);
         var hotShotResponses = hotShots.stream()
                 .map(shot -> {
                     var response = new ShotChartResponse.ShotPoint();
@@ -82,12 +91,13 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/cold-zones")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getColdZones(
             @PathParam("sessionId") UUID sessionId,
             @QueryParam("userId") UUID userId,
             @DefaultValue("10") @QueryParam("limit") int limit) {
-        var coldShots = analyticsService.getColdZones(userId, limit);
+        userId = requireOwnerOrAdmin(userId);
+        var coldShots = analyticsService.getColdZones(sessionId, userId, limit);
         var coldShotResponses = coldShots.stream()
                 .map(shot -> {
                     var response = new ShotChartResponse.ShotPoint();
@@ -105,8 +115,9 @@ public class ShotAnalyticsResource {
 
     @GET
     @Path("/career-stats")
-    @RolesAllowed({"PLAYER", "TRAINER"})
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response getCareerStats(@QueryParam("userId") UUID userId) {
+        userId = requireOwnerOrAdmin(userId);
         CareerStatsDTO careerStats = analyticsService.getPlayerCareerStats(userId);
         return Response.ok(careerStats).build();
     }
@@ -118,4 +129,16 @@ public class ShotAnalyticsResource {
         if (distance <= 8.0) return "CORNER";
         return "THREE_POINT";
     }
+
+    private UUID requireOwnerOrAdmin(UUID requestedUserId) {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (requestedUserId != null && !requestedUserId.equals(currentUserId)
+                && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only access your own workout analytics");
+        }
+        return requestedUserId != null && securityService.hasRole(UserRole.ADMIN)
+                ? requestedUserId : currentUserId;
+    }
+
 }

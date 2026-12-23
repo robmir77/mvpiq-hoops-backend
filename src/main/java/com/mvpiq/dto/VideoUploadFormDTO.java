@@ -15,4 +15,20 @@ public class VideoUploadFormDTO {
     @FormParam("userId")
     @PartType(MediaType.TEXT_PLAIN)
     public String userId;
+
+    @FormParam("title")
+    @PartType(MediaType.TEXT_PLAIN)
+    public String title;
+
+    @FormParam("description")
+    @PartType(MediaType.TEXT_PLAIN)
+    public String description;
+
+    @FormParam("visibility")
+    @PartType(MediaType.TEXT_PLAIN)
+    public String visibility;
+
+    @FormParam("contentType")
+    @PartType(MediaType.TEXT_PLAIN)
+    public String contentType;
 }
