@@ -5,6 +5,7 @@ import com.mvpiq.model.Organization;
 import com.mvpiq.model.OrganizationMembership;
 import com.mvpiq.model.Sport;
 import com.mvpiq.model.Team;
+import com.mvpiq.model.TeamMembership;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.OrganizationMembershipRepository;
 import com.mvpiq.repositories.OrganizationRepository;
@@ -117,6 +118,82 @@ class OrganizationResourceTest {
                 "primaryColor", "orange"
         )));
         verify(resource.teams, never()).persist(any(Team.class));
+    }
+
+    @Test
+    void teamMembershipCanBeUpdatedByOrganizationAdmin() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        OrganizationResource resource = resource(security);
+        UUID teamId = UUID.randomUUID();
+        UUID membershipId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(UUID.randomUUID()).status("ACTIVE").build();
+        Team team = Team.builder().id(teamId).organization(organization).status("ACTIVE").build();
+        User player = new User();
+        player.setId(UUID.randomUUID());
+        TeamMembership membership = TeamMembership.builder().id(membershipId).team(team).user(player)
+                .membershipRole("PLAYER").jerseyNumber(7).status("ACTIVE").build();
+
+        when(security.getCurrentUserId()).thenReturn(userId);
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(true);
+        when(resource.teams.findById(teamId)).thenReturn(team);
+        when(resource.teamMemberships.findById(membershipId)).thenReturn(membership);
+
+        Response response = resource.updateTeamMember(teamId, membershipId,
+                Map.of("membershipRole", "PLAYER", "jerseyNumber", 23));
+
+        assertEquals(200, response.getStatus());
+        assertEquals("PLAYER", membership.getMembershipRole());
+        assertEquals(23, membership.getJerseyNumber());
+    }
+
+    @Test
+    void teamMembershipCanBeRemovedWithoutDeletingTheUser() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        OrganizationResource resource = resource(security);
+        UUID teamId = UUID.randomUUID();
+        UUID membershipId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(UUID.randomUUID()).status("ACTIVE").build();
+        Team team = Team.builder().id(teamId).organization(organization).status("ACTIVE").build();
+        User player = new User();
+        player.setId(UUID.randomUUID());
+        TeamMembership membership = TeamMembership.builder().id(membershipId).team(team).user(player)
+                .membershipRole("PLAYER").jerseyNumber(23).status("ACTIVE").build();
+
+        when(security.getCurrentUserId()).thenReturn(userId);
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(true);
+        when(resource.teams.findById(teamId)).thenReturn(team);
+        when(resource.teamMemberships.findById(membershipId)).thenReturn(membership);
+
+        Response response = resource.removeTeamMember(teamId, membershipId);
+
+        assertEquals(200, response.getStatus());
+        assertEquals("INACTIVE", membership.getStatus());
+        assertNotNull(membership.getEndsAt());
+        assertSame(player, membership.getUser());
+    }
+
+    @Test
+    void teamMembershipUpdateRejectsMembershipFromAnotherTeam() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        OrganizationResource resource = resource(security);
+        UUID teamId = UUID.randomUUID();
+        UUID otherTeamId = UUID.randomUUID();
+        UUID membershipId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(UUID.randomUUID()).status("ACTIVE").build();
+        Team team = Team.builder().id(teamId).organization(organization).status("ACTIVE").build();
+        Team otherTeam = Team.builder().id(otherTeamId).organization(organization).status("ACTIVE").build();
+        TeamMembership membership = TeamMembership.builder().id(membershipId).team(otherTeam)
+                .user(new User()).membershipRole("PLAYER").status("ACTIVE").build();
+
+        when(security.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(true);
+        when(resource.teams.findById(teamId)).thenReturn(team);
+        when(resource.teamMemberships.findById(membershipId)).thenReturn(membership);
+
+        assertThrows(jakarta.ws.rs.NotFoundException.class,
+                () -> resource.updateTeamMember(teamId, membershipId, Map.of("membershipRole", "TRAINER")));
     }
 
     private OrganizationResource resource(RoleBasedSecurityService security) {
