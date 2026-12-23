@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.Optional;
 
 @ApplicationScoped
 public class SupabaseStorageService {
@@ -19,7 +20,7 @@ public class SupabaseStorageService {
     String supabaseUrl;
 
     @ConfigProperty(name = "supabase.secret.key")
-    String secretKey;
+    Optional<String> secretKey;
 
     @ConfigProperty(name = "supabase.bucket.profile-images")
     String profileImagesBucket;
@@ -133,10 +134,16 @@ public class SupabaseStorageService {
      * are opaque API keys and must only be sent through the apikey header.
      */
     HttpRequest.Builder authorizedRequest(String url) {
+        String key = secretKey
+                .filter(value -> !value.isBlank())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Supabase Storage is not configured. Set SUPABASE_SECRET_KEY before using Storage operations."
+                ));
+
         HttpRequest.Builder request = HttpRequest.newBuilder().uri(URI.create(url));
-        request.header("apikey", secretKey);
-        if (secretKey != null && secretKey.startsWith("eyJ")) {
-            request.header("Authorization", "Bearer " + secretKey);
+        request.header("apikey", key);
+        if (key.startsWith("eyJ")) {
+            request.header("Authorization", "Bearer " + key);
         }
         return request;
     }
