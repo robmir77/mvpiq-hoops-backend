@@ -50,7 +50,7 @@ public class OrganizationResource {
         String name = requiredText(body, "name", 150);
         String slug = normalizeSlug(optionalText(body, "slug") == null ? name : optionalText(body, "slug"));
         if (slug.length() > 180) throw new BadRequestException("slug must be at most 180 characters");
-        if (organizations.findBySlug(slug).isPresent()) throw new ConflictException("Organization slug already exists");
+        if (organizations.findBySlug(slug).isPresent()) throw new ClientErrorException("Organization slug already exists", Response.Status.CONFLICT);
 
         String type = optionalText(body, "organizationType");
         if (type == null) type = "OTHER";
@@ -112,7 +112,7 @@ public class OrganizationResource {
         Optional<OrganizationMembership> existing = organizationMemberships.find(
                 "organization.id = ?1 and user.id = ?2 and status = 'ACTIVE'", organizationId, targetId)
                 .firstResultOptional();
-        if (existing.isPresent()) throw new ConflictException("User is already an active organization member");
+        if (existing.isPresent()) throw new ClientErrorException("User is already an active organization member", Response.Status.CONFLICT);
 
         User actor = users.findById(actorId);
         OrganizationMembership membership = OrganizationMembership.builder()
@@ -184,7 +184,7 @@ public class OrganizationResource {
         }
         Optional<TeamMembership> existing = teamMemberships.find(
                 "team.id = ?1 and user.id = ?2 and status = 'ACTIVE'", teamId, targetId).firstResultOptional();
-        if (existing.isPresent()) throw new ConflictException("User is already an active team member");
+        if (existing.isPresent()) throw new ClientErrorException("User is already an active team member", Response.Status.CONFLICT);
 
         TeamMembership membership = TeamMembership.builder().team(team).user(target)
                 .membershipRole(role).status("ACTIVE").startsAt(OffsetDateTime.now())
