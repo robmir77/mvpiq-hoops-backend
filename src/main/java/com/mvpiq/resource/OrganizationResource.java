@@ -125,6 +125,21 @@ public class OrganizationResource {
     }
 
     @GET
+    @Path("/organizations/{organizationId}/members")
+    @Transactional
+    public Response getOrganizationMembers(@PathParam("organizationId") UUID organizationId) {
+        UUID actorId = requireUser();
+        Organization organization = requireOrganization(organizationId);
+        requireOrganizationMember(organization, actorId);
+        List<OrganizationMembership> memberships = organizationMemberships.find(
+                "organization.id = ?1 and status = 'ACTIVE' order by createdAt", organizationId).list();
+        List<Map<String, Object>> result = memberships.stream()
+                .filter(m -> isCurrent(m.getStartsAt(), m.getEndsAt()))
+                .map(this::membershipView).toList();
+        return Response.ok(ApiResponse.success(result, "Organization members retrieved")).build();
+    }
+
+    @GET
     @Path("/organizations/{organizationId}/teams")
     @Transactional
     public Response getOrganizationTeams(@PathParam("organizationId") UUID organizationId) {
