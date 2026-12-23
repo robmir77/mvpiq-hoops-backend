@@ -211,9 +211,9 @@ public class TrainerService {
     public void addPlayerFeedback(UUID trainerId, UUID playerId, String feedback) {
         log.info("Adding feedback for player {} from trainer {}", playerId, trainerId);
         
-        // Verify trainer follows this player
-        if (!trainerFollowRepository.existsByTrainerAndPlayer(trainerId, playerId)) {
-            throw new IllegalArgumentException("Trainer is not following this player");
+        // A social follow is not an authorization to write private athlete feedback.
+        if (!athleteDataAccessPolicy.canTrainerAccess(trainerId, playerId)) {
+            throw new SecurityException("Active trainer assignment and current athlete consent are required");
         }
         
         User trainer = userRepository.findById(trainerId);

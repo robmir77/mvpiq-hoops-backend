@@ -135,8 +135,9 @@ public class TrainerResource {
     @GET
     @Path("/players/{trainerId}/progress")
     public Response getTrainerPlayersProgress(@PathParam("trainerId") UUID trainerId) {
-        requireTrainer(trainerId);
-        return trainerAssignmentRequired();
+        UUID authenticatedTrainerId = requireTrainer(trainerId);
+        List<Map<String, Object>> progress = trainerService.getTrainerPlayersProgress(authenticatedTrainerId);
+        return Response.ok(ApiResponse.success(progress, "Authorized athlete progress retrieved")).build();
     }
 
     @GET
