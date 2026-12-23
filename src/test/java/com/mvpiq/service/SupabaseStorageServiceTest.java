@@ -3,8 +3,10 @@ package com.mvpiq.service;
 import org.junit.jupiter.api.Test;
 
 import java.net.http.HttpRequest;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SupabaseStorageServiceTest {
 
@@ -20,9 +22,23 @@ class SupabaseStorageServiceTest {
         assertRequestHeaders("sb_secret_test_value", null);
     }
 
+    @Test
+    void missingSecretKeyPreventsStorageRequests() {
+        SupabaseStorageService service = new SupabaseStorageService();
+        service.secretKey = Optional.empty();
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> service.authorizedRequest("http://localhost/storage-test"));
+
+        assertEquals(
+                "Supabase Storage is not configured. Set SUPABASE_SECRET_KEY before using Storage operations.",
+                exception.getMessage());
+    }
+
     private void assertRequestHeaders(String key, String expectedAuthorization) {
         SupabaseStorageService service = new SupabaseStorageService();
-        service.secretKey = key;
+        service.secretKey = Optional.of(key);
 
         HttpRequest request = service.authorizedRequest("http://localhost/storage-test").build();
 
