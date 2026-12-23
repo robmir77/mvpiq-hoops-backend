@@ -3,6 +3,8 @@ package com.mvpiq.resource;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Organization;
 import com.mvpiq.model.OrganizationMembership;
+import com.mvpiq.model.Sport;
+import com.mvpiq.model.Team;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.OrganizationMembershipRepository;
 import com.mvpiq.repositories.OrganizationRepository;
@@ -11,6 +13,7 @@ import com.mvpiq.repositories.TeamMembershipRepository;
 import com.mvpiq.repositories.TeamRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
@@ -65,6 +68,55 @@ class OrganizationResourceTest {
         assertEquals("OWNER", membership.getMembershipRole());
         assertEquals("ACTIVE", membership.getStatus());
         assertSame(creator, membership.getUser());
+    }
+
+
+    @Test
+    void teamCreationPersistsSelectedBrandColors() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        OrganizationResource resource = resource(security);
+        UUID organizationId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(organizationId).status("ACTIVE").build();
+        Sport basketball = Sport.builder().code("BASKETBALL").name("Basketball").active(true).build();
+
+        when(security.getCurrentUserId()).thenReturn(userId);
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(true);
+        when(resource.organizations.findById(organizationId)).thenReturn(organization);
+        when(resource.sports.findByCode("BASKETBALL")).thenReturn(Optional.of(basketball));
+
+        resource.createTeam(organizationId, Map.of(
+                "name", "Validation Team",
+                "sportCode", "BASKETBALL",
+                "primaryColor", "#123456",
+                "secondaryColor", "#ABCDEF"
+        ));
+
+        ArgumentCaptor<Team> teamCaptor = ArgumentCaptor.forClass(Team.class);
+        verify(resource.teams).persist(teamCaptor.capture());
+        assertEquals("#123456", teamCaptor.getValue().getPrimaryColor());
+        assertEquals("#ABCDEF", teamCaptor.getValue().getSecondaryColor());
+    }
+
+    @Test
+    void teamCreationRejectsInvalidBrandColor() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        OrganizationResource resource = resource(security);
+        UUID organizationId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(organizationId).status("ACTIVE").build();
+        Sport basketball = Sport.builder().code("BASKETBALL").name("Basketball").active(true).build();
+
+        when(security.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(true);
+        when(resource.organizations.findById(organizationId)).thenReturn(organization);
+        when(resource.sports.findByCode("BASKETBALL")).thenReturn(Optional.of(basketball));
+
+        assertThrows(BadRequestException.class, () -> resource.createTeam(organizationId, Map.of(
+                "name", "Validation Team",
+                "sportCode", "BASKETBALL",
+                "primaryColor", "orange"
+        )));
+        verify(resource.teams, never()).persist(any(Team.class));
     }
 
     private OrganizationResource resource(RoleBasedSecurityService security) {
