@@ -213,6 +213,7 @@ public class OrganizationResource {
                 .map(m -> {
                     Map<String, Object> item = teamView(m.getTeam());
                     item.put("membershipRole", m.getMembershipRole());
+                    item.put("jerseyNumber", m.getJerseyNumber());
                     return item;
                 }).toList();
         return Response.ok(ApiResponse.success(result, "Teams retrieved")).build();
