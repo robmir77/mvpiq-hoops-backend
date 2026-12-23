@@ -53,15 +53,13 @@ class TrainerResourceTest {
         when(service.getTrainerPlayersProgress(trainerId)).thenReturn(java.util.List.of());
 
         Response progress = resource.getTrainerPlayersProgress(trainerId);
-        Response details = resource.getPlayerDetailsForTrainer(playerId, trainerId);
-        Response feedback = resource.addPlayerFeedback(Map.of(
+        assertEquals(200, progress.getStatus());
+        assertThrows(ForbiddenException.class,
+                () -> resource.getPlayerDetailsForTrainer(playerId, trainerId));
+        assertThrows(ForbiddenException.class, () -> resource.addPlayerFeedback(Map.of(
                 "trainerId", trainerId.toString(),
                 "playerId", playerId.toString(),
-                "feedback", "private note"));
-
-        assertEquals(200, progress.getStatus());
-        assertEquals(403, details.getStatus());
-        assertEquals(403, feedback.getStatus());
+                "feedback", "private note")));
         verify(service).getTrainerPlayersProgress(trainerId);
         verify(service, never()).getPlayerDetailsForTrainer(any(), any());
         verify(service, never()).addPlayerFeedback(any(), any(), any());
