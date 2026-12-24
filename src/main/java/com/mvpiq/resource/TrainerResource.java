@@ -265,15 +265,22 @@ public class TrainerResource {
 
     private TrainerFollowDTO toSafeFollowDto(TrainerFollows follow) {
         User trainer = follow.getTrainer();
-        UserDTO trainerDto = trainer == null ? null : UserDTO.builder()
-                .id(trainer.getId())
-                .username(trainer.getUsername())
-                .displayName(trainer.getDisplayName())
-                .build();
+        UserDTO trainerDto = trainer != null
+                && Boolean.TRUE.equals(trainer.getPublicProfile())
+                && trainer.getDeletedAt() == null
+                && "ACTIVE".equals(trainer.getStatus())
+                ? UserDTO.builder()
+                    .id(trainer.getId())
+                    .username(trainer.getUsername())
+                    .displayName(trainer.getDisplayName())
+                    .build()
+                : null;
 
         PlayerDTO playerDto = null;
         if (follow.getPlayer() instanceof Player player
-                && Boolean.TRUE.equals(player.getPublicProfile())) {
+                && Boolean.TRUE.equals(player.getPublicProfile())
+                && player.getDeletedAt() == null
+                && "ACTIVE".equals(player.getStatus())) {
             playerDto = PlayerDTO.builder()
                     .id(player.getId())
                     .username(player.getUsername())
