@@ -1,5 +1,7 @@
 package com.mvpiq.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
@@ -168,7 +170,10 @@ public class SupabaseStorageService {
         HttpRequest lookup = authorizedRequest(
                 supabaseUrl + "/storage/v1/bucket/" + matchReportsBucket).GET().build();
         HttpResponse<String> found = client.send(lookup, HttpResponse.BodyHandlers.ofString());
-        if (found.statusCode() == 200) return;
+        if (found.statusCode() == 200) {
+            validateMatchReportsBucket(found.body());
+            return;
+        }
         if (found.statusCode() != 404) {
             throw new IllegalStateException("Unable to inspect private report bucket: HTTP " + found.statusCode());
         }
@@ -181,6 +186,27 @@ public class SupabaseStorageService {
         HttpResponse<String> created = client.send(create, HttpResponse.BodyHandlers.ofString());
         if (created.statusCode() != 200 && created.statusCode() != 201 && created.statusCode() != 409) {
             throw new IllegalStateException("Unable to create private report bucket: HTTP " + created.statusCode());
+        }
+        HttpResponse<String> verified = client.send(lookup, HttpResponse.BodyHandlers.ofString());
+        if (verified.statusCode() != 200) {
+            throw new IllegalStateException("Unable to verify private report bucket after creation: HTTP " + verified.statusCode());
+        }
+        validateMatchReportsBucket(verified.body());
+    }
+
+    private void validateMatchReportsBucket(String body) throws Exception {
+        JsonNode bucketInfo = new ObjectMapper().readTree(body);
+        if (!bucketInfo.has("public") || bucketInfo.path("public").asBoolean(true)) {
+            throw new IllegalStateException("The match-reports bucket must be private; refusing to upload official reports.");
+        }
+        if (bucketInfo.path("file_size_limit").asLong(-1L) != 10L * 1024L * 1024L) {
+            throw new IllegalStateException("The match-reports bucket must enforce a 10 MB file size limit.");
+        }
+        JsonNode mimeTypes = bucketInfo.path("allowed_mime_types");
+        java.util.Set<String> allowed = new java.util.HashSet<>();
+        if (mimeTypes.isArray()) mimeTypes.forEach(value -> allowed.add(value.asText()));
+        if (!allowed.equals(java.util.Set.of("application/pdf", "image/jpeg", "image/png"))) {
+            throw new IllegalStateException("The match-reports bucket must allow only PDF, JPEG and PNG files.");
         }
     }
 
