@@ -12,6 +12,10 @@ import com.mvpiq.security.AthleteDataAccessPolicy;
 import com.mvpiq.service.notification.NotificationService;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
+import java.time.DayOfWeek;
+import java.time.ZoneOffset;
+import java.time.temporal.TemporalAdjusters;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.model.TrainingSession;
 import com.mvpiq.repositories.AthletePointsRepository;
@@ -228,7 +232,69 @@ public class TrainingService {
         stats.put("points", totalPoints);
         stats.put("programSessions", completedProgramSessions.size());
         stats.put("programMinutes", programSessionMinutes);
+        stats.put("weeklyProgress", buildWeeklyProgress(userId));
 
         return stats;
     }
+    /**
+     * Eight ISO weeks (Monday-Sunday) with UTC date boundaries. Adherence
+     * compares completed sessions with the week in which they were planned;
+     * actual minutes are recorded in the week of completion.
+     */
+    private List<Map<String, Object>> buildWeeklyProgress(UUID userId) {
+        LocalDate currentWeek = LocalDate.now(ZoneOffset.UTC)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate firstWeek = currentWeek.minusWeeks(7);
+        OffsetDateTime rangeStart = firstWeek.atStartOfDay().atOffset(ZoneOffset.UTC);
+        OffsetDateTime rangeEnd = currentWeek.plusWeeks(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+
+        Map<String, Map<String, Object>> buckets = new LinkedHashMap<>();
+        for (int i = 0; i < 8; i++) {
+            Map<String, Object> bucket = new LinkedHashMap<>();
+            bucket.put("weekStart", firstWeek.plusWeeks(i).toString());
+            bucket.put("plannedSessions", 0);
+            bucket.put("completedSessions", 0);
+            bucket.put("plannedMinutes", 0);
+            bucket.put("actualMinutes", 0);
+            bucket.put("otherCompletedSessions", 0);
+            buckets.put((String) bucket.get("weekStart"), bucket);
+        }
+
+        for (TrainingSession session : sessionRepository.findByUserAndSessionDateRange(userId, rangeStart, rangeEnd)) {
+            if (session.getSessionDate() == null) continue;
+            Map<String, Object> bucket = buckets.get(isoWeekStart(session.getSessionDate()));
+            if (bucket == null) continue;
+            increment(bucket, "otherCompletedSessions", 1);
+            increment(bucket, "actualMinutes", Optional.ofNullable(session.getDurationSeconds()).orElse(0) / 60);
+        }
+
+        for (TrainingAssignmentSession session : assignmentSessionRepository.findForAthleteWeeklyProgress(userId, rangeStart, rangeEnd)) {
+            if (session.getScheduledAt() != null) {
+                Map<String, Object> plannedBucket = buckets.get(isoWeekStart(session.getScheduledAt()));
+                if (plannedBucket != null) {
+                    increment(plannedBucket, "plannedSessions", 1);
+                    increment(plannedBucket, "plannedMinutes", Optional.ofNullable(session.getPlannedDurationMinutes()).orElse(0));
+                    if ("COMPLETED".equals(session.getStatus())) increment(plannedBucket, "completedSessions", 1);
+                }
+            }
+            if ("COMPLETED".equals(session.getStatus()) && session.getCompletedAt() != null) {
+                Map<String, Object> completedBucket = buckets.get(isoWeekStart(session.getCompletedAt()));
+                if (completedBucket != null) {
+                    increment(completedBucket, "actualMinutes", Optional.ofNullable(session.getActualDurationMinutes()).orElse(0));
+                }
+            }
+        }
+        return new ArrayList<>(buckets.values());
+    }
+
+    private String isoWeekStart(OffsetDateTime value) {
+        return value.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString();
+    }
+
+    private void increment(Map<String, Object> bucket, String key, int amount) {
+        int current = ((Number) bucket.get(key)).intValue();
+        bucket.put(key, current + amount);
+    }
+
 }
