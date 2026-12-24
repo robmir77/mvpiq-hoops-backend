@@ -119,6 +119,7 @@ public class TrainingAssignmentSessionResource {
     public Response cancel(@PathParam("assignmentId") UUID assignmentId, @PathParam("sessionId") UUID sessionId) {
         TrainingProgramAssignment assignment = getAssignment(assignmentId);
         requireTrainerOwner(assignment);
+        requireActiveAssignment(assignment);
         TrainingAssignmentSession session = getSession(assignmentId, sessionId);
         if (!"PLANNED".equals(session.getStatus())) throw new ClientErrorException("Only planned sessions can be cancelled", Response.Status.CONFLICT);
         session.setStatus("CANCELLED");
