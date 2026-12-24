@@ -21,6 +21,7 @@ public class TeamMatchReportResource {
     @Inject TeamRepository teams;
     @Inject TeamMatchRepository matches;
     @Inject TeamMatchReportRepository reports;
+    @Inject TeamMatchReportEventRepository reportEvents;
     @Inject TeamMembershipRepository teamMemberships;
     @Inject OrganizationMembershipRepository organizationMemberships;
     @Inject UserRepository users;
@@ -51,6 +52,7 @@ public class TeamMatchReportResource {
         report.setTeamMatch(match); report.setTeam(team); report.setCreatedBy(users.findById(actorId));
         apply(report, body);
         reports.persist(report);
+        recordEvent(report, actorId, "CREATED", "Referto creato in bozza");
         return Response.status(Response.Status.CREATED).entity(view(report)).build();
     }
 
@@ -64,6 +66,7 @@ public class TeamMatchReportResource {
         if (!"DRAFT".equals(report.getStatus()))
             throw new ClientErrorException("Only a draft report can be edited", Response.Status.CONFLICT);
         apply(report, body);
+        recordEvent(report, actorId, "UPDATED", "Bozza aggiornata");
         return Response.ok(view(report)).build();
     }
 
@@ -78,6 +81,7 @@ public class TeamMatchReportResource {
             throw new BadRequestException("Final score is required before submission");
         report.setStatus("SUBMITTED"); report.setSubmittedBy(users.findById(actorId));
         report.setSubmittedAt(OffsetDateTime.now());
+        recordEvent(report, actorId, "SUBMITTED", "Referto inviato per conferma");
         report.getTeamMatch().setStatus("COMPLETED");
         return Response.ok(view(report)).build();
     }
@@ -91,6 +95,7 @@ public class TeamMatchReportResource {
             throw new ClientErrorException("Only a submitted report can be confirmed", Response.Status.CONFLICT);
         report.setStatus("CONFIRMED"); report.setConfirmedBy(users.findById(actorId));
         report.setConfirmedAt(OffsetDateTime.now());
+        recordEvent(report, actorId, "CONFIRMED", "Risultato confermato");
         return Response.ok(view(report)).build();
     }
 
@@ -178,6 +183,12 @@ public class TeamMatchReportResource {
     private boolean current(OffsetDateTime start, OffsetDateTime end) {
         OffsetDateTime now=OffsetDateTime.now(); return (start==null || !start.isAfter(now)) && (end==null || !end.isBefore(now));
     }
+    private void recordEvent(TeamMatchReport report, UUID actorId, String eventType, String details) {
+        reportEvents.persist(TeamMatchReportEvent.builder()
+                .report(report).actor(users.findById(actorId))
+                .eventType(eventType).details(details).createdAt(OffsetDateTime.now()).build());
+    }
+
     private Map<String,Object> view(TeamMatchReport r) {
         Map<String,Object> v=new LinkedHashMap<>();
         v.put("id",r.getId()); v.put("teamId",r.getTeam().getId()); v.put("matchId",r.getTeamMatch().getId());
@@ -185,6 +196,12 @@ public class TeamMatchReportResource {
         v.put("periodScores",r.getPeriodScores()); v.put("statistics",r.getStatistics()); v.put("notes",r.getNotes());
         v.put("officialReportUrl",r.getOfficialReportUrl()); v.put("submittedAt",r.getSubmittedAt());
         v.put("confirmedAt",r.getConfirmedAt()); v.put("createdAt",r.getCreatedAt()); v.put("updatedAt",r.getUpdatedAt());
+        v.put("history", reportEvents.findByReport(r.getId()).stream().map(e -> {
+            Map<String,Object> event = new LinkedHashMap<>();
+            event.put("eventType", e.getEventType()); event.put("details", e.getDetails());
+            event.put("actorName", e.getActor() == null ? null : e.getActor().getDisplayName());
+            event.put("createdAt", e.getCreatedAt()); return event;
+        }).toList());
         return v;
     }
 }
