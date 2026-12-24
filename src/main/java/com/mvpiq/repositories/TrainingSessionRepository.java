@@ -19,6 +19,10 @@ public class TrainingSessionRepository implements PanacheRepositoryBase<Training
         return count("player.id = ?1", userId);
     }
 
+    public List<TrainingSession> findByUserAndSessionDateRange(UUID userId, OffsetDateTime start, OffsetDateTime end) {
+        return list("player.id = ?1 AND sessionDate >= ?2 AND sessionDate < ?3 ORDER BY sessionDate ASC", userId, start, end);
+    }
+
     public List<TrainingSession> findByUserIdAndSessionDateAfterOrderBySessionDateDesc(UUID userId, OffsetDateTime date) {
         return list("player.id = ?1 AND sessionDate > ?2 ORDER BY sessionDate DESC", userId, date);
     }
