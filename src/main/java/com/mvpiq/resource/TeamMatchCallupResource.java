@@ -29,6 +29,7 @@ public class TeamMatchCallupResource {
     @Inject TeamMembershipRepository teamMemberships;
     @Inject TeamMatchCallupRepository callups;
     @Inject TeamMatchCallupPlayerRepository players;
+    @Inject TeamMatchCallupAuditRepository audits;
     @Inject OrganizationMembershipRepository organizationMemberships;
     @Inject UserRepository users;
     @Inject RoleBasedSecurityService security;
@@ -65,6 +66,7 @@ public class TeamMatchCallupResource {
         TeamMatchCallup callup = TeamMatchCallup.builder().teamMatch(match).team(team)
                 .createdBy(actor).status("DRAFT").notes(text(body, "notes")).build();
         callups.persist(callup);
+        audit(callup, actorId, "DRAFT_CREATED", null, "DRAFT", "{}" );
         return Response.status(Response.Status.CREATED).entity(view(callup)).build();
     }
 
@@ -102,6 +104,7 @@ public class TeamMatchCallupResource {
         }
         current.forEach(players::delete);
         replacement.forEach(players::persist);
+        audit(callup, actorId, "DRAFT_UPDATED", "DRAFT", "DRAFT", "{\"selectedPlayers\":" + replacement.size() + "}");
         return Response.ok(view(callup)).build();
     }
 
@@ -119,6 +122,7 @@ public class TeamMatchCallupResource {
         callup.setStatus("PUBLISHED");
         callup.setPublishedBy(actor);
         callup.setPublishedAt(OffsetDateTime.now());
+        audit(callup, actorId, "PUBLISHED", "DRAFT", "PUBLISHED", "{}");
         String matchDate = callup.getTeamMatch().getStartsAt().toString();
         for (TeamMatchCallupPlayer player : players.find("callup.id = ?1", callup.getId()).list()) {
             notificationService.createNotificationWithoutPush(
@@ -162,7 +166,56 @@ public class TeamMatchCallupResource {
         player.setResponseStatus(response);
         player.setResponseNote(text(body, "responseNote"));
         player.setRespondedAt(OffsetDateTime.now());
+        audit(callup, actorId, "PLAYER_RESPONSE", null, null, "{\"membershipId\":\"" + membership.getId() + "\",\"responseStatus\":\"" + response + "\"}");
         return Response.ok(playerView(player)).build();
+    }
+
+    @POST
+    @Path("/cancel")
+    @Transactional
+    public Response cancel(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId);
+        requireTeamManager(team, actorId);
+        TeamMatchCallup callup = requireCallup(teamId, matchId);
+        if ("CANCELLED".equals(callup.getStatus())) {
+            throw new ClientErrorException("Call-up is already cancelled", Response.Status.CONFLICT);
+        }
+        String previousStatus = callup.getStatus();
+        callup.setStatus("CANCELLED");
+        audit(callup, actorId, "CANCELLED", previousStatus, "CANCELLED", "{}");
+        return Response.ok(view(callup)).build();
+    }
+
+    @GET
+    @Path("/history")
+    @Transactional
+    public Response history(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId);
+        requireTeamManager(team, actorId);
+        TeamMatchCallup callup = requireCallup(teamId, matchId);
+        List<Map<String, Object>> events = audits.find("callup.id = ?1 order by createdAt desc", callup.getId())
+                .list().stream().map(event -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", event.getId());
+                    item.put("eventType", event.getEventType());
+                    item.put("previousStatus", event.getPreviousStatus());
+                    item.put("newStatus", event.getNewStatus());
+                    item.put("details", event.getDetails());
+                    item.put("actorName", event.getActor() == null ? null : event.getActor().getDisplayName());
+                    item.put("createdAt", event.getCreatedAt());
+                    return item;
+                }).toList();
+        return Response.ok(events).build();
+    }
+
+    private void audit(TeamMatchCallup callup, UUID actorId, String eventType,
+                       String previousStatus, String newStatus, String details) {
+        User actor = users.findById(actorId);
+        audits.persist(TeamMatchCallupAudit.builder().callup(callup).actor(actor)
+                .eventType(eventType).previousStatus(previousStatus).newStatus(newStatus)
+                .details(details).createdAt(OffsetDateTime.now()).build());
     }
 
     private Team requireTeam(UUID teamId) {
