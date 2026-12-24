@@ -7,6 +7,8 @@ import com.mvpiq.dto.TrainingProgramUpsertDTO;
 import com.mvpiq.dto.TrainingProgramViewDTO;
 import com.mvpiq.dto.TrainingProgramAssignmentRequestDTO;
 import com.mvpiq.dto.TrainingProgramAssignmentStatusDTO;
+import com.mvpiq.dto.TrainingProgramInterestRequestCreateDTO;
+import com.mvpiq.dto.TrainingProgramInterestRequestStatusDTO;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.TrainingProgramRepository;
@@ -173,6 +175,59 @@ public class TrainingResource {
             if ("Training assignment not found".equals(e.getMessage())) throw new NotFoundException(e.getMessage());
             throw new BadRequestException(e.getMessage());
         }
+    }
+
+    /** A player can request contact about a currently public trainer program. This is not consent or an assignment. */
+    @POST
+    @Path("/programs/{programId}/interest")
+    @Transactional
+    public Response requestProgramInterest(@PathParam("programId") UUID programId,
+                                           TrainingProgramInterestRequestCreateDTO request) {
+        UUID athleteId = requirePlayer();
+        var result = trainingService.requestProgramInterest(
+                athleteId, programId, request == null ? null : request.getMessage());
+        return Response.status(Response.Status.CREATED).entity(result).build();
+    }
+
+    @GET
+    @Path("/program-interest/mine")
+    @Transactional
+    public Response getMyProgramInterestRequests() {
+        return Response.ok(trainingService.getMyProgramInterestRequests(requirePlayer())).build();
+    }
+
+    @GET
+    @Path("/program-interest/inbox")
+    @Transactional
+    public Response getTrainerProgramInterestRequests() {
+        return Response.ok(trainingService.getTrainerProgramInterestRequests(requireTrainerOrAdmin())).build();
+    }
+
+    @PATCH
+    @Path("/program-interest/{requestId}")
+    @Transactional
+    public Response respondToProgramInterestRequest(@PathParam("requestId") UUID requestId,
+                                                    TrainingProgramInterestRequestStatusDTO request) {
+        if (request == null || request.getStatus() == null) throw new BadRequestException("Status is required");
+        return Response.ok(trainingService.respondToProgramInterestRequest(
+                requireTrainerOrAdmin(), requestId, request.getStatus())).build();
+    }
+
+    @DELETE
+    @Path("/program-interest/{requestId}")
+    @Transactional
+    public Response withdrawProgramInterestRequest(@PathParam("requestId") UUID requestId) {
+        trainingService.withdrawProgramInterestRequest(requirePlayer(), requestId);
+        return Response.noContent().build();
+    }
+
+    private UUID requirePlayer() {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (!securityService.hasRole(UserRole.PLAYER) && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("Player role required");
+        }
+        return currentUserId;
     }
 
     private UUID requireTrainerOrAdmin() {
