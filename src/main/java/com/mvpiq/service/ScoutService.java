@@ -193,8 +193,8 @@ public class ScoutService {
             rankings = rankingRepository.findGlobalRanking();
         } else if ("ROLE".equals(normalizedScope)) {
             String normalizedValue = scopeValue == null ? "" : scopeValue.trim().toUpperCase(java.util.Locale.ROOT);
-            if (normalizedValue.isEmpty() || normalizedValue.length() > 50) {
-                throw new BadRequestException("A valid scopeValue is required for ROLE rankings");
+            if (!java.util.Set.of("PG", "SG", "SF", "PF", "C").contains(normalizedValue)) {
+                throw new BadRequestException("ROLE ranking scopeValue must be a supported basketball position");
             }
             rankings = rankingRepository.findByRoleCode(normalizedValue);
         } else {
