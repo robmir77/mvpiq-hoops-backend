@@ -64,6 +64,14 @@ public class TrainerResource {
                         .entity(ApiResponse.error("Trainer profile not found or not public")).build());
     }
 
+    /** Public profile visitors can view only public programs owned by a currently public Trainer. */
+    @GET
+    @Path("/public/{trainerId}/programs")
+    @Transactional
+    public Response getPublicTrainerPrograms(@PathParam("trainerId") UUID trainerId) {
+        return Response.ok(trainingService.getPublicProgramsByTrainer(trainerId)).build();
+    }
+
     /** Lists only programs authored by the authenticated trainer. */
     @GET
     @Path("/{trainerId}/programs")
