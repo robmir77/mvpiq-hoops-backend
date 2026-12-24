@@ -38,6 +38,10 @@ public class TeamMatchReport {
     @Builder.Default private Map<String,Object> statistics = new LinkedHashMap<>();
     @Column(name = "notes", columnDefinition = "text") private String notes;
     @Column(name = "official_report_url", length = 1000) private String officialReportUrl;
+    @Column(name = "official_report_path", length = 500) private String officialReportPath;
+    @Column(name = "official_report_file_name", length = 255) private String officialReportFileName;
+    @Column(name = "official_report_mime_type", length = 100) private String officialReportMimeType;
+    @Column(name = "official_report_size_bytes") private Long officialReportSizeBytes;
     @Column(name = "submitted_at") private OffsetDateTime submittedAt;
     @Column(name = "confirmed_at") private OffsetDateTime confirmedAt;
     @Column(name = "created_at", nullable = false) private OffsetDateTime createdAt;

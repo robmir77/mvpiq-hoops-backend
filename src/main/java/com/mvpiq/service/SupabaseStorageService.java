@@ -25,6 +25,9 @@ public class SupabaseStorageService {
     @ConfigProperty(name = "supabase.bucket.profile-images")
     String profileImagesBucket;
 
+    @ConfigProperty(name = "supabase.bucket.match-reports", defaultValue = "match-reports")
+    String matchReportsBucket;
+
     public String uploadVideo(File file, String path) {
         return uploadVideo(file, path, "video/mp4", bucket, true);
     }
@@ -125,6 +128,59 @@ public class SupabaseStorageService {
 
         } catch (Exception e) {
             throw new RuntimeException(e);
+        }
+    }
+
+
+    /** Uploads a private match report document. The bucket is provisioned lazily and is never public. */
+    public String uploadMatchReport(File file, String path, String contentType) {
+        try {
+            ensureMatchReportsBucket();
+            HttpRequest request = authorizedRequest(
+                    supabaseUrl + "/storage/v1/object/" + matchReportsBucket + "/" + path)
+                    .header("Content-Type", contentType)
+                    .header("x-upsert", "false")
+                    .PUT(HttpRequest.BodyPublishers.ofFile(file.toPath()))
+                    .build();
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200 && response.statusCode() != 201) {
+                throw new RuntimeException("Private report upload failed: HTTP " + response.statusCode());
+            }
+            return path;
+        } catch (Exception e) {
+            throw new RuntimeException("Unable to upload private match report", e);
+        }
+    }
+
+    /** Returns a short-lived URL; callers must authorize the report before invoking this method. */
+    public String createSignedMatchReportUrl(String path, int expiresInSeconds) {
+        return createSignedVideoUrl(path, expiresInSeconds, matchReportsBucket);
+    }
+
+    public void deleteMatchReport(String path) {
+        if (path == null || path.isBlank()) return;
+        deleteVideo(path, matchReportsBucket);
+    }
+
+    private void ensureMatchReportsBucket() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        HttpRequest lookup = authorizedRequest(
+                supabaseUrl + "/storage/v1/bucket/" + matchReportsBucket).GET().build();
+        HttpResponse<String> found = client.send(lookup, HttpResponse.BodyHandlers.ofString());
+        if (found.statusCode() == 200) return;
+        if (found.statusCode() != 404) {
+            throw new IllegalStateException("Unable to inspect private report bucket: HTTP " + found.statusCode());
+        }
+        String body = "{\\"id\\":\\"" + matchReportsBucket + "\\",\\"name\\":\\""
+                + matchReportsBucket + "\\",\\"public\\":false,\\"file_size_limit\\":10485760,"
+                + "\\"allowed_mime_types\\":[\\"application/pdf\\",\\"image/jpeg\\",\\"image/png\\"]}";
+        HttpRequest create = authorizedRequest(supabaseUrl + "/storage/v1/bucket")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        HttpResponse<String> created = client.send(create, HttpResponse.BodyHandlers.ofString());
+        if (created.statusCode() != 200 && created.statusCode() != 201 && created.statusCode() != 409) {
+            throw new IllegalStateException("Unable to create private report bucket: HTTP " + created.statusCode());
         }
     }
 

@@ -1,8 +1,14 @@
 package com.mvpiq.resource;
 
+import com.mvpiq.dto.TeamMatchReportUploadFormDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.enums.NotificationType;
 import com.mvpiq.service.notification.NotificationService;
+import com.mvpiq.service.SupabaseStorageService;
+import org.jboss.resteasy.annotations.providers.multipart.MultipartForm;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Locale;
 import com.mvpiq.model.*;
 import com.mvpiq.repositories.*;
 import com.mvpiq.security.RoleBasedSecurityService;
@@ -29,6 +35,7 @@ public class TeamMatchReportResource {
     @Inject UserRepository users;
     @Inject RoleBasedSecurityService security;
     @Inject NotificationService notificationService;
+    @Inject SupabaseStorageService storageService;
 
     @GET @Transactional
     public Response get(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
@@ -104,6 +111,64 @@ public class TeamMatchReportResource {
         notifyReportRecipients(report, actorId, false, "Risultato confermato",
                 "Il risultato della partita " + report.getTeamMatch().getOpponentName() + " è stato confermato.");
         return Response.ok(view(report)).build();
+    }
+
+
+    @POST @Path("/attachment")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Transactional
+    public Response uploadAttachment(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId,
+                                     @MultipartForm TeamMatchReportUploadFormDTO form) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId);
+        requireManager(team, actorId);
+        TeamMatchReport report = requireReport(teamId, matchId);
+        if (!"DRAFT".equals(report.getStatus())) {
+            throw new ClientErrorException("Only a draft report can be updated", Response.Status.CONFLICT);
+        }
+        if (form == null || form.file == null || !form.file.isFile()) {
+            throw new BadRequestException("Report attachment is required");
+        }
+        long size;
+        try { size = Files.size(form.file.toPath()); }
+        catch (IOException e) { throw new BadRequestException("Unable to read report attachment"); }
+        if (size <= 0 || size > 10L * 1024L * 1024L) {
+            throw new BadRequestException("Report attachment must be smaller than 10 MB");
+        }
+        String mime = form.contentType == null ? "" : form.contentType.trim().toLowerCase(Locale.ROOT);
+        String extension;
+        switch (mime) {
+            case "application/pdf" -> { extension = "pdf"; if (!hasSignature(form.file, new byte[]{'%', 'P', 'D', 'F', '-'})) throw new BadRequestException("Invalid PDF file"); }
+            case "image/jpeg", "image/jpg" -> { mime = "image/jpeg"; extension = "jpg"; if (!hasSignature(form.file, new byte[]{(byte)0xFF, (byte)0xD8, (byte)0xFF})) throw new BadRequestException("Invalid JPEG image"); }
+            case "image/png" -> { extension = "png"; if (!hasSignature(form.file, new byte[]{(byte)0x89, 'P', 'N', 'G', 13, 10, 26, 10})) throw new BadRequestException("Invalid PNG image"); }
+            default -> throw new BadRequestException("Only PDF, JPEG or PNG files are supported");
+        }
+        String originalName = form.originalFileName == null ? "referto." + extension : form.originalFileName;
+        originalName = originalName.replace('\\\\', '/');
+        originalName = originalName.substring(originalName.lastIndexOf('/') + 1).trim();
+        if (originalName.isBlank()) originalName = "referto." + extension;
+        if (originalName.length() > 255) originalName = originalName.substring(originalName.length() - 255);
+        String path = "teams/" + teamId + "/matches/" + matchId + "/" + UUID.randomUUID() + "." + extension;
+        storageService.uploadMatchReport(form.file, path, mime);
+        String previousPath = report.getOfficialReportPath();
+        report.setOfficialReportPath(path);
+        report.setOfficialReportFileName(originalName);
+        report.setOfficialReportMimeType(mime);
+        report.setOfficialReportSizeBytes(size);
+        report.setOfficialReportUrl(null);
+        recordEvent(report, actorId, "UPDATED", "Allegato ufficiale caricato: " + originalName);
+        if (previousPath != null && !previousPath.equals(path)) {
+            try { storageService.deleteMatchReport(previousPath); } catch (RuntimeException ignored) { /* orphan cleanup can be retried operationally */ }
+        }
+        return Response.ok(view(report)).build();
+    }
+
+    private boolean hasSignature(java.io.File file, byte[] signature) {
+        try (var input = Files.newInputStream(file.toPath())) {
+            for (byte expected : signature) if (input.read() != (expected & 0xFF)) return false;
+            return true;
+        } catch (IOException e) { return false; }
     }
 
     private void apply(TeamMatchReport report, Map<String,Object> body) {
@@ -235,7 +300,13 @@ public class TeamMatchReportResource {
         v.put("id",r.getId()); v.put("teamId",r.getTeam().getId()); v.put("matchId",r.getTeamMatch().getId());
         v.put("status",r.getStatus()); v.put("homeScore",r.getHomeScore()); v.put("awayScore",r.getAwayScore());
         v.put("periodScores",r.getPeriodScores()); v.put("statistics",r.getStatistics()); v.put("notes",r.getNotes());
-        v.put("officialReportUrl",r.getOfficialReportUrl()); v.put("submittedAt",r.getSubmittedAt());
+        v.put("officialReportUrl", r.getOfficialReportPath() != null
+                ? storageService.createSignedMatchReportUrl(r.getOfficialReportPath(), 900)
+                : r.getOfficialReportUrl());
+        v.put("officialReportFileName", r.getOfficialReportFileName());
+        v.put("officialReportMimeType", r.getOfficialReportMimeType());
+        v.put("officialReportSizeBytes", r.getOfficialReportSizeBytes());
+        v.put("submittedAt",r.getSubmittedAt());
         v.put("confirmedAt",r.getConfirmedAt()); v.put("createdAt",r.getCreatedAt()); v.put("updatedAt",r.getUpdatedAt());
         v.put("history", reportEvents.findByReport(r.getId()).stream().map(e -> {
             Map<String,Object> event = new LinkedHashMap<>();
