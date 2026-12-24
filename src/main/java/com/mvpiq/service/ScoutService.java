@@ -5,7 +5,7 @@ import com.mvpiq.model.User;
 import com.mvpiq.repositories.ScoutSavedFilterRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.PlayerRepository;
-import com.mvpiq.repositories.PlayerCvRepository;
+import com.mvpiq.repositories.PlayerCvRepository;\nimport com.mvpiq.repositories.RankingRepository;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import com.mvpiq.model.Player;
 import jakarta.transaction.Transactional;
@@ -175,6 +175,46 @@ public class ScoutService {
                 .ifPresent(cv -> result.put("publicCvUrl",
                         publicBaseUrl + "/public/cv/" + cv.getShareToken()));
         return result;
+    }
+
+    /**
+     * Returns only persisted rankings for players whose profiles are currently public.
+     * Supported scopes are GLOBAL and ROLE; no score is synthesized when a ranking
+     * has not been calculated and stored by the ranking pipeline.
+     */
+    @Transactional
+    public List<Map<String, Object>> getPlayerRankings(String scope, String scopeValue) {
+        String normalizedScope = scope == null ? "GLOBAL" : scope.trim().toUpperCase(java.util.Locale.ROOT);
+        List<com.mvpiq.model.Ranking> rankings;
+        if ("GLOBAL".equals(normalizedScope)) {
+            rankings = rankingRepository.findGlobalRanking();
+        } else if ("ROLE".equals(normalizedScope)) {
+            String normalizedValue = scopeValue == null ? "" : scopeValue.trim().toUpperCase(java.util.Locale.ROOT);
+            if (normalizedValue.isEmpty() || normalizedValue.length() > 50) {
+                throw new BadRequestException("A valid scopeValue is required for ROLE rankings");
+            }
+            rankings = rankingRepository.findByRoleCode(normalizedValue);
+        } else {
+            throw new BadRequestException("Unsupported ranking scope");
+        }
+
+        return rankings.stream()
+                .filter(ranking -> ranking.getPlayer() != null
+                        && ranking.getPlayer().getId() != null)
+                .map(ranking -> {
+                    Map<String, Object> item = new java.util.LinkedHashMap<>();
+                    item.put("id", ranking.getId());
+                    item.put("playerId", ranking.getPlayer().getId());
+                    String displayName = ranking.getPlayer().getDisplayName();
+                    item.put("playerName", displayName == null || displayName.isBlank()
+                            ? "Atleta" : displayName.trim());
+                    item.put("roleCode", "PLAYER");
+                    item.put("score", ranking.getScore());
+                    item.put("rankPosition", ranking.getRankPosition());
+                    item.put("seasonYear", ranking.getSeasonYear());
+                    return item;
+                })
+                .toList();
     }
 
     private String safeDisplayName(Player player) {
