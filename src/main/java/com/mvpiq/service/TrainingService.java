@@ -21,6 +21,7 @@ import java.time.DayOfWeek;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 import com.mvpiq.model.TrainingProgram;
+import com.mvpiq.model.User;
 import com.mvpiq.model.TrainingSession;
 import com.mvpiq.repositories.AthletePointsRepository;
 import com.mvpiq.repositories.TrainingProgramRepository;
