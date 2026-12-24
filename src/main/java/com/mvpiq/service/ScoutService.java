@@ -4,6 +4,10 @@ import com.mvpiq.model.ScoutSavedFilter;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.ScoutSavedFilterRepository;
 import com.mvpiq.repositories.UserRepository;
+import com.mvpiq.repositories.PlayerRepository;
+import com.mvpiq.model.Player;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -25,6 +29,9 @@ public class ScoutService {
 
     @Inject
     UserRepository userRepository;
+
+    @Inject
+    PlayerRepository playerRepository;
 
     @Transactional
     public ScoutSavedFilter createSavedFilter(UUID scoutId, String name, Map<String, Object> filterJson) {
@@ -95,64 +102,65 @@ public class ScoutService {
         return scoutSavedFilterRepository.findByNameContaining(scoutId, name);
     }
 
-    /**
-     * Search players based on filter criteria
-     */
+    /** Search only player profiles whose owners explicitly enabled public visibility. */
+    @Transactional
     public List<Map<String, Object>> searchPlayers(Map<String, Object> filters) {
-        log.info("Searching players with filters: {}", filters);
-        
-        // Build dynamic query based on filters
-        StringBuilder query = new StringBuilder("SELECT p FROM Player p WHERE 1=1");
-        
-        if (filters.containsKey("country")) {
-            query.append(" AND p.country = :country");
+        Map<String, Object> safeFilters = filters == null ? Map.of() : filters;
+        String term = readFilter(safeFilters, "query", 80);
+        String level = readFilter(safeFilters, "level", 50);
+        String position = readFilter(safeFilters, "position", 20);
+        int limit = 30;
+        Object requestedLimit = safeFilters.get("limit");
+        if (requestedLimit instanceof Number number) {
+            limit = Math.max(1, Math.min(number.intValue(), 50));
         }
-        if (filters.containsKey("level")) {
-            query.append(" AND p.level = :level");
-        }
-        if (filters.containsKey("mainPosition")) {
-            query.append(" AND p.mainPosition = :mainPosition");
-        }
-        if (filters.containsKey("minAge")) {
-            query.append(" AND p.approximateAge >= :minAge");
-        }
-        if (filters.containsKey("maxAge")) {
-            query.append(" AND p.approximateAge <= :maxAge");
-        }
-        if (filters.containsKey("minHeight")) {
-            query.append(" AND p.heightCm >= :minHeight");
-        }
-        if (filters.containsKey("maxHeight")) {
-            query.append(" AND p.heightCm <= :maxHeight");
-        }
-        if (filters.containsKey("publicProfile")) {
-            query.append(" AND p.publicProfile = :publicProfile");
-        }
-        
-        // Execute query with parameters
-        // Note: This is a simplified implementation. In a real scenario, you would use
-        // Criteria API or a more sophisticated query builder
-        
-        return List.of(); // Placeholder - implement actual query execution
+
+        return playerRepository.searchPublicProfiles(term, level, position, limit).stream()
+                .map(this::toPublicPlayerSummary)
+                .toList();
     }
 
-    /**
-     * Get player rankings for scouting purposes
-     */
-    public List<Map<String, Object>> getPlayerRankings(String scope, String scopeValue) {
-        log.info("Getting player rankings for scope: {}, value: {}", scope, scopeValue);
-        
-        // Implement ranking logic based on scope (GLOBAL, NATIONAL, AGE, ROLE, etc.)
-        return List.of(); // Placeholder - implement actual ranking logic
-    }
-
-    /**
-     * Get player detailed profile for scouting
-     */
+    /** Returns a minimal public profile; private athlete measurements and contact data are excluded. */
+    @Transactional
     public Optional<Map<String, Object>> getPlayerScoutProfile(UUID playerId) {
-        log.info("Getting scout profile for player: {}", playerId);
-        
-        // Implement comprehensive player profile for scouting
-        return Optional.empty(); // Placeholder - implement actual profile logic
+        return playerRepository.findPublicProfile(playerId).map(this::toPublicPlayerProfile);
     }
+
+    private String readFilter(Map<String, Object> filters, String key, int maxLength) {
+        Object value = filters.get(key);
+        if (value == null) return null;
+        if (!(value instanceof String text)) {
+            throw new BadRequestException("Invalid filter: " + key);
+        }
+        String normalized = text.trim();
+        if (normalized.length() > maxLength) {
+            throw new BadRequestException("Filter too long: " + key);
+        }
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    private Map<String, Object> toPublicPlayerSummary(Player player) {
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("playerId", player.getId());
+        result.put("displayName", safeDisplayName(player));
+        result.put("avatarUrl", player.getAvatarUrl());
+        result.put("bio", player.getBio());
+        result.put("level", player.getLevel());
+        result.put("position", player.getPreferredPosition() != null
+                ? player.getPreferredPosition().getLabel() : null);
+        result.put("verified", Boolean.TRUE.equals(player.getVerified()));
+        return result;
+    }
+
+    private Map<String, Object> toPublicPlayerProfile(Player player) {
+        Map<String, Object> result = toPublicPlayerSummary(player);
+        result.put("publicProfile", true);
+        return result;
+    }
+
+    private String safeDisplayName(Player player) {
+        String displayName = player.getDisplayName();
+        return displayName == null || displayName.isBlank() ? "Atleta" : displayName.trim();
+    }
+
 }
