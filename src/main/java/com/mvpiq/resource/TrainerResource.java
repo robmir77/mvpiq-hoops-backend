@@ -151,6 +151,7 @@ public class TrainerResource {
 
     @GET
     @Path("/follow/check")
+    @Transactional
     public Response isFollowingPlayer(@QueryParam("trainerId") UUID trainerId, @QueryParam("playerId") UUID playerId) {
         trainerId = requireTrainer(trainerId);
         try {
