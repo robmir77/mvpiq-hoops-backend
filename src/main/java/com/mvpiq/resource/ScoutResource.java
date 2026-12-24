@@ -20,7 +20,6 @@ import java.util.UUID;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Slf4j
-@RolesAllowed({"SCOUT", "ADMIN"})
 public class ScoutResource {
 
     @Inject
@@ -29,6 +28,7 @@ public class ScoutResource {
     @Inject
     RoleBasedSecurityService securityService;
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @POST
     @Path("/filters")
     public Response createSavedFilter(Map<String, Object> request) {
@@ -52,6 +52,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @PUT
     @Path("/filters/{id}")
     public Response updateSavedFilter(@PathParam("id") UUID id, Map<String, Object> request) {
@@ -73,6 +74,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @DELETE
     @Path("/filters/{id}")
     public Response deleteSavedFilter(@PathParam("id") UUID id) {
@@ -90,6 +92,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @GET
     @Path("/filters/{id}")
     public Response getSavedFilter(@PathParam("id") UUID id) {
@@ -113,6 +116,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @GET
     @Path("/filters/scout/{scoutId}")
     public Response getScoutSavedFilters(@PathParam("scoutId") UUID scoutId) {
@@ -128,6 +132,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @GET
     @Path("/filters/search")
     public Response searchSavedFilters(@QueryParam("scoutId") UUID scoutId, @QueryParam("name") String name) {
@@ -143,6 +148,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "TRAINER", "ADMIN"})
     @POST
     @Path("/search")
     public Response searchPlayers(Map<String, Object> filters) {
@@ -158,6 +164,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "ADMIN"})
     @GET
     @Path("/rankings")
     public Response getPlayerRankings(@QueryParam("scope") String scope, @QueryParam("scopeValue") String scopeValue) {
@@ -172,6 +179,7 @@ public class ScoutResource {
         }
     }
 
+    @RolesAllowed({"SCOUT", "TRAINER", "ADMIN"})
     @GET
     @Path("/players/{playerId}/profile")
     public Response getPlayerScoutProfile(@PathParam("playerId") UUID playerId) {
