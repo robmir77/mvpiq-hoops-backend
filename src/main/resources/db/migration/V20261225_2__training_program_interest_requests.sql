@@ -1,7 +1,5 @@
 -- Trainer/athlete interest requests for publicly published training programs.
 -- Applying this migration is a separate Validation database operation.
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS training_program_interest_requests (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     training_program_id UUID NOT NULL REFERENCES training_programs(id) ON DELETE CASCADE,
@@ -28,4 +26,3 @@ CREATE INDEX IF NOT EXISTS idx_training_program_interest_trainer
 CREATE INDEX IF NOT EXISTS idx_training_program_interest_athlete
     ON training_program_interest_requests (athlete_user_id, created_at DESC);
 
-COMMIT;
