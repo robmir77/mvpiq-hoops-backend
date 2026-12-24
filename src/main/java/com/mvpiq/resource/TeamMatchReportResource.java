@@ -145,7 +145,7 @@ public class TeamMatchReportResource {
             default -> throw new BadRequestException("Only PDF, JPEG or PNG files are supported");
         }
         String originalName = form.originalFileName == null ? "referto." + extension : form.originalFileName;
-        originalName = originalName.replace('\\\\', '/');
+        originalName = originalName.replace('\\', '/');
         originalName = originalName.substring(originalName.lastIndexOf('/') + 1).trim();
         if (originalName.isBlank()) originalName = "referto." + extension;
         if (originalName.length() > 255) originalName = originalName.substring(originalName.length() - 255);

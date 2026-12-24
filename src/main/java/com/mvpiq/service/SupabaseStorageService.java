@@ -172,9 +172,9 @@ public class SupabaseStorageService {
         if (found.statusCode() != 404) {
             throw new IllegalStateException("Unable to inspect private report bucket: HTTP " + found.statusCode());
         }
-        String body = "{\\"id\\":\\"" + matchReportsBucket + "\\",\\"name\\":\\""
-                + matchReportsBucket + "\\",\\"public\\":false,\\"file_size_limit\\":10485760,"
-                + "\\"allowed_mime_types\\":[\\"application/pdf\\",\\"image/jpeg\\",\\"image/png\\"]}";
+        String body = "{\"id\":\"" + matchReportsBucket + "\",\"name\":\""
+                + matchReportsBucket + "\",\"public\":false,\"file_size_limit\":10485760,"
+                + "\"allowed_mime_types\":[\"application/pdf\",\"image/jpeg\",\"image/png\"]}";
         HttpRequest create = authorizedRequest(supabaseUrl + "/storage/v1/bucket")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
