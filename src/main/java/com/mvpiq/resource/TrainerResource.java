@@ -52,6 +52,15 @@ public class TrainerResource {
         return Response.ok(trainingService.getTrainerProgramViews(authenticatedTrainerId)).build();
     }
 
+    /** Lists assignments issued by this trainer; assignments without current consent are omitted. */
+    @GET
+    @Path("/{trainerId}/assignments")
+    @Transactional
+    public Response getTrainerAssignments(@PathParam("trainerId") UUID trainerId) {
+        UUID authenticatedTrainerId = requireTrainer(trainerId);
+        return Response.ok(trainingService.getTrainerAssignments(authenticatedTrainerId)).build();
+    }
+
     @POST
     @Path("/follow")
     @Transactional
