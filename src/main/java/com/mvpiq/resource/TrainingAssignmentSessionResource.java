@@ -98,6 +98,7 @@ public class TrainingAssignmentSessionResource {
                              TrainingAssignmentSessionCompletionDTO request) {
         TrainingProgramAssignment assignment = getAssignment(assignmentId);
         requireAthleteOwner(assignment);
+        requireActiveAssignment(assignment);
         TrainingAssignmentSession session = getSession(assignmentId, sessionId);
         if (!"IN_PROGRESS".equals(session.getStatus())) throw new ClientErrorException("Only in-progress sessions can be completed", Response.Status.CONFLICT);
         if (request == null) throw new BadRequestException("Completion details are required");
@@ -167,8 +168,10 @@ public class TrainingAssignmentSessionResource {
     }
     private void validate(TrainingAssignmentSessionRequestDTO request, boolean creating) {
         if (request == null) throw new BadRequestException("Request body is required");
-        if (creating && (request.getTitle() == null || request.getTitle().isBlank() || request.getScheduledAt() == null))
-            throw new BadRequestException("Title and scheduled date/time are required");
+        if (creating && (request.getTitle() == null || request.getTitle().isBlank()
+                || request.getScheduledAt() == null || request.getWeekNumber() == null
+                || request.getSessionNumber() == null))
+            throw new BadRequestException("Title, week, session number and scheduled date/time are required");
         if (request.getTitle() != null && (request.getTitle().isBlank() || request.getTitle().trim().length() > 200))
             throw new BadRequestException("Title must contain 1 to 200 characters");
         if (request.getWeekNumber() != null && (request.getWeekNumber() < 1 || request.getWeekNumber() > 12))
