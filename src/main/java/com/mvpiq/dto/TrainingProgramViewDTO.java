@@ -20,7 +20,6 @@ import java.util.UUID;
 @AllArgsConstructor
 public class TrainingProgramViewDTO {
     private UUID id;
-    private UUID ownerId;
     private String title;
     private String description;
     private Object programJson;
