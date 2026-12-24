@@ -11,6 +11,7 @@ import com.mvpiq.model.User;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.security.AthleteDataAccessPolicy;
 import com.mvpiq.service.TrainerService;
+import com.mvpiq.service.TrainingService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -34,10 +35,22 @@ public class TrainerResource {
     TrainerService trainerService;
 
     @Inject
+    TrainingService trainingService;
+
+    @Inject
     RoleBasedSecurityService securityService;
 
     @Inject
     AthleteDataAccessPolicy athleteDataAccessPolicy;
+
+    /** Lists only programs authored by the authenticated trainer. */
+    @GET
+    @Path("/{trainerId}/programs")
+    @Transactional
+    public Response getTrainerPrograms(@PathParam("trainerId") UUID trainerId) {
+        UUID authenticatedTrainerId = requireTrainer(trainerId);
+        return Response.ok(trainingService.getTrainerProgramViews(authenticatedTrainerId)).build();
+    }
 
     @POST
     @Path("/follow")
