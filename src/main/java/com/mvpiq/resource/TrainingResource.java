@@ -145,6 +145,7 @@ public class TrainingResource {
     /** Athletes can see only assignments addressed to their authenticated account. */
     @GET
     @Path("/assignments/mine")
+    @Transactional
     public Response getMyProgramAssignments() {
         UUID currentUserId = securityService.getCurrentUserId();
         if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
