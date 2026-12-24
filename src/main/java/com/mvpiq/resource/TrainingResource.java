@@ -1,6 +1,17 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.enums.UserRole;
+import com.mvpiq.enums.SourceType;
+import com.mvpiq.enums.GenerationStatus;
+import com.mvpiq.dto.TrainingProgramUpsertDTO;
+import com.mvpiq.dto.TrainingProgramViewDTO;
+import com.mvpiq.model.TrainingProgram;
+import com.mvpiq.model.User;
+import com.mvpiq.repositories.TrainingProgramRepository;
+import com.mvpiq.repositories.UserRepository;
+import jakarta.transaction.Transactional;
+import java.time.OffsetDateTime;
+import java.util.List;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.TrainingService;
 import jakarta.annotation.security.RolesAllowed;
@@ -24,11 +35,126 @@ public class TrainingResource {
     @Inject
     RoleBasedSecurityService securityService;
 
+    @Inject
+    TrainingProgramRepository programRepository;
+
+    @Inject
+    UserRepository userRepository;
+
     /** Public catalogue; private athlete sessions and statistics require authentication. */
     @GET
     @Path("/programs")
     public Response getPrograms() {
-        return Response.ok(trainingService.getPublicPrograms()).build();
+        return Response.ok(trainingService.getPublicProgramViews()).build();
+    }
+
+    /** Create a private-by-default manual program owned by the authenticated trainer. */
+    @POST
+    @Path("/programs")
+    @Transactional
+    public Response createProgram(TrainingProgramUpsertDTO request) {
+        UUID ownerId = requireTrainerOrAdmin();
+        validateProgramRequest(request, true);
+        User owner = userRepository.findById(ownerId);
+        if (owner == null) throw new NotFoundException("User not found");
+
+        OffsetDateTime now = OffsetDateTime.now();
+        boolean isPublic = Boolean.TRUE.equals(request.getIsPublic());
+        TrainingProgram program = TrainingProgram.builder()
+                .owner(owner)
+                .title(request.getTitle().trim())
+                .description(normalize(request.getDescription()))
+                .programJson(request.getProgramJson() != null ? request.getProgramJson() : java.util.Map.of("weeks", List.of()))
+                .isPublic(isPublic)
+                .createdAt(now)
+                .updatedAt(now)
+                .estimatedDurationMinutes(request.getEstimatedDurationMinutes())
+                .difficulty(normalize(request.getDifficulty()))
+                .tags(request.getTags() != null ? request.getTags().stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList() : List.of())
+                .publishedAt(isPublic ? now : null)
+                .sourceType(SourceType.MANUAL)
+                .generatedByAi(false)
+                .generationStatus(GenerationStatus.COMPLETED)
+                .build();
+        programRepository.persist(program);
+        return Response.status(Response.Status.CREATED)
+                .entity(trainingService.toProgramView(program))
+                .build();
+    }
+
+    /** Edit only a manual program owned by the current trainer (or by an administrator). */
+    @PUT
+    @Path("/programs/{programId}")
+    @Transactional
+    public Response updateProgram(@PathParam("programId") UUID programId, TrainingProgramUpsertDTO request) {
+        UUID currentUserId = requireTrainerOrAdmin();
+        if (request == null) throw new BadRequestException("Request body is required");
+        TrainingProgram program = programRepository.findById(programId);
+        if (program == null) throw new NotFoundException("Training program not found");
+        if (program.getOwner() == null) throw new NotFoundException("Training program not found");
+        if (!program.getOwner().getId().equals(currentUserId) && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("You can only edit your own training programs");
+        }
+        if (program.getSourceType() != SourceType.MANUAL) {
+            throw new ForbiddenException("AI-generated programs must be adapted through the AI training workflow");
+        }
+        validateProgramRequest(request, false);
+
+        if (request.getTitle() != null) program.setTitle(request.getTitle().trim());
+        if (request.getDescription() != null) program.setDescription(normalize(request.getDescription()));
+        if (request.getProgramJson() != null) program.setProgramJson(request.getProgramJson());
+        if (request.getEstimatedDurationMinutes() != null) program.setEstimatedDurationMinutes(request.getEstimatedDurationMinutes());
+        if (request.getDifficulty() != null) program.setDifficulty(request.getDifficulty().trim().toUpperCase());
+        if (request.getTags() != null) program.setTags(request.getTags().stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList());
+        if (request.getIsPublic() != null) {
+            program.setIsPublic(request.getIsPublic());
+            program.setPublishedAt(Boolean.TRUE.equals(request.getIsPublic())
+                    ? (program.getPublishedAt() != null ? program.getPublishedAt() : OffsetDateTime.now())
+                    : null);
+        }
+        program.setUpdatedAt(OffsetDateTime.now());
+        return Response.ok(trainingService.toProgramView(program)).build();
+    }
+
+    private UUID requireTrainerOrAdmin() {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (!securityService.hasRole(UserRole.TRAINER) && !securityService.hasRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("Trainer role required");
+        }
+        return currentUserId;
+    }
+
+    private void validateProgramRequest(TrainingProgramUpsertDTO request, boolean creating) {
+        if (request == null) throw new BadRequestException("Request body is required");
+        if (creating && (request.getTitle() == null || request.getTitle().isBlank())) {
+            throw new BadRequestException("Program title is required");
+        }
+        if (request.getTitle() != null && (request.getTitle().isBlank() || request.getTitle().trim().length() > 200)) {
+            throw new BadRequestException("Program title must contain 1 to 200 characters");
+        }
+        if (request.getEstimatedDurationMinutes() != null
+                && (request.getEstimatedDurationMinutes() < 1 || request.getEstimatedDurationMinutes() > 1440)) {
+            throw new BadRequestException("Estimated duration must be between 1 and 1440 minutes");
+        }
+        if (request.getDifficulty() != null
+                && !List.of("BEGINNER", "INTERMEDIATE", "ADVANCED").contains(request.getDifficulty().trim().toUpperCase())) {
+            throw new BadRequestException("Difficulty must be BEGINNER, INTERMEDIATE or ADVANCED");
+        }
+        if (request.getTags() != null) {
+            if (request.getTags().size() > 20 || request.getTags().stream().anyMatch(tag -> tag == null || tag.trim().isEmpty() || tag.trim().length() > 40)) {
+                throw new BadRequestException("A maximum of 20 non-empty tags of up to 40 characters is allowed");
+            }
+        }
+        if (request.getProgramJson() != null
+                && !(request.getProgramJson() instanceof java.util.Map<?, ?>)
+                && !(request.getProgramJson() instanceof List<?>)) {
+            throw new BadRequestException("Program structure must be a JSON object or array");
+        }
+    }
+
+    private String normalize(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     @GET
