@@ -85,8 +85,13 @@ public class TeamMatchCallupResource {
         if (!(rawPlayers instanceof List<?> selected)) throw new BadRequestException("players must be an array");
 
         List<TeamMatchCallupPlayer> current = players.find("callup.id = ?1", callup.getId()).list();
+        Map<UUID, TeamMatchCallupPlayer> currentByMembership = new HashMap<>();
+        for (TeamMatchCallupPlayer existing : current) {
+            currentByMembership.put(existing.getTeamMembership().getId(), existing);
+        }
+
         Set<UUID> requestedIds = new LinkedHashSet<>();
-        List<TeamMatchCallupPlayer> replacement = new ArrayList<>();
+        List<TeamMatchCallupPlayer> additions = new ArrayList<>();
         for (Object item : selected) {
             if (!(item instanceof Map<?, ?> entry)) throw new BadRequestException("Each player must be an object");
             UUID membershipId = uuid(entry.get("membershipId"), "membershipId");
@@ -99,12 +104,23 @@ public class TeamMatchCallupResource {
             }
             String lineupRole = entry.get("lineupRole") == null ? "UNASSIGNED" : entry.get("lineupRole").toString().toUpperCase(Locale.ROOT);
             if (!LINEUP_ROLES.contains(lineupRole)) throw new BadRequestException("lineupRole must be UNASSIGNED, STARTER or SUBSTITUTE");
-            replacement.add(TeamMatchCallupPlayer.builder().callup(callup).teamMembership(membership)
-                    .lineupRole(lineupRole).responseStatus("PENDING").build());
+
+            TeamMatchCallupPlayer existing = currentByMembership.get(membershipId);
+            if (existing != null) {
+                // Keep the existing row (and any response metadata) instead of violating
+                // uq_callup_player_membership by inserting the same membership again.
+                existing.setLineupRole(lineupRole);
+            } else {
+                additions.add(TeamMatchCallupPlayer.builder().callup(callup).teamMembership(membership)
+                        .lineupRole(lineupRole).responseStatus("PENDING").build());
+            }
         }
-        current.forEach(players::delete);
-        replacement.forEach(players::persist);
-        audit(callup, actorId, "DRAFT_UPDATED", "DRAFT", "DRAFT", "{\"selectedPlayers\":" + replacement.size() + "}");
+
+        current.stream()
+                .filter(existing -> !requestedIds.contains(existing.getTeamMembership().getId()))
+                .forEach(players::delete);
+        additions.forEach(players::persist);
+        audit(callup, actorId, "DRAFT_UPDATED", "DRAFT", "DRAFT", "{\"selectedPlayers\":" + requestedIds.size() + "}");
         return Response.ok(view(callup)).build();
     }
 
