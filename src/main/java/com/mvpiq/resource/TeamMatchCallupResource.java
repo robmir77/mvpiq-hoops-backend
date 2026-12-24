@@ -42,7 +42,10 @@ public class TeamMatchCallupResource {
         requireTeamMember(team, actorId);
         TeamMatch match = requireMatch(teamId, matchId);
         TeamMatchCallup callup = callups.find("teamMatch.id = ?1", matchId).firstResult();
-        return Response.ok(callup == null ? emptyView(match) : view(callup)).build();
+        if (callup == null || ("DRAFT".equals(callup.getStatus()) && !isTeamManager(team, actorId))) {
+            return Response.ok(emptyView(match)).build();
+        }
+        return Response.ok(view(callup)).build();
     }
 
     @POST
@@ -195,17 +198,20 @@ public class TeamMatchCallupResource {
     }
 
     private void requireTeamManager(Team team, UUID userId) {
-        if (security.hasRole(UserRole.ADMIN)) return;
+        if (!isTeamManager(team, userId)) throw new ForbiddenException("Team manager or trainer required");
+    }
+
+    private boolean isTeamManager(Team team, UUID userId) {
+        if (security.hasRole(UserRole.ADMIN)) return true;
         OrganizationMembership orgMembership = organizationMemberships.find(
                 "organization.id = ?1 and user.id = ?2 and status = 'ACTIVE'",
                 team.getOrganization().getId(), userId).firstResult();
         if (orgMembership != null && isCurrent(orgMembership.getStartsAt(), orgMembership.getEndsAt())
-                && Set.of("OWNER", "ADMIN").contains(orgMembership.getMembershipRole())) return;
+                && Set.of("OWNER", "ADMIN").contains(orgMembership.getMembershipRole())) return true;
         TeamMembership teamMembership = teamMemberships.find(
                 "team.id = ?1 and user.id = ?2 and status = 'ACTIVE'", team.getId(), userId).firstResult();
-        if (teamMembership != null && isCurrent(teamMembership.getStartsAt(), teamMembership.getEndsAt())
-                && "TRAINER".equals(teamMembership.getMembershipRole())) return;
-        throw new ForbiddenException("Team manager or trainer required");
+        return teamMembership != null && isCurrent(teamMembership.getStartsAt(), teamMembership.getEndsAt())
+                && "TRAINER".equals(teamMembership.getMembershipRole());
     }
 
     private boolean isCurrent(OffsetDateTime startsAt, OffsetDateTime endsAt) {
