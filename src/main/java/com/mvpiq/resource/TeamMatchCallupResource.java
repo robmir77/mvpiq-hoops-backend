@@ -4,6 +4,8 @@ import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.*;
 import com.mvpiq.repositories.*;
 import com.mvpiq.security.RoleBasedSecurityService;
+import com.mvpiq.enums.NotificationType;
+import com.mvpiq.service.notification.NotificationService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -30,6 +32,7 @@ public class TeamMatchCallupResource {
     @Inject OrganizationMembershipRepository organizationMemberships;
     @Inject UserRepository users;
     @Inject RoleBasedSecurityService security;
+    @Inject NotificationService notificationService;
 
     @GET
     @Transactional
@@ -113,6 +116,22 @@ public class TeamMatchCallupResource {
         callup.setStatus("PUBLISHED");
         callup.setPublishedBy(actor);
         callup.setPublishedAt(OffsetDateTime.now());
+        String matchDate = callup.getTeamMatch().getStartsAt().toString();
+        for (TeamMatchCallupPlayer player : players.find("callup.id = ?1", callup.getId()).list()) {
+            notificationService.createNotificationWithoutPush(
+                    player.getTeamMembership().getUser().getId(),
+                    "Nuova convocazione",
+                    "Sei stato convocato per la partita " + callup.getTeamMatch().getOpponentName() + " (" + matchDate + ").",
+                    NotificationType.TEAM_MATCH_CALLUP,
+                    Map.of(
+                            "type", "TEAM_MATCH_CALLUP",
+                            "action", "OPEN_TEAM_MATCH_CALLUP",
+                            "teamId", teamId.toString(),
+                            "matchId", matchId.toString(),
+                            "callupId", callup.getId().toString()
+                    )
+            );
+        }
         return Response.ok(view(callup)).build();
     }
 
