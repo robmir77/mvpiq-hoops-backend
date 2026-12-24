@@ -112,11 +112,15 @@ class TeamMatchResourceTest {
         Organization organization = Organization.builder().id(UUID.randomUUID()).status("ACTIVE").build();
         Team team = Team.builder().id(teamId).organization(organization).status("ACTIVE").build();
         @SuppressWarnings("unchecked")
+        PanacheQuery<TeamMembership> teamMembershipQuery = mock(PanacheQuery.class);
+        @SuppressWarnings("unchecked")
         PanacheQuery<com.mvpiq.model.OrganizationMembership> membershipQuery = mock(PanacheQuery.class);
 
         when(resource.security.getCurrentUserId()).thenReturn(actorId);
         when(resource.security.hasRole(UserRole.ADMIN)).thenReturn(false);
         when(resource.teams.findById(teamId)).thenReturn(team);
+        doReturn(teamMembershipQuery).when(resource.teamMemberships).find(anyString(), any(Object[].class));
+        when(teamMembershipQuery.firstResult()).thenReturn(null);
         doReturn(membershipQuery).when(resource.organizationMemberships).find(anyString(), any(Object[].class));
         when(membershipQuery.firstResult()).thenReturn(null);
 
