@@ -5,6 +5,8 @@ import com.mvpiq.enums.SourceType;
 import com.mvpiq.enums.GenerationStatus;
 import com.mvpiq.dto.TrainingProgramUpsertDTO;
 import com.mvpiq.dto.TrainingProgramViewDTO;
+import com.mvpiq.dto.TrainingProgramAssignmentRequestDTO;
+import com.mvpiq.dto.TrainingProgramAssignmentStatusDTO;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.TrainingProgramRepository;
@@ -114,6 +116,62 @@ public class TrainingResource {
         }
         program.setUpdatedAt(OffsetDateTime.now());
         return Response.ok(trainingService.toProgramView(program)).build();
+    }
+
+    /** Assign an owned program to an athlete with an active trainer assignment and current consent. */
+    @POST
+    @Path("/programs/{programId}/assignments")
+    @Transactional
+    public Response assignProgram(@PathParam("programId") UUID programId, TrainingProgramAssignmentRequestDTO request) {
+        UUID trainerId = requireTrainerOrAdmin();
+        if (request == null || request.getAthleteId() == null) {
+            throw new BadRequestException("Athlete ID is required");
+        }
+        try {
+            var assignment = trainingService.assignProgram(
+                    trainerId, programId, request.getAthleteId(),
+                    request.getStartsAt(), request.getTargetEndAt(), request.getNotes());
+            return Response.status(Response.Status.CREATED).entity(assignment).build();
+        } catch (SecurityException e) {
+            throw new ForbiddenException(e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new jakarta.ws.rs.ClientErrorException(e.getMessage(), Response.Status.CONFLICT);
+        } catch (IllegalArgumentException e) {
+            if ("Training program not found".equals(e.getMessage())) throw new NotFoundException(e.getMessage());
+            throw new BadRequestException(e.getMessage());
+        }
+    }
+
+    /** Athletes can see only assignments addressed to their authenticated account. */
+    @GET
+    @Path("/assignments/mine")
+    public Response getMyProgramAssignments() {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        return Response.ok(trainingService.getAthleteAssignments(currentUserId)).build();
+    }
+
+    /** Athlete progress and trainer cancellation are the only non-admin transitions. */
+    @PATCH
+    @Path("/assignments/{assignmentId}/status")
+    @Transactional
+    public Response updateAssignmentStatus(@PathParam("assignmentId") UUID assignmentId,
+                                           TrainingProgramAssignmentStatusDTO request) {
+        UUID currentUserId = securityService.getCurrentUserId();
+        if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
+        if (request == null || request.getStatus() == null) throw new BadRequestException("Status is required");
+        try {
+            var assignment = trainingService.updateAssignmentStatus(
+                    currentUserId, securityService.hasRole(UserRole.ADMIN), assignmentId, request.getStatus());
+            return Response.ok(assignment).build();
+        } catch (SecurityException e) {
+            throw new ForbiddenException(e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new BadRequestException(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            if ("Training assignment not found".equals(e.getMessage())) throw new NotFoundException(e.getMessage());
+            throw new BadRequestException(e.getMessage());
+        }
     }
 
     private UUID requireTrainerOrAdmin() {
