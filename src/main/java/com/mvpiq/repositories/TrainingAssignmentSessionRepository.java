@@ -8,6 +8,10 @@ import java.util.UUID;
 
 @ApplicationScoped
 public class TrainingAssignmentSessionRepository implements PanacheRepositoryBase<TrainingAssignmentSession, UUID> {
+    public List<TrainingAssignmentSession> findCompletedByAthlete(UUID athleteId) {
+        return list("assignment.athlete.id = ?1 AND status = 'COMPLETED' ORDER BY completedAt DESC", athleteId);
+    }
+
     public List<TrainingAssignmentSession> findByAssignment(UUID assignmentId) {
         return list("assignment.id = ?1 ORDER BY scheduledAt ASC, weekNumber ASC, sessionNumber ASC", assignmentId);
     }

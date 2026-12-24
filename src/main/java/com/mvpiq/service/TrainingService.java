@@ -4,6 +4,8 @@ import com.mvpiq.model.AthletePoints;
 import com.mvpiq.dto.TrainingProgramViewDTO;
 import com.mvpiq.dto.TrainingProgramAssignmentViewDTO;
 import com.mvpiq.model.TrainingProgramAssignment;
+import com.mvpiq.model.TrainingAssignmentSession;
+import com.mvpiq.repositories.TrainingAssignmentSessionRepository;
 import com.mvpiq.repositories.TrainingProgramAssignmentRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.AthleteDataAccessPolicy;
@@ -34,6 +36,9 @@ public class TrainingService {
 
     @Inject
     TrainingProgramAssignmentRepository assignmentRepository;
+
+    @Inject
+    TrainingAssignmentSessionRepository assignmentSessionRepository;
 
     @Inject
     UserRepository userRepository;
@@ -199,15 +204,20 @@ public class TrainingService {
 
     public Map<String, Object> getUserStats(UUID userId) {
 
-        long sessions = sessionRepository.countByUser(userId);
+        long legacySessions = sessionRepository.countByUser(userId);
 
         List<TrainingSession> sessionList = sessionRepository.findByUser(userId);
+        List<TrainingAssignmentSession> completedProgramSessions = assignmentSessionRepository.findCompletedByAthlete(userId);
+        int programSessionMinutes = completedProgramSessions.stream()
+                .map(s -> Optional.ofNullable(s.getActualDurationMinutes()).orElse(0))
+                .reduce(0, Integer::sum);
 
         int totalSeconds = sessionList.stream()
                 .map(s -> Optional.ofNullable(s.getDurationSeconds()).orElse(0))
                 .reduce(0, Integer::sum);
 
-        int minutes = totalSeconds / 60;
+        int minutes = (totalSeconds / 60) + programSessionMinutes;
+        long sessions = legacySessions + completedProgramSessions.size();
 
         Optional<AthletePoints> pointsOpt = pointsRepository.findByPlayer(userId);
         long totalPoints = pointsOpt.map(AthletePoints::getTotalPoints).orElse(0L);
@@ -216,6 +226,8 @@ public class TrainingService {
         stats.put("sessions", sessions);
         stats.put("minutes", minutes);
         stats.put("points", totalPoints);
+        stats.put("programSessions", completedProgramSessions.size());
+        stats.put("programMinutes", programSessionMinutes);
 
         return stats;
     }
