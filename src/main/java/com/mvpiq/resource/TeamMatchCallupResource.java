@@ -164,12 +164,15 @@ public class TeamMatchCallupResource {
 
     private void requireTeamMember(Team team, UUID userId) {
         if (security.hasRole(UserRole.ADMIN)) return;
-        OrganizationMembership membership = organizationMemberships.find(
+        TeamMembership teamMembership = teamMemberships.find(
+                "team.id = ?1 and user.id = ?2 and status = 'ACTIVE'", team.getId(), userId).firstResult();
+        if (teamMembership != null && isCurrent(teamMembership.getStartsAt(), teamMembership.getEndsAt())) return;
+        OrganizationMembership organizationMembership = organizationMemberships.find(
                 "organization.id = ?1 and user.id = ?2 and status = 'ACTIVE'",
                 team.getOrganization().getId(), userId).firstResult();
-        if (membership == null || !isCurrent(membership.getStartsAt(), membership.getEndsAt())) {
-            throw new ForbiddenException("Active organization membership required");
-        }
+        if (organizationMembership != null && isCurrent(organizationMembership.getStartsAt(), organizationMembership.getEndsAt())
+                && Set.of("OWNER", "ADMIN").contains(organizationMembership.getMembershipRole())) return;
+        throw new ForbiddenException("Active team membership required");
     }
 
     private void requireTeamManager(Team team, UUID userId) {
