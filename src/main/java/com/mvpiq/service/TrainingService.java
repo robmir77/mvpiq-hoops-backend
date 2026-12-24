@@ -2,6 +2,13 @@ package com.mvpiq.service;
 
 import com.mvpiq.model.AthletePoints;
 import com.mvpiq.dto.TrainingProgramViewDTO;
+import com.mvpiq.dto.TrainingProgramAssignmentViewDTO;
+import com.mvpiq.model.TrainingProgramAssignment;
+import com.mvpiq.repositories.TrainingProgramAssignmentRepository;
+import com.mvpiq.repositories.UserRepository;
+import com.mvpiq.security.AthleteDataAccessPolicy;
+import jakarta.transaction.Transactional;
+import java.time.OffsetDateTime;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.model.TrainingSession;
 import com.mvpiq.repositories.AthletePointsRepository;
@@ -23,6 +30,15 @@ public class TrainingService {
 
     @Inject
     AthletePointsRepository pointsRepository;
+
+    @Inject
+    TrainingProgramAssignmentRepository assignmentRepository;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    AthleteDataAccessPolicy athleteDataAccessPolicy;
 
     public List<TrainingProgram> getPublicPrograms() {
         return programRepository.findPublicPrograms();
@@ -59,6 +75,110 @@ public class TrainingService {
                 .generatedByAi(program.getGeneratedByAi())
                 .generationStatus(program.getGenerationStatus() != null ? program.getGenerationStatus().name() : null)
                 .publishedAt(program.getPublishedAt())
+                .build();
+    }
+
+    @Transactional
+    public TrainingProgramAssignmentViewDTO assignProgram(UUID trainerId, UUID programId, UUID athleteId,
+                                                          OffsetDateTime startsAt, OffsetDateTime targetEndAt, String notes) {
+        TrainingProgram program = programRepository.findById(programId);
+        if (program == null || program.getOwner() == null || !trainerId.equals(program.getOwner().getId())) {
+            throw new IllegalArgumentException("Training program not found");
+        }
+        if (!athleteDataAccessPolicy.canTrainerAccess(trainerId, athleteId)) {
+            throw new SecurityException("An active trainer assignment and current athlete consent are required");
+        }
+        if (assignmentRepository.existsActive(programId, athleteId)) {
+            throw new IllegalStateException("This program is already assigned to the athlete");
+        }
+        if (startsAt != null && targetEndAt != null && targetEndAt.isBefore(startsAt)) {
+            throw new IllegalArgumentException("Target end date cannot be before the start date");
+        }
+        if (notes != null && notes.length() > 2000) {
+            throw new IllegalArgumentException("Assignment notes cannot exceed 2000 characters");
+        }
+        var trainer = userRepository.findById(trainerId);
+        var athlete = userRepository.findById(athleteId);
+        if (trainer == null || athlete == null) throw new IllegalArgumentException("Trainer or athlete not found");
+
+        TrainingProgramAssignment assignment = TrainingProgramAssignment.builder()
+                .program(program)
+                .trainer(trainer)
+                .athlete(athlete)
+                .status("ASSIGNED")
+                .startsAt(startsAt)
+                .targetEndAt(targetEndAt)
+                .notes(notes == null || notes.isBlank() ? null : notes.trim())
+                .createdAt(OffsetDateTime.now())
+                .updatedAt(OffsetDateTime.now())
+                .build();
+        assignmentRepository.persist(assignment);
+        return toAssignmentView(assignment);
+    }
+
+    public List<TrainingProgramAssignmentViewDTO> getTrainerAssignments(UUID trainerId) {
+        return assignmentRepository.findByTrainer(trainerId).stream()
+                .filter(assignment -> athleteDataAccessPolicy.canTrainerAccess(trainerId, assignment.getAthlete().getId()))
+                .map(this::toAssignmentView)
+                .toList();
+    }
+
+    public List<TrainingProgramAssignmentViewDTO> getAthleteAssignments(UUID athleteId) {
+        return assignmentRepository.findByAthlete(athleteId).stream().map(this::toAssignmentView).toList();
+    }
+
+    @Transactional
+    public TrainingProgramAssignmentViewDTO updateAssignmentStatus(UUID currentUserId, boolean isAdmin,
+                                                                   UUID assignmentId, String requestedStatus) {
+        TrainingProgramAssignment assignment = assignmentRepository.findById(assignmentId);
+        if (assignment == null) throw new IllegalArgumentException("Training assignment not found");
+        String currentStatus = assignment.getStatus();
+        String nextStatus = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase();
+
+        boolean athleteAction = currentUserId.equals(assignment.getAthlete().getId());
+        boolean trainerAction = currentUserId.equals(assignment.getTrainer().getId());
+        if (!isAdmin && !athleteAction && !trainerAction) throw new SecurityException("You cannot update this assignment");
+
+        if (athleteAction && !isAdmin) {
+            if (!List.of("IN_PROGRESS", "COMPLETED").contains(nextStatus)) {
+                throw new SecurityException("Athletes can only start or complete an assigned program");
+            }
+            if (("ASSIGNED".equals(currentStatus) && !"IN_PROGRESS".equals(nextStatus))
+                    || ("IN_PROGRESS".equals(currentStatus) && !"COMPLETED".equals(nextStatus))
+                    || List.of("COMPLETED", "CANCELLED").contains(currentStatus)) {
+                throw new IllegalStateException("Invalid training assignment status transition");
+            }
+        } else if (trainerAction && !isAdmin) {
+            if (!"CANCELLED".equals(nextStatus) || List.of("COMPLETED", "CANCELLED").contains(currentStatus)) {
+                throw new SecurityException("Trainers can only cancel an active assignment");
+            }
+            if (!athleteDataAccessPolicy.canTrainerAccess(assignment.getTrainer().getId(), assignment.getAthlete().getId())) {
+                throw new SecurityException("Current athlete consent is required");
+            }
+        } else if (isAdmin && !List.of("ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED").contains(nextStatus)) {
+            throw new IllegalArgumentException("Invalid assignment status");
+        }
+
+        assignment.setStatus(nextStatus);
+        assignment.setCompletedAt("COMPLETED".equals(nextStatus) ? OffsetDateTime.now() : null);
+        assignment.setUpdatedAt(OffsetDateTime.now());
+        return toAssignmentView(assignment);
+    }
+
+    private TrainingProgramAssignmentViewDTO toAssignmentView(TrainingProgramAssignment assignment) {
+        return TrainingProgramAssignmentViewDTO.builder()
+                .id(assignment.getId())
+                .status(assignment.getStatus())
+                .startsAt(assignment.getStartsAt())
+                .targetEndAt(assignment.getTargetEndAt())
+                .completedAt(assignment.getCompletedAt())
+                .notes(assignment.getNotes())
+                .createdAt(assignment.getCreatedAt())
+                .trainerId(assignment.getTrainer() != null ? assignment.getTrainer().getId() : null)
+                .trainerDisplayName(assignment.getTrainer() != null ? assignment.getTrainer().getDisplayName() : null)
+                .athleteId(assignment.getAthlete() != null ? assignment.getAthlete().getId() : null)
+                .athleteDisplayName(assignment.getAthlete() != null ? assignment.getAthlete().getDisplayName() : null)
+                .program(assignment.getProgram() != null ? toProgramView(assignment.getProgram()) : null)
                 .build();
     }
 
