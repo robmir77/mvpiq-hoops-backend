@@ -7,6 +7,7 @@ import com.mvpiq.model.TrainingProgramAssignment;
 import com.mvpiq.repositories.TrainingProgramAssignmentRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.AthleteDataAccessPolicy;
+import com.mvpiq.service.notification.NotificationService;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import com.mvpiq.model.TrainingProgram;
@@ -39,6 +40,9 @@ public class TrainingService {
 
     @Inject
     AthleteDataAccessPolicy athleteDataAccessPolicy;
+
+    @Inject
+    NotificationService notificationService;
 
     public List<TrainingProgram> getPublicPrograms() {
         return programRepository.findPublicPrograms();
@@ -112,6 +116,8 @@ public class TrainingService {
                 .updatedAt(OffsetDateTime.now())
                 .build();
         assignmentRepository.persist(assignment);
+        notificationService.sendTrainingProgramAssignedNotification(
+                athleteId, assignment.getId(), program.getId(), program.getTitle(), trainer.getDisplayName());
         return toAssignmentView(assignment);
     }
 
