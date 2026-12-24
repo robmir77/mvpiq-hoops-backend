@@ -107,7 +107,7 @@ public class TrainerService {
         // Check if trainer exists and has trainer role
         User trainer = userRepository.findById(trainerId);
         if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus())) {
-            throw new IllegalArgumentException("Trainer not found or inactive: " + trainerId);
+            throw new jakarta.ws.rs.NotFoundException("Trainer not found");
         }
         
         // Check if user has trainer role using RBAC
@@ -115,7 +115,7 @@ public class TrainerService {
                 .anyMatch(ur -> "TRAINER".equals(ur.getRole().getCode()));
         
         if (!hasTrainerRole) {
-            throw new IllegalArgumentException("User is not a trainer: " + trainerId);
+            throw new jakarta.ws.rs.ForbiddenException("Trainer role required");
         }
         
         // A social follow is available only for player profiles explicitly made public.
@@ -124,7 +124,7 @@ public class TrainerService {
                 || athlete.getDeletedAt() != null
                 || !"ACTIVE".equals(athlete.getStatus())
                 || !Boolean.TRUE.equals(athlete.getPublicProfile())) {
-            throw new IllegalArgumentException("Public player profile not found");
+            throw new jakarta.ws.rs.NotFoundException("Public player profile not found");
         }
 
         // Make retries idempotent (e.g. a mobile client retry after a timeout).
