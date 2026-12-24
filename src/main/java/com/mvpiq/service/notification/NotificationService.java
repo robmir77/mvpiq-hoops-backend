@@ -97,6 +97,47 @@ public class NotificationService {
     }
 
     @Transactional
+    public void sendTrainingProgramInterestRequestedNotification(UUID trainerId, UUID requestId,
+                                                                  UUID programId, String programTitle,
+                                                                  String athleteName) {
+        Map<String, String> data = Map.of(
+                "type", "TRAINING_PROGRAM_INTEREST_REQUESTED",
+                "action", "OPEN_TRAINER_PROGRAM_INTERESTS",
+                "requestId", requestId.toString(),
+                "programId", programId.toString()
+        );
+        createNotificationWithoutPush(
+                trainerId,
+                "Nuova richiesta per un programma",
+                (athleteName == null || athleteName.isBlank() ? "Un atleta" : athleteName)
+                        + " è interessato al programma: " + programTitle,
+                NotificationType.TRAINING_PROGRAM_INTEREST_REQUESTED,
+                data
+        );
+    }
+
+    @Transactional
+    public void sendTrainingProgramInterestRespondedNotification(UUID athleteId, UUID requestId,
+                                                                 UUID programId, String programTitle,
+                                                                 String status) {
+        Map<String, String> data = Map.of(
+                "type", "TRAINING_PROGRAM_INTEREST_RESPONDED",
+                "action", "OPEN_PROGRAM_INTEREST_REQUESTS",
+                "requestId", requestId.toString(),
+                "programId", programId.toString(),
+                "status", status
+        );
+        createNotificationWithoutPush(
+                athleteId,
+                "Aggiornamento richiesta programma",
+                "La tua richiesta per \"" + programTitle + "\" è stata "
+                        + ("ACCEPTED".equals(status) ? "accettata dal Trainer." : "rifiutata dal Trainer."),
+                NotificationType.TRAINING_PROGRAM_INTEREST_RESPONDED,
+                data
+        );
+    }
+
+    @Transactional
     public void sendGoalAchievedNotification(UUID userId, String goalTitle) {
         Map<String, String> data = Map.of(
                 "type", "GOAL_ACHIEVED",
