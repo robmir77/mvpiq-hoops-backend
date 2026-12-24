@@ -45,6 +45,39 @@ public class TrainerService {
     @Inject
     ProgressTrackingService progressTrackingService;
 
+    /** Public trainer directory: only active users who explicitly enabled public visibility. */
+    @Transactional
+    public List<Map<String, Object>> searchPublicTrainers(String query) {
+        String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (normalized.length() > 80) {
+            throw new jakarta.ws.rs.BadRequestException("Search query is too long");
+        }
+
+        List<User> candidates = userRepository.find(
+                "publicProfile = true and deletedAt is null and status = ?1 "
+                        + "and id in (select assignment.user.id from UserRoleAssignment assignment "
+                        + "where assignment.role.code = ?2)",
+                "ACTIVE", "TRAINER").page(0, 100).list();
+
+        return candidates.stream()
+                .filter(user -> normalized.isEmpty()
+                        || (user.getDisplayName() != null && user.getDisplayName().toLowerCase(Locale.ROOT).contains(normalized))
+                        || (user.getBio() != null && user.getBio().toLowerCase(Locale.ROOT).contains(normalized)))
+                .limit(50)
+                .map(user -> {
+                    Map<String, Object> profile = new LinkedHashMap<>();
+                    profile.put("id", user.getId());
+                    profile.put("userId", user.getId());
+                    profile.put("displayName", user.getDisplayName() == null || user.getDisplayName().isBlank()
+                            ? "Trainer" : user.getDisplayName().trim());
+                    profile.put("avatarUrl", user.getAvatarUrl());
+                    profile.put("bio", user.getBio());
+                    profile.put("isVerified", Boolean.TRUE.equals(user.getVerified()));
+                    return profile;
+                })
+                .toList();
+    }
+
     @Transactional
     public TrainerFollows followPlayer(UUID trainerId, UUID playerId) {
         log.info("Trainer {} following player {}", trainerId, playerId);
