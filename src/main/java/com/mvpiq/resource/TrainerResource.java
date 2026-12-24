@@ -92,10 +92,12 @@ public class TrainerResource {
             TrainerFollows follow = trainerService.followPlayer(trainerId, playerId);
             return Response.status(Response.Status.CREATED)
                     .entity(ApiResponse.success(toSafeFollowDto(follow), "Player followed successfully")).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error following player", e);
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(ApiResponse.error("Error following player")).build();
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(ApiResponse.error("Unable to update follow relationship")).build();
         }
     }
 
