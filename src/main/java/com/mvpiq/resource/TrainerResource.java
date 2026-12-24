@@ -53,6 +53,17 @@ public class TrainerResource {
                 "Public trainer profiles retrieved")).build();
     }
 
+    /** Returns a public trainer profile only while the owner keeps public visibility enabled. */
+    @GET
+    @Path("/public/{trainerId}")
+    @Transactional
+    public Response getPublicTrainerProfile(@PathParam("trainerId") UUID trainerId) {
+        return trainerService.getPublicTrainerProfile(trainerId)
+                .map(profile -> Response.ok(ApiResponse.success(profile, "Public trainer profile retrieved")).build())
+                .orElseGet(() -> Response.status(Response.Status.NOT_FOUND)
+                        .entity(ApiResponse.error("Trainer profile not found or not public")).build());
+    }
+
     /** Lists only programs authored by the authenticated trainer. */
     @GET
     @Path("/{trainerId}/programs")
