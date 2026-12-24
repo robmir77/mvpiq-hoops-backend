@@ -1,0 +1,190 @@
+package com.mvpiq.resource;
+
+import com.mvpiq.enums.UserRole;
+import com.mvpiq.model.*;
+import com.mvpiq.repositories.*;
+import com.mvpiq.security.RoleBasedSecurityService;
+import io.quarkus.security.Authenticated;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.time.OffsetDateTime;
+import java.util.*;
+
+@Path("/api/teams/{teamId}/matches/{matchId}/report")
+@Authenticated
+@Consumes(MediaType.APPLICATION_JSON)
+@Produces(MediaType.APPLICATION_JSON)
+public class TeamMatchReportResource {
+    @Inject TeamRepository teams;
+    @Inject TeamMatchRepository matches;
+    @Inject TeamMatchReportRepository reports;
+    @Inject TeamMembershipRepository teamMemberships;
+    @Inject OrganizationMembershipRepository organizationMemberships;
+    @Inject UserRepository users;
+    @Inject RoleBasedSecurityService security;
+
+    @GET @Transactional
+    public Response get(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId);
+        requireMember(team, actorId);
+        TeamMatch match = requireMatch(teamId, matchId);
+        TeamMatchReport report = reports.find("teamMatch.id = ?1", matchId).firstResult();
+        if (report == null) return Response.ok(Map.of("status", "NOT_CREATED", "matchId", matchId)).build();
+        return Response.ok(view(report)).build();
+    }
+
+    @POST @Transactional
+    public Response create(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId,
+                           Map<String,Object> body) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId);
+        requireManager(team, actorId);
+        TeamMatch match = requireMatch(teamId, matchId);
+        if ("CANCELLED".equals(match.getStatus())) throw new BadRequestException("Cannot report a cancelled match");
+        if (reports.find("teamMatch.id = ?1", matchId).firstResult() != null)
+            throw new ClientErrorException("A match report already exists", Response.Status.CONFLICT);
+        TeamMatchReport report = new TeamMatchReport();
+        report.setTeamMatch(match); report.setTeam(team); report.setCreatedBy(users.findById(actorId));
+        apply(report, body);
+        reports.persist(report);
+        return Response.status(Response.Status.CREATED).entity(view(report)).build();
+    }
+
+    @PUT @Transactional
+    public Response update(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId,
+                           Map<String,Object> body) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId);
+        requireManager(team, actorId);
+        TeamMatchReport report = requireReport(teamId, matchId);
+        if (!"DRAFT".equals(report.getStatus()))
+            throw new ClientErrorException("Only a draft report can be edited", Response.Status.CONFLICT);
+        apply(report, body);
+        return Response.ok(view(report)).build();
+    }
+
+    @POST @Path("/submit") @Transactional
+    public Response submit(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId); requireManager(team, actorId);
+        TeamMatchReport report = requireReport(teamId, matchId);
+        if (!"DRAFT".equals(report.getStatus()))
+            throw new ClientErrorException("Only a draft report can be submitted", Response.Status.CONFLICT);
+        if (report.getHomeScore() == null || report.getAwayScore() == null)
+            throw new BadRequestException("Final score is required before submission");
+        report.setStatus("SUBMITTED"); report.setSubmittedBy(users.findById(actorId));
+        report.setSubmittedAt(OffsetDateTime.now());
+        report.getTeamMatch().setStatus("COMPLETED");
+        return Response.ok(view(report)).build();
+    }
+
+    @POST @Path("/confirm") @Transactional
+    public Response confirm(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
+        UUID actorId = requireUser();
+        Team team = requireTeam(teamId); requireOrganizationAdmin(team, actorId);
+        TeamMatchReport report = requireReport(teamId, matchId);
+        if (!"SUBMITTED".equals(report.getStatus()))
+            throw new ClientErrorException("Only a submitted report can be confirmed", Response.Status.CONFLICT);
+        report.setStatus("CONFIRMED"); report.setConfirmedBy(users.findById(actorId));
+        report.setConfirmedAt(OffsetDateTime.now());
+        return Response.ok(view(report)).build();
+    }
+
+    private void apply(TeamMatchReport report, Map<String,Object> body) {
+        if (body == null) throw new BadRequestException("Request body is required");
+        if (body.containsKey("homeScore")) report.setHomeScore(score(body.get("homeScore"), "homeScore"));
+        if (body.containsKey("awayScore")) report.setAwayScore(score(body.get("awayScore"), "awayScore"));
+        if ((report.getHomeScore() == null) != (report.getAwayScore() == null))
+            throw new BadRequestException("Both homeScore and awayScore must be provided together");
+        if (body.containsKey("periodScores")) {
+            Object value = body.get("periodScores");
+            if (!(value instanceof List<?> list)) throw new BadRequestException("periodScores must be an array");
+            List<Map<String,Object>> periods = new ArrayList<>();
+            for (Object item : list) {
+                if (!(item instanceof Map<?,?> raw)) throw new BadRequestException("Each period score must be an object");
+                Object period = raw.get("period"), home = raw.get("homeScore"), away = raw.get("awayScore");
+                if (!(period instanceof Number) || !(home instanceof Number) || !(away instanceof Number)
+                        || ((Number)period).intValue() < 1 || ((Number)home).intValue() < 0 || ((Number)away).intValue() < 0)
+                    throw new BadRequestException("Period scores require period >= 1 and non-negative homeScore/awayScore");
+                Map<String,Object> row = new LinkedHashMap<>();
+                row.put("period", ((Number)period).intValue()); row.put("homeScore", ((Number)home).intValue());
+                row.put("awayScore", ((Number)away).intValue()); periods.add(row);
+            }
+            report.setPeriodScores(periods);
+        }
+        if (body.containsKey("statistics")) {
+            Object value = body.get("statistics");
+            if (!(value instanceof Map<?,?> raw)) throw new BadRequestException("statistics must be an object");
+            Map<String,Object> stats = new LinkedHashMap<>();
+            raw.forEach((k,v) -> { if (k instanceof String key) stats.put(key, v); });
+            report.setStatistics(stats);
+        }
+        if (body.containsKey("notes")) report.setNotes(clean(body.get("notes")));
+        if (body.containsKey("officialReportUrl")) {
+            String url = clean(body.get("officialReportUrl"));
+            if (url != null && !(url.startsWith("https://") || url.startsWith("http://")))
+                throw new BadRequestException("officialReportUrl must be an HTTP(S) URL");
+            if (url != null && url.length() > 1000) throw new BadRequestException("officialReportUrl is too long");
+            report.setOfficialReportUrl(url);
+        }
+    }
+
+    private Integer score(Object value, String field) {
+        if (!(value instanceof Number n) || n.intValue() < 0) throw new BadRequestException(field + " must be a non-negative integer");
+        return n.intValue();
+    }
+    private String clean(Object value) { if (value == null) return null; String s=value.toString().trim(); return s.isEmpty()?null:s; }
+    private UUID requireUser() { UUID id=security.getCurrentUserId(); if(id==null) throw new NotAuthorizedException("Authentication required"); return id; }
+    private Team requireTeam(UUID id) {
+        Team t=teams.findById(id);
+        if(t==null || !"ACTIVE".equals(t.getStatus()) || t.getOrganization()==null || !"ACTIVE".equals(t.getOrganization().getStatus()))
+            throw new NotFoundException("Team not found");
+        return t;
+    }
+    private TeamMatch requireMatch(UUID teamId, UUID matchId) {
+        TeamMatch m=matches.find("id = ?1 and team.id = ?2 and deletedAt is null",matchId,teamId).firstResult();
+        if(m==null) throw new NotFoundException("Team match not found"); return m;
+    }
+    private TeamMatchReport requireReport(UUID teamId, UUID matchId) {
+        TeamMatchReport r=reports.find("teamMatch.id = ?1 and team.id = ?2",matchId,teamId).firstResult();
+        if(r==null) throw new NotFoundException("Match report not found"); return r;
+    }
+    private void requireMember(Team t, UUID userId) {
+        if(security.hasRole(UserRole.ADMIN)) return;
+        TeamMembership tm=teamMemberships.find("team.id = ?1 and user.id = ?2 and status = 'ACTIVE'",t.getId(),userId).firstResult();
+        if(tm!=null && current(tm.getStartsAt(),tm.getEndsAt())) return;
+        OrganizationMembership om=organizationMemberships.find("organization.id = ?1 and user.id = ?2 and status = 'ACTIVE'",t.getOrganization().getId(),userId).firstResult();
+        if(om!=null && current(om.getStartsAt(),om.getEndsAt()) && Set.of("OWNER","ADMIN").contains(om.getMembershipRole())) return;
+        throw new ForbiddenException("Active team membership required");
+    }
+    private void requireManager(Team t, UUID userId) {
+        if(security.hasRole(UserRole.ADMIN)) return;
+        OrganizationMembership om=organizationMemberships.find("organization.id = ?1 and user.id = ?2 and status = 'ACTIVE'",t.getOrganization().getId(),userId).firstResult();
+        if(om!=null && current(om.getStartsAt(),om.getEndsAt()) && Set.of("OWNER","ADMIN").contains(om.getMembershipRole())) return;
+        TeamMembership tm=teamMemberships.find("team.id = ?1 and user.id = ?2 and status = 'ACTIVE'",t.getId(),userId).firstResult();
+        if(tm!=null && current(tm.getStartsAt(),tm.getEndsAt()) && "TRAINER".equals(tm.getMembershipRole())) return;
+        throw new ForbiddenException("Team manager or trainer required");
+    }
+    private void requireOrganizationAdmin(Team t, UUID userId) {
+        if(security.hasRole(UserRole.ADMIN)) return;
+        OrganizationMembership om=organizationMemberships.find("organization.id = ?1 and user.id = ?2 and status = 'ACTIVE'",t.getOrganization().getId(),userId).firstResult();
+        if(om==null || !current(om.getStartsAt(),om.getEndsAt()) || !Set.of("OWNER","ADMIN").contains(om.getMembershipRole()))
+            throw new ForbiddenException("Organization owner or administrator required to confirm");
+    }
+    private boolean current(OffsetDateTime start, OffsetDateTime end) {
+        OffsetDateTime now=OffsetDateTime.now(); return (start==null || !start.isAfter(now)) && (end==null || !end.isBefore(now));
+    }
+    private Map<String,Object> view(TeamMatchReport r) {
+        Map<String,Object> v=new LinkedHashMap<>();
+        v.put("id",r.getId()); v.put("teamId",r.getTeam().getId()); v.put("matchId",r.getTeamMatch().getId());
+        v.put("status",r.getStatus()); v.put("homeScore",r.getHomeScore()); v.put("awayScore",r.getAwayScore());
+        v.put("periodScores",r.getPeriodScores()); v.put("statistics",r.getStatistics()); v.put("notes",r.getNotes());
+        v.put("officialReportUrl",r.getOfficialReportUrl()); v.put("submittedAt",r.getSubmittedAt());
+        v.put("confirmedAt",r.getConfirmedAt()); v.put("createdAt",r.getCreatedAt()); v.put("updatedAt",r.getUpdatedAt());
+        return v;
+    }
+}
