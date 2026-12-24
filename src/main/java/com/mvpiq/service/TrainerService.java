@@ -106,8 +106,8 @@ public class TrainerService {
         
         // Check if trainer exists and has trainer role
         User trainer = userRepository.findById(trainerId);
-        if (trainer == null) {
-            throw new IllegalArgumentException("Trainer not found: " + trainerId);
+        if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus())) {
+            throw new IllegalArgumentException("Trainer not found or inactive: " + trainerId);
         }
         
         // Check if user has trainer role using RBAC
@@ -120,16 +120,17 @@ public class TrainerService {
         
         // A social follow is available only for player profiles explicitly made public.
         User player = userRepository.findById(playerId);
-        if (!(player instanceof Player athlete)) {
-            throw new IllegalArgumentException("Player not found: " + playerId);
+        if (!(player instanceof Player athlete)
+                || athlete.getDeletedAt() != null
+                || !"ACTIVE".equals(athlete.getStatus())
+                || !Boolean.TRUE.equals(athlete.getPublicProfile())) {
+            throw new IllegalArgumentException("Public player profile not found");
         }
-        if (!Boolean.TRUE.equals(athlete.getPublicProfile())) {
-            throw new IllegalArgumentException("The athlete profile is not public");
-        }
-        
-        // Check if already following
-        if (trainerFollowRepository.existsByTrainerAndPlayer(trainerId, playerId)) {
-            throw new IllegalArgumentException("Trainer is already following this player");
+
+        // Make retries idempotent (e.g. a mobile client retry after a timeout).
+        TrainerFollows existingFollow = trainerFollowRepository.findByTrainerAndPlayer(trainerId, playerId);
+        if (existingFollow != null) {
+            return existingFollow;
         }
         
         TrainerFollows follow = new TrainerFollows();
