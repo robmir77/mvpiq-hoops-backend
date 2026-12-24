@@ -78,6 +78,28 @@ public class TrainerService {
                 .toList();
     }
 
+    /** Re-checks public visibility before returning a trainer detail card. */
+    @Transactional
+    public Optional<Map<String, Object>> getPublicTrainerProfile(UUID trainerId) {
+        return userRepository.find(
+                        "id = ?1 and publicProfile = true and deletedAt is null and status = ?2 "
+                                + "and id in (select assignment.user.id from UserRoleAssignment assignment "
+                                + "where assignment.role.code = ?3)",
+                        trainerId, "ACTIVE", "TRAINER")
+                .firstResultOptional()
+                .map(user -> {
+                    Map<String, Object> profile = new LinkedHashMap<>();
+                    profile.put("id", user.getId());
+                    profile.put("userId", user.getId());
+                    profile.put("displayName", user.getDisplayName() == null || user.getDisplayName().isBlank()
+                            ? "Trainer" : user.getDisplayName().trim());
+                    profile.put("avatarUrl", user.getAvatarUrl());
+                    profile.put("bio", user.getBio());
+                    profile.put("isVerified", Boolean.TRUE.equals(user.getVerified()));
+                    return profile;
+                });
+    }
+
     @Transactional
     public TrainerFollows followPlayer(UUID trainerId, UUID playerId) {
         log.info("Trainer {} following player {}", trainerId, playerId);
