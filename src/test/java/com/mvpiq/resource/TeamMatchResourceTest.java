@@ -4,9 +4,11 @@ import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.Organization;
 import com.mvpiq.model.Team;
 import com.mvpiq.model.TeamMatch;
+import com.mvpiq.model.TeamMembership;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.OrganizationMembershipRepository;
 import com.mvpiq.repositories.TeamMatchRepository;
+import com.mvpiq.repositories.TeamMembershipRepository;
 import com.mvpiq.repositories.TeamRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
@@ -123,6 +125,31 @@ class TeamMatchResourceTest {
     }
 
     @Test
+    void allowsActiveTeamMemberToReadCalendarWithoutOrganizationMembership() {
+        TeamMatchResource resource = resource();
+        UUID teamId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        Organization organization = Organization.builder().id(UUID.randomUUID()).status("ACTIVE").build();
+        Team team = Team.builder().id(teamId).organization(organization).status("ACTIVE").build();
+        TeamMembership membership = TeamMembership.builder().status("ACTIVE").build();
+        PanacheQuery<TeamMembership> membershipQuery = mock(PanacheQuery.class);
+        PanacheQuery<TeamMatch> matchesQuery = mock(PanacheQuery.class);
+        when(resource.security.getCurrentUserId()).thenReturn(actorId);
+        when(resource.security.hasRole(UserRole.ADMIN)).thenReturn(false);
+        when(resource.teams.findById(teamId)).thenReturn(team);
+        doReturn(membershipQuery).when(resource.teamMemberships).find(anyString(), any(Object[].class));
+        when(membershipQuery.firstResult()).thenReturn(membership);
+        when(resource.matches.find(anyString(), eq(teamId))).thenReturn(matchesQuery);
+        when(matchesQuery.list()).thenReturn(List.of(match(team, "Falcons", "2027-01-15T18:30:00+01:00")));
+
+        Response response = resource.list(teamId, null, null);
+
+        assertEquals(200, response.getStatus());
+        assertEquals(1, ((List<?>) response.getEntity()).size());
+        verifyNoInteractions(resource.organizationMemberships);
+    }
+
+    @Test
     void listsOnlyMatchesWithinRequestedDateRange() {
         TeamMatchResource resource = resource();
         UUID teamId = UUID.randomUUID();
@@ -165,6 +192,7 @@ class TeamMatchResourceTest {
         TeamMatchResource resource = new TeamMatchResource();
         resource.teams = mock(TeamRepository.class);
         resource.matches = mock(TeamMatchRepository.class);
+        resource.teamMemberships = mock(TeamMembershipRepository.class);
         resource.organizationMemberships = mock(OrganizationMembershipRepository.class);
         resource.users = mock(UserRepository.class);
         resource.security = mock(RoleBasedSecurityService.class);

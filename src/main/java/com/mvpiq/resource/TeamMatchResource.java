@@ -8,6 +8,7 @@ import com.mvpiq.model.TeamMatch;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.OrganizationMembershipRepository;
 import com.mvpiq.repositories.TeamMatchRepository;
+import com.mvpiq.repositories.TeamMembershipRepository;
 import com.mvpiq.repositories.TeamRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
@@ -32,6 +33,7 @@ public class TeamMatchResource {
 
     @Inject TeamRepository teams;
     @Inject TeamMatchRepository matches;
+    @Inject TeamMembershipRepository teamMemberships;
     @Inject OrganizationMembershipRepository organizationMemberships;
     @Inject UserRepository users;
     @Inject RoleBasedSecurityService security;
@@ -44,7 +46,7 @@ public class TeamMatchResource {
                          @QueryParam("to") String to) {
         UUID actorId = requireUser();
         Team team = requireTeam(teamId);
-        requireOrganizationMember(team.getOrganization(), actorId);
+        requireTeamAccess(team, actorId);
         OffsetDateTime fromDate = parseOptionalDate(from, "from");
         OffsetDateTime toDate = parseOptionalDate(to, "to");
         if (fromDate != null && toDate != null && toDate.isBefore(fromDate)) {
@@ -173,6 +175,15 @@ public class TeamMatchResource {
                 || !Set.of("OWNER", "ADMIN").contains(membership.getMembershipRole())) {
             throw new ForbiddenException("Organization owner or administrator required");
         }
+    }
+
+    private void requireTeamAccess(Team team, UUID userId) {
+        if (security.hasRole(UserRole.ADMIN)) return;
+        var membership = teamMemberships.find(
+                "team.id = ?1 and user.id = ?2 and status = 'ACTIVE'",
+                team.getId(), userId).firstResult();
+        if (membership != null && isCurrent(membership.getStartsAt(), membership.getEndsAt())) return;
+        requireOrganizationMember(team.getOrganization(), userId);
     }
 
     private void requireOrganizationMember(Organization organization, UUID userId) {
