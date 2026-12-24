@@ -171,8 +171,10 @@ public class TrainingAssignmentSessionResource {
             throw new BadRequestException("Title and scheduled date/time are required");
         if (request.getTitle() != null && (request.getTitle().isBlank() || request.getTitle().trim().length() > 200))
             throw new BadRequestException("Title must contain 1 to 200 characters");
-        if (request.getWeekNumber() != null && request.getWeekNumber() < 1) throw new BadRequestException("Week number must be positive");
-        if (request.getSessionNumber() != null && request.getSessionNumber() < 1) throw new BadRequestException("Session number must be positive");
+        if (request.getWeekNumber() != null && (request.getWeekNumber() < 1 || request.getWeekNumber() > 12))
+            throw new BadRequestException("Week number must be between 1 and 12");
+        if (request.getSessionNumber() != null && (request.getSessionNumber() < 1 || request.getSessionNumber() > 14))
+            throw new BadRequestException("Session number must be between 1 and 14");
         if (request.getScheduledAt() != null && request.getScheduledAt().isBefore(OffsetDateTime.now().minusDays(1)))
             throw new BadRequestException("Scheduled date/time cannot be in the past");
         if (request.getPlannedDurationMinutes() != null && (request.getPlannedDurationMinutes() < 1 || request.getPlannedDurationMinutes() > 1440))
@@ -181,6 +183,8 @@ public class TrainingAssignmentSessionResource {
             throw new BadRequestException("Trainer notes cannot exceed 2000 characters");
         if (request.getExercises() != null && !(request.getExercises() instanceof List<?>))
             throw new BadRequestException("Exercises must be a JSON array");
+        if (request.getExercises() instanceof List<?> exercises && exercises.size() > 100)
+            throw new BadRequestException("A session cannot contain more than 100 exercises");
     }
     private String normalize(String value) { return value == null || value.isBlank() ? null : value.trim(); }
 }
