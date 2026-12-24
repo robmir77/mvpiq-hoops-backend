@@ -1,6 +1,8 @@
 package com.mvpiq.resource;
 
 import com.mvpiq.enums.UserRole;
+import com.mvpiq.enums.NotificationType;
+import com.mvpiq.service.notification.NotificationService;
 import com.mvpiq.model.*;
 import com.mvpiq.repositories.*;
 import com.mvpiq.security.RoleBasedSecurityService;
@@ -26,6 +28,7 @@ public class TeamMatchReportResource {
     @Inject OrganizationMembershipRepository organizationMemberships;
     @Inject UserRepository users;
     @Inject RoleBasedSecurityService security;
+    @Inject NotificationService notificationService;
 
     @GET @Transactional
     public Response get(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
@@ -83,6 +86,8 @@ public class TeamMatchReportResource {
         report.setSubmittedAt(OffsetDateTime.now());
         recordEvent(report, actorId, "SUBMITTED", "Referto inviato per conferma");
         report.getTeamMatch().setStatus("COMPLETED");
+        notifyReportRecipients(report, actorId, true, "Referto da confermare",
+                "È stato inviato il referto della partita " + report.getTeamMatch().getOpponentName() + ".");
         return Response.ok(view(report)).build();
     }
 
@@ -96,6 +101,8 @@ public class TeamMatchReportResource {
         report.setStatus("CONFIRMED"); report.setConfirmedBy(users.findById(actorId));
         report.setConfirmedAt(OffsetDateTime.now());
         recordEvent(report, actorId, "CONFIRMED", "Risultato confermato");
+        notifyReportRecipients(report, actorId, false, "Risultato confermato",
+                "Il risultato della partita " + report.getTeamMatch().getOpponentName() + " è stato confermato.");
         return Response.ok(view(report)).build();
     }
 
@@ -183,6 +190,40 @@ public class TeamMatchReportResource {
     private boolean current(OffsetDateTime start, OffsetDateTime end) {
         OffsetDateTime now=OffsetDateTime.now(); return (start==null || !start.isAfter(now)) && (end==null || !end.isBefore(now));
     }
+    private void notifyReportRecipients(TeamMatchReport report, UUID actorId, boolean managersOnly,
+                                        String title, String message) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        if (managersOnly) {
+            organizationMemberships.find("organization.id = ?1 and status = 'ACTIVE'",
+                    report.getTeam().getOrganization().getId()).list().stream()
+                    .filter(m -> current(m.getStartsAt(), m.getEndsAt()))
+                    .filter(m -> Set.of("OWNER", "ADMIN").contains(m.getMembershipRole()))
+                    .map(m -> m.getUser().getId()).forEach(recipients::add);
+            teamMemberships.find("team.id = ?1 and status = 'ACTIVE'", report.getTeam().getId()).list().stream()
+                    .filter(m -> current(m.getStartsAt(), m.getEndsAt()))
+                    .filter(m -> "TRAINER".equals(m.getMembershipRole()))
+                    .map(m -> m.getUser().getId()).forEach(recipients::add);
+        } else {
+            teamMemberships.find("team.id = ?1 and status = 'ACTIVE'", report.getTeam().getId()).list().stream()
+                    .filter(m -> current(m.getStartsAt(), m.getEndsAt()))
+                    .map(m -> m.getUser().getId()).forEach(recipients::add);
+            organizationMemberships.find("organization.id = ?1 and status = 'ACTIVE'",
+                    report.getTeam().getOrganization().getId()).list().stream()
+                    .filter(m -> current(m.getStartsAt(), m.getEndsAt()))
+                    .filter(m -> Set.of("OWNER", "ADMIN").contains(m.getMembershipRole()))
+                    .map(m -> m.getUser().getId()).forEach(recipients::add);
+        }
+        recipients.remove(actorId);
+        Map<String,String> data = Map.of(
+                "type", "TEAM_MATCH_REPORT",
+                "action", "OPEN_TEAM_MATCH_REPORT",
+                "teamId", report.getTeam().getId().toString(),
+                "matchId", report.getTeamMatch().getId().toString(),
+                "reportId", report.getId().toString());
+        recipients.forEach(userId -> notificationService.createNotificationWithoutPush(
+                userId, title, message, NotificationType.TEAM_MATCH_REPORT, data));
+    }
+
     private void recordEvent(TeamMatchReport report, UUID actorId, String eventType, String details) {
         reportEvents.persist(TeamMatchReportEvent.builder()
                 .report(report).actor(users.findById(actorId))
