@@ -210,6 +210,29 @@ public class TrainingResource {
                 && !(request.getProgramJson() instanceof List<?>)) {
             throw new BadRequestException("Program structure must be a JSON object or array");
         }
+        validateProgramStructure(request.getProgramJson());
+    }
+
+    private void validateProgramStructure(Object value) {
+        if (!(value instanceof java.util.Map<?, ?> root) || !root.containsKey("weeks")) return;
+        Object rawWeeks = root.get("weeks");
+        if (!(rawWeeks instanceof List<?> weeks)) throw new BadRequestException("Program weeks must be a JSON array");
+        if (weeks.isEmpty() || weeks.size() > 12) throw new BadRequestException("A program must contain between 1 and 12 weeks");
+        for (int weekIndex = 0; weekIndex < weeks.size(); weekIndex++) {
+            Object rawWeek = weeks.get(weekIndex);
+            if (!(rawWeek instanceof java.util.Map<?, ?> week)) throw new BadRequestException("Each program week must be an object");
+            Object rawDays = week.get("days");
+            if (!(rawDays instanceof List<?> days) || days.isEmpty() || days.size() > 14) {
+                throw new BadRequestException("Each week must contain between 1 and 14 sessions");
+            }
+            for (Object rawDay : days) {
+                if (!(rawDay instanceof java.util.Map<?, ?> day)) throw new BadRequestException("Each program session must be an object");
+                Object rawExercises = day.get("exercises");
+                if (!(rawExercises instanceof List<?> exercises) || exercises.isEmpty() || exercises.size() > 100) {
+                    throw new BadRequestException("Each session must contain between 1 and 100 exercises");
+                }
+            }
+        }
     }
 
     private String normalize(String value) {
