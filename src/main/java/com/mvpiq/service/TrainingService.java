@@ -1,6 +1,7 @@
 package com.mvpiq.service;
 
 import com.mvpiq.model.AthletePoints;
+import com.mvpiq.dto.TrainingProgramViewDTO;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.model.TrainingSession;
 import com.mvpiq.repositories.AthletePointsRepository;
@@ -25,6 +26,40 @@ public class TrainingService {
 
     public List<TrainingProgram> getPublicPrograms() {
         return programRepository.findPublicPrograms();
+    }
+
+    public List<TrainingProgramViewDTO> getPublicProgramViews() {
+        return programRepository.findPublicPrograms().stream().map(this::toProgramView).toList();
+    }
+
+    public List<TrainingProgramViewDTO> getTrainerProgramViews(UUID trainerId) {
+        return programRepository.findByOwnerId(trainerId).stream().map(this::toProgramView).toList();
+    }
+
+    public TrainingProgramViewDTO toProgramView(TrainingProgram program) {
+        List<String> tags = new ArrayList<>();
+        if (program.getTags() instanceof Collection<?> values) {
+            for (Object value : values) {
+                if (value instanceof String tag && !tag.isBlank()) tags.add(tag);
+            }
+        }
+        return TrainingProgramViewDTO.builder()
+                .id(program.getId())
+                .ownerId(program.getOwner() != null ? program.getOwner().getId() : null)
+                .title(program.getTitle())
+                .description(program.getDescription())
+                .programJson(program.getProgramJson())
+                .isPublic(program.getIsPublic())
+                .createdAt(program.getCreatedAt())
+                .updatedAt(program.getUpdatedAt())
+                .estimatedDurationMinutes(program.getEstimatedDurationMinutes())
+                .difficulty(program.getDifficulty())
+                .tags(tags)
+                .sourceType(program.getSourceType() != null ? program.getSourceType().name() : null)
+                .generatedByAi(program.getGeneratedByAi())
+                .generationStatus(program.getGenerationStatus() != null ? program.getGenerationStatus().name() : null)
+                .publishedAt(program.getPublishedAt())
+                .build();
     }
 
     public List<TrainingSession> getUserSessions(UUID userId) {
