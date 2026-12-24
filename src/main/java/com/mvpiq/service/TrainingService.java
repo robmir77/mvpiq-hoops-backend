@@ -155,8 +155,14 @@ public class TrainingService {
             if (!athleteDataAccessPolicy.canTrainerAccess(assignment.getTrainer().getId(), assignment.getAthlete().getId())) {
                 throw new SecurityException("Current athlete consent is required");
             }
-        } else if (isAdmin && !List.of("ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED").contains(nextStatus)) {
-            throw new IllegalArgumentException("Invalid assignment status");
+        } else if (isAdmin) {
+            boolean validAdminTransition = switch (currentStatus) {
+                case "ASSIGNED" -> List.of("IN_PROGRESS", "CANCELLED").contains(nextStatus);
+                case "IN_PROGRESS" -> List.of("COMPLETED", "CANCELLED").contains(nextStatus);
+                case "COMPLETED", "CANCELLED" -> currentStatus.equals(nextStatus);
+                default -> false;
+            };
+            if (!validAdminTransition) throw new IllegalStateException("Invalid training assignment status transition");
         }
 
         assignment.setStatus(nextStatus);
