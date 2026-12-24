@@ -43,6 +43,16 @@ public class TrainerResource {
     @Inject
     AthleteDataAccessPolicy athleteDataAccessPolicy;
 
+    /** Searches only trainers whose public profile is enabled. */
+    @GET
+    @Path("/search")
+    @Transactional
+    public Response searchPublicTrainers(@QueryParam("query") String query) {
+        return Response.ok(ApiResponse.success(
+                trainerService.searchPublicTrainers(query),
+                "Public trainer profiles retrieved")).build();
+    }
+
     /** Lists only programs authored by the authenticated trainer. */
     @GET
     @Path("/{trainerId}/programs")
