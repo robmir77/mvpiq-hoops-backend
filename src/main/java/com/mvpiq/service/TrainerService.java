@@ -96,10 +96,13 @@ public class TrainerService {
             throw new IllegalArgumentException("User is not a trainer: " + trainerId);
         }
         
-        // Check if player exists
+        // A social follow is available only for player profiles explicitly made public.
         User player = userRepository.findById(playerId);
-        if (player == null) {
+        if (!(player instanceof Player athlete)) {
             throw new IllegalArgumentException("Player not found: " + playerId);
+        }
+        if (!Boolean.TRUE.equals(athlete.getPublicProfile())) {
+            throw new IllegalArgumentException("The athlete profile is not public");
         }
         
         // Check if already following
