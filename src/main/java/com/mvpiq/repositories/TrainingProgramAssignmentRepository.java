@@ -15,7 +15,7 @@ public class TrainingProgramAssignmentRepository implements PanacheRepositoryBas
     }
 
     public List<TrainingProgramAssignment> findByAthlete(UUID athleteId) {
-        return list("athlete.id = ?1 ORDER BY CASE status WHEN 'IN_PROGRESS' THEN 0 WHEN 'ASSIGNED' THEN 1 WHEN 'COMPLETED' THEN 2 ELSE 3 END, startsAt ASC, createdAt DESC", athleteId);
+        return list("athlete.id = ?1 ORDER BY createdAt DESC", athleteId);
     }
 
     public boolean existsActive(UUID programId, UUID athleteId) {
