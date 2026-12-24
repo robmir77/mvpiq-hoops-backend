@@ -3,6 +3,10 @@ package com.mvpiq.service;
 import com.mvpiq.model.AthletePoints;
 import com.mvpiq.dto.TrainingProgramViewDTO;
 import com.mvpiq.dto.TrainingProgramAssignmentViewDTO;
+import com.mvpiq.dto.TrainingProgramInterestRequestViewDTO;
+import com.mvpiq.model.TrainingProgramInterestRequest;
+import com.mvpiq.repositories.TrainingProgramInterestRequestRepository;
+import com.mvpiq.repositories.UserRoleRepository;
 import com.mvpiq.model.TrainingProgramAssignment;
 import com.mvpiq.model.TrainingAssignmentSession;
 import com.mvpiq.repositories.TrainingAssignmentSessionRepository;
@@ -42,6 +46,12 @@ public class TrainingService {
     TrainingProgramAssignmentRepository assignmentRepository;
 
     @Inject
+    TrainingProgramInterestRequestRepository interestRequestRepository;
+
+    @Inject
+    UserRoleRepository userRoleRepository;
+
+    @Inject
     TrainingAssignmentSessionRepository assignmentSessionRepository;
 
     @Inject
@@ -63,6 +73,131 @@ public class TrainingService {
 
     public List<TrainingProgramViewDTO> getTrainerProgramViews(UUID trainerId) {
         return programRepository.findByOwnerId(trainerId).stream().map(this::toProgramView).toList();
+    }
+
+    /** Public programs are exposed only while their Trainer owner remains active and public. */
+    public List<TrainingProgramViewDTO> getPublicProgramsByTrainer(UUID trainerId) {
+        User trainer = userRepository.findById(trainerId);
+        boolean isTrainer = userRoleRepository.findByUserId(trainerId).stream()
+                .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
+        if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus())
+                || !Boolean.TRUE.equals(trainer.getPublicProfile()) || !isTrainer) {
+            throw new jakarta.ws.rs.NotFoundException("Public trainer profile not found");
+        }
+        return programRepository.find("owner.id = ?1 and isPublic = true order by publishedAt desc, createdAt desc", trainerId)
+                .stream().map(this::toProgramView).toList();
+    }
+
+    @Transactional
+    public TrainingProgramInterestRequestViewDTO requestProgramInterest(UUID athleteId, UUID programId, String message) {
+        TrainingProgram program = programRepository.findById(programId);
+        if (program == null || !Boolean.TRUE.equals(program.getIsPublic()) || program.getOwner() == null) {
+            throw new jakarta.ws.rs.NotFoundException("Public training program not found");
+        }
+        User trainer = program.getOwner();
+        boolean trainerRole = userRoleRepository.findByUserId(trainer.getId()).stream()
+                .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
+        if (trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus())
+                || !Boolean.TRUE.equals(trainer.getPublicProfile()) || !trainerRole) {
+            throw new jakarta.ws.rs.NotFoundException("Public trainer profile not found");
+        }
+        User athlete = userRepository.findById(athleteId);
+        boolean playerRole = userRoleRepository.findByUserId(athleteId).stream()
+                .anyMatch(role -> role.getRole() != null && "PLAYER".equals(role.getRole().getCode()));
+        if (athlete == null || athlete.getDeletedAt() != null || !"ACTIVE".equals(athlete.getStatus()) || !playerRole) {
+            throw new jakarta.ws.rs.ForbiddenException("Active player account required");
+        }
+        if (athleteId.equals(trainer.getId())) {
+            throw new jakarta.ws.rs.BadRequestException("You cannot request your own program");
+        }
+        String cleanMessage = message == null || message.isBlank() ? null : message.trim();
+        if (cleanMessage != null && cleanMessage.length() > 1000) {
+            throw new jakarta.ws.rs.BadRequestException("Message cannot exceed 1000 characters");
+        }
+
+        TrainingProgramInterestRequest previous = interestRequestRepository.findLatestByProgramAndAthlete(programId, athleteId);
+        if (previous != null && "PENDING".equals(previous.getStatus())) {
+            return toInterestRequestView(previous);
+        }
+        if (previous != null && "ACCEPTED".equals(previous.getStatus())) {
+            throw new jakarta.ws.rs.ClientErrorException("This request has already been accepted", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
+        TrainingProgramInterestRequest request = TrainingProgramInterestRequest.builder()
+                .program(program)
+                .trainer(trainer)
+                .athlete(athlete)
+                .message(cleanMessage)
+                .status("PENDING")
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        interestRequestRepository.persist(request);
+        notificationService.sendTrainingProgramInterestRequestedNotification(
+                trainer.getId(), request.getId(), program.getId(), program.getTitle(), athlete.getDisplayName());
+        return toInterestRequestView(request);
+    }
+
+    public List<TrainingProgramInterestRequestViewDTO> getMyProgramInterestRequests(UUID athleteId) {
+        return interestRequestRepository.findByAthlete(athleteId).stream().map(this::toInterestRequestView).toList();
+    }
+
+    public List<TrainingProgramInterestRequestViewDTO> getTrainerProgramInterestRequests(UUID trainerId) {
+        return interestRequestRepository.findByTrainer(trainerId).stream().map(this::toInterestRequestView).toList();
+    }
+
+    @Transactional
+    public TrainingProgramInterestRequestViewDTO respondToProgramInterestRequest(UUID trainerId, UUID requestId, String requestedStatus) {
+        TrainingProgramInterestRequest request = interestRequestRepository.findById(requestId);
+        if (request == null) throw new jakarta.ws.rs.NotFoundException("Program interest request not found");
+        if (request.getTrainer() == null || !trainerId.equals(request.getTrainer().getId())) {
+            throw new jakarta.ws.rs.NotFoundException("Program interest request not found");
+        }
+        String nextStatus = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("ACCEPTED", "DECLINED").contains(nextStatus)) {
+            throw new jakarta.ws.rs.BadRequestException("Status must be ACCEPTED or DECLINED");
+        }
+        if (!"PENDING".equals(request.getStatus())) {
+            throw new jakarta.ws.rs.ClientErrorException("Only pending requests can be answered", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        }
+        request.setStatus(nextStatus);
+        request.setRespondedAt(OffsetDateTime.now());
+        request.setUpdatedAt(OffsetDateTime.now());
+        notificationService.sendTrainingProgramInterestRespondedNotification(
+                request.getAthlete().getId(), request.getId(), request.getProgram().getId(),
+                request.getProgram().getTitle(), nextStatus);
+        return toInterestRequestView(request);
+    }
+
+    @Transactional
+    public void withdrawProgramInterestRequest(UUID athleteId, UUID requestId) {
+        TrainingProgramInterestRequest request = interestRequestRepository.findById(requestId);
+        if (request == null || request.getAthlete() == null || !athleteId.equals(request.getAthlete().getId())) {
+            throw new jakarta.ws.rs.NotFoundException("Program interest request not found");
+        }
+        if (!"PENDING".equals(request.getStatus())) {
+            throw new jakarta.ws.rs.ClientErrorException("Only pending requests can be withdrawn", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        }
+        request.setStatus("WITHDRAWN");
+        request.setUpdatedAt(OffsetDateTime.now());
+        request.setRespondedAt(OffsetDateTime.now());
+    }
+
+    private TrainingProgramInterestRequestViewDTO toInterestRequestView(TrainingProgramInterestRequest request) {
+        return TrainingProgramInterestRequestViewDTO.builder()
+                .id(request.getId())
+                .programId(request.getProgram() != null ? request.getProgram().getId() : null)
+                .programTitle(request.getProgram() != null ? request.getProgram().getTitle() : null)
+                .trainerId(request.getTrainer() != null ? request.getTrainer().getId() : null)
+                .trainerDisplayName(request.getTrainer() != null ? request.getTrainer().getDisplayName() : null)
+                .athleteId(request.getAthlete() != null ? request.getAthlete().getId() : null)
+                .athleteDisplayName(request.getAthlete() != null ? request.getAthlete().getDisplayName() : null)
+                .message(request.getMessage())
+                .status(request.getStatus())
+                .createdAt(request.getCreatedAt())
+                .respondedAt(request.getRespondedAt())
+                .build();
     }
 
     public TrainingProgramViewDTO toProgramView(TrainingProgram program) {
