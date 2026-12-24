@@ -224,7 +224,7 @@ public class TrainingResource {
     private UUID requirePlayer() {
         UUID currentUserId = securityService.getCurrentUserId();
         if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
-        if (!securityService.hasRole(UserRole.PLAYER) && !securityService.hasRole(UserRole.ADMIN)) {
+        if (!securityService.hasRole(UserRole.PLAYER)) {
             throw new ForbiddenException("Player role required");
         }
         return currentUserId;
