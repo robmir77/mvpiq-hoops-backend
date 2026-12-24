@@ -41,6 +41,7 @@ public class TrainingAssignmentSessionResource {
     public Response create(@PathParam("assignmentId") UUID assignmentId, TrainingAssignmentSessionRequestDTO request) {
         TrainingProgramAssignment assignment = getAssignment(assignmentId);
         requireTrainerOwner(assignment);
+        requireActiveAssignment(assignment);
         validate(request, true);
         TrainingAssignmentSession session = TrainingAssignmentSession.builder()
             .assignment(assignment)
@@ -63,6 +64,7 @@ public class TrainingAssignmentSessionResource {
                            TrainingAssignmentSessionRequestDTO request) {
         TrainingProgramAssignment assignment = getAssignment(assignmentId);
         requireTrainerOwner(assignment);
+        requireActiveAssignment(assignment);
         TrainingAssignmentSession session = getSession(assignmentId, sessionId);
         if (!"PLANNED".equals(session.getStatus())) throw new ClientErrorException("Only planned sessions can be edited", Response.Status.CONFLICT);
         validate(request, false);
@@ -134,6 +136,12 @@ public class TrainingAssignmentSessionResource {
             throw new NotFoundException("Training session not found");
         return value;
     }
+    private void requireActiveAssignment(TrainingProgramAssignment assignment) {
+        if (!"ASSIGNED".equals(assignment.getStatus()) && !"IN_PROGRESS".equals(assignment.getStatus())) {
+            throw new ClientErrorException("Sessions can only be managed while the assigned program is active", Response.Status.CONFLICT);
+        }
+    }
+
     private void requireReadAccess(TrainingProgramAssignment assignment) {
         UUID userId = currentUser();
         if (security.hasRole(UserRole.ADMIN) || userId.equals(assignment.getAthlete().getId())) return;
