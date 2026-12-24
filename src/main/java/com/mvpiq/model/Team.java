@@ -33,6 +33,7 @@ public class Team {
     @Column(name="logo_url", length=2048) private String logoUrl;
     @Column(name="age_group", length=40) private String ageGroup;
     @Column(name="gender_category", length=30) private String genderCategory;
+    @Column(name="publicly_discoverable", nullable=false) @Builder.Default private boolean publiclyDiscoverable=false;
     @Column(name="status", nullable=false, length=20)
     @Builder.Default private String status="ACTIVE";
     @Column(name="created_at", updatable=false) private OffsetDateTime createdAt;

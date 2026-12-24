@@ -18,6 +18,7 @@ import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.SupabaseStorageService;
 import io.quarkus.security.Authenticated;
+import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
@@ -186,6 +187,29 @@ public class OrganizationResource {
     }
 
     @GET
+    @Path("/teams/public")
+    @PermitAll
+    @Transactional
+    public Response getPublicTeams(@QueryParam("q") String query,
+                                   @QueryParam("sportCode") String sportCode) {
+        List<Team> candidates = teams.find(
+                "publiclyDiscoverable = true and status = 'ACTIVE' and organization.status = 'ACTIVE' order by name")
+                .list();
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        String normalizedSport = sportCode == null ? "" : sportCode.trim().toUpperCase(Locale.ROOT);
+        List<Map<String, Object>> result = candidates.stream()
+                .filter(team -> normalizedQuery.isEmpty()
+                        || team.getName().toLowerCase(Locale.ROOT).contains(normalizedQuery)
+                        || (team.getOrganization() != null
+                            && team.getOrganization().getName().toLowerCase(Locale.ROOT).contains(normalizedQuery)))
+                .filter(team -> normalizedSport.isEmpty()
+                        || (team.getSport() != null && normalizedSport.equalsIgnoreCase(team.getSport().getCode())))
+                .map(this::publicTeamView)
+                .toList();
+        return Response.ok(ApiResponse.success(result, "Public teams retrieved")).build();
+    }
+
+    @GET
     @Path("/teams/{teamId}")
     @Transactional
     public Response getTeamProfile(@PathParam("teamId") UUID teamId) {
@@ -231,6 +255,9 @@ public class OrganizationResource {
         }
         if (body != null && body.containsKey("secondaryColor")) {
             team.setSecondaryColor(optionalColor(body, "secondaryColor", team.getSecondaryColor()));
+        }
+        if (body != null && body.containsKey("publiclyDiscoverable")) {
+            team.setPubliclyDiscoverable(requiredBoolean(body, "publiclyDiscoverable"));
         }
         return Response.ok(ApiResponse.success(teamView(team), "Team profile updated")).build();
     }
@@ -491,6 +518,23 @@ public class OrganizationResource {
         view.put("ageGroup", team.getAgeGroup());
         view.put("genderCategory", team.getGenderCategory());
         view.put("status", team.getStatus());
+        view.put("publiclyDiscoverable", team.isPubliclyDiscoverable());
+        return view;
+    }
+
+    private Map<String, Object> publicTeamView(Team team) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("id", team.getId());
+        view.put("sportCode", team.getSport() == null ? null : team.getSport().getCode());
+        view.put("sportName", team.getSport() == null ? null : team.getSport().getName());
+        view.put("name", team.getName());
+        view.put("organizationName", team.getOrganization() == null ? null : team.getOrganization().getName());
+        view.put("primaryColor", team.getPrimaryColor());
+        view.put("secondaryColor", team.getSecondaryColor());
+        view.put("logoUrl", team.getLogoUrl());
+        view.put("ageGroup", team.getAgeGroup());
+        view.put("genderCategory", team.getGenderCategory());
+        view.put("publiclyDiscoverable", true);
         return view;
     }
 
@@ -548,6 +592,15 @@ public class OrganizationResource {
             throw new BadRequestException(key + " must be a valid HTTPS URL");
         }
         return value;
+    }
+
+    private boolean requiredBoolean(Map<String, Object> body, String key) {
+        Object value = body == null ? null : body.get(key);
+        if (value instanceof Boolean bool) return bool;
+        if (value != null && ("true".equalsIgnoreCase(value.toString()) || "false".equalsIgnoreCase(value.toString()))) {
+            return Boolean.parseBoolean(value.toString());
+        }
+        throw new BadRequestException(key + " must be true or false");
     }
 
     private Integer optionalJerseyNumber(Map<String, Object> body) {
