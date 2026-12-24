@@ -77,6 +77,26 @@ public class NotificationService {
     }
 
     @Transactional
+    public void sendTrainingProgramAssignedNotification(UUID athleteId, UUID assignmentId,
+                                                         UUID programId, String programTitle,
+                                                         String trainerName) {
+        Map<String, String> data = Map.of(
+                "type", "TRAINING_PROGRAM_ASSIGNED",
+                "action", "OPEN_TRAINING_ASSIGNMENT",
+                "assignmentId", assignmentId.toString(),
+                "programId", programId.toString()
+        );
+        createNotificationWithoutPush(
+                athleteId,
+                "Nuovo programma assegnato",
+                (trainerName == null || trainerName.isBlank() ? "Il tuo Trainer" : trainerName)
+                        + " ti ha assegnato il programma: " + programTitle,
+                NotificationType.TRAINING_PROGRAM_ASSIGNED,
+                data
+        );
+    }
+
+    @Transactional
     public void sendGoalAchievedNotification(UUID userId, String goalTitle) {
         Map<String, String> data = Map.of(
                 "type", "GOAL_ACHIEVED",
