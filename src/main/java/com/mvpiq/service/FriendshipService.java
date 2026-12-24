@@ -94,6 +94,11 @@ public class FriendshipService {
         User requester = requireUser(requesterId);
         User recipient = requireUser(targetId);
         if (requesterId.equals(targetId)) throw new BadRequestException("You cannot add yourself");
+        // Do not allow direct-ID requests to bypass the public-profile discovery policy.
+        // Return the same response as a missing user to avoid disclosing private accounts.
+        if (!Boolean.TRUE.equals(recipient.getPublicProfile())) {
+            throw new NotFoundException("User not found");
+        }
         if (blocks.existsBetween(requesterId, targetId)) throw new ForbiddenException("Friend request is not allowed");
 
         UUID low = lower(requesterId, targetId);
