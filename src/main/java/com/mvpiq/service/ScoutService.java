@@ -5,6 +5,8 @@ import com.mvpiq.model.User;
 import com.mvpiq.repositories.ScoutSavedFilterRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.PlayerRepository;
+import com.mvpiq.repositories.PlayerCvRepository;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import com.mvpiq.model.Player;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
@@ -32,6 +34,15 @@ public class ScoutService {
 
     @Inject
     PlayerRepository playerRepository;
+
+    @Inject
+    PlayerCvRepository playerCvRepository;
+
+    @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
+    String publicBaseUrl;
+
+    @ConfigProperty(name = "app.public.cv-token-validity-days", defaultValue = "30")
+    int cvTokenValidityDays;
 
     @Transactional
     public ScoutSavedFilter createSavedFilter(UUID scoutId, String name, Map<String, Object> filterJson) {
@@ -155,6 +166,14 @@ public class ScoutService {
     private Map<String, Object> toPublicPlayerProfile(Player player) {
         Map<String, Object> result = toPublicPlayerSummary(player);
         result.put("publicProfile", true);
+        playerCvRepository.findByPlayerIdNativeQuery(player.getId())
+                .filter(cv -> Boolean.TRUE.equals(cv.getShareEnabled())
+                        && cv.getShareToken() != null
+                        && cv.getPublicUpdatedAt() != null
+                        && !cv.getPublicUpdatedAt().isBefore(
+                                OffsetDateTime.now().minusDays(cvTokenValidityDays)))
+                .ifPresent(cv -> result.put("publicCvUrl",
+                        publicBaseUrl + "/public/cv/" + cv.getShareToken()));
         return result;
     }
 
