@@ -61,7 +61,6 @@ public class TrainingService {
         }
         return TrainingProgramViewDTO.builder()
                 .id(program.getId())
-                .ownerId(program.getOwner() != null ? program.getOwner().getId() : null)
                 .title(program.getTitle())
                 .description(program.getDescription())
                 .programJson(program.getProgramJson())
