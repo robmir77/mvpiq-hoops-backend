@@ -38,6 +38,9 @@ public class ScoutService {
     @Inject
     PlayerCvRepository playerCvRepository;
 
+    @Inject
+    RankingRepository rankingRepository;
+
     @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
     String publicBaseUrl;
 
