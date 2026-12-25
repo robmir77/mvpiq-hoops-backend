@@ -47,11 +47,15 @@ public class AthleteDataAccessPolicy {
         }
 
         User athlete = users.findById(athleteId);
-        if (!(athlete instanceof Player player) || player.getBirthDate() == null) {
+        if (athlete == null || athlete.getDeletedAt() != null || !"ACTIVE".equals(athlete.getStatus())
+                || !(athlete instanceof Player player) || player.getBirthDate() == null
+                || player.getBirthDate().isAfter(LocalDate.now())) {
             return false;
         }
+        User consentActor = latest.getEventBy();
+        if (consentActor.getDeletedAt() != null || !"ACTIVE".equals(consentActor.getStatus())) return false;
         boolean minor = player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
-        UUID actorId = latest.getEventBy().getId();
+        UUID actorId = consentActor.getId();
 
         if (!minor) {
             // Guardian authority expires when the athlete reaches 18.
@@ -60,16 +64,24 @@ public class AthleteDataAccessPolicy {
         }
 
         GuardianRelationship guardian = latest.getGuardianRelationship();
-        return !athleteId.equals(actorId)
-                && guardian != null
-                && "VERIFIED".equals(guardian.getStatus())
-                && guardian.getAthlete() != null
-                && athleteId.equals(guardian.getAthlete().getUserId())
-                && guardian.getGuardian() != null
-                && actorId.equals(guardian.getGuardian().getId())
-                && guardian.getVerifiedAt() != null
-                && guardian.getVerifiedBy() != null
-                && guardian.getAcceptedAt() != null
-                && guardian.getAcceptedBy() != null;
+        if (athleteId.equals(actorId) || guardian == null
+                || !"VERIFIED".equals(guardian.getStatus())
+                || guardian.getAthlete() == null
+                || !athleteId.equals(guardian.getAthlete().getUserId())
+                || guardian.getGuardian() == null
+                || !actorId.equals(guardian.getGuardian().getId())
+                || guardian.getGuardian().getDeletedAt() != null
+                || !"ACTIVE".equals(guardian.getGuardian().getStatus())
+                || guardian.getVerifiedAt() == null
+                || guardian.getVerifiedBy() == null
+                || guardian.getAcceptedAt() == null
+                || guardian.getAcceptedBy() == null
+                || guardian.getRequestedBy() == null) {
+            return false;
+        }
+        UUID requestedBy = guardian.getRequestedBy().getId();
+        UUID acceptedBy = guardian.getAcceptedBy().getId();
+        return (athleteId.equals(requestedBy) && actorId.equals(acceptedBy))
+                || (actorId.equals(requestedBy) && athleteId.equals(acceptedBy));
     }
 }
