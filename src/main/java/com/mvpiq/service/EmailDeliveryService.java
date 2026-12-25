@@ -1,15 +1,29 @@
 package com.mvpiq.service;
 
-import io.quarkus.mailer.Mail;
-import io.quarkus.mailer.Mailer;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ServiceUnavailableException;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
 @ApplicationScoped
 public class EmailDeliveryService {
-    @Inject Mailer mailer;
+    private static final URI BREVO_SEND_URI = URI.create("https://api.brevo.com/v3/smtp/email");
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
+
+    @Inject ObjectMapper objectMapper;
 
     @ConfigProperty(name = "app.email.enabled", defaultValue = "false")
     boolean enabled;
@@ -17,21 +31,61 @@ public class EmailDeliveryService {
     @ConfigProperty(name = "app.email.from", defaultValue = "disabled@example.invalid")
     String from;
 
-    @ConfigProperty(name = "quarkus.mailer.host", defaultValue = "localhost")
-    String host;
+    @ConfigProperty(name = "app.email.from-name", defaultValue = "MVPiQ Hoops")
+    String fromName;
 
-    public boolean isEnabled() { return enabled && from != null && !from.isBlank()
+    @ConfigProperty(name = "app.email.api-key", defaultValue = "")
+    String apiKey;
+
+    public boolean isEnabled() {
+        return enabled
+                && from != null && !from.isBlank()
                 && !"disabled@example.invalid".equalsIgnoreCase(from.trim())
-                && host != null && !host.isBlank() && !"localhost".equalsIgnoreCase(host.trim()); }
+                && fromName != null && !fromName.isBlank()
+                && apiKey != null && !apiKey.isBlank();
+    }
 
     public void requireConfigured() {
-        if (!isEnabled())
+        if (!isEnabled()) {
             throw new ServiceUnavailableException("Email delivery is not configured");
+        }
     }
 
     public void send(String recipient, String subject, String body) {
         requireConfigured();
-        mailer.send(Mail.withText(recipient, subject, body).setFrom(from));
+        Map<String, Object> payload = Map.of(
+                "sender", Map.of("name", fromName, "email", from),
+                "to", List.of(Map.of("email", recipient)),
+                "subject", subject,
+                "textContent", body
+        );
+
+        final String json;
+        try {
+            json = objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            throw new ServiceUnavailableException("Unable to prepare email message");
+        }
+
+        HttpRequest request = HttpRequest.newBuilder(BREVO_SEND_URI)
+                .timeout(Duration.ofSeconds(20))
+                .header("accept", "application/json")
+                .header("content-type", "application/json")
+                .header("api-key", apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+
+        try {
+            HttpResponse<Void> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new ServiceUnavailableException("Transactional email provider rejected the message");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ServiceUnavailableException("Email delivery was interrupted");
+        } catch (IOException e) {
+            throw new ServiceUnavailableException("Email delivery is temporarily unavailable");
+        }
     }
 
     public void sendVerification(String recipient, String code) {
