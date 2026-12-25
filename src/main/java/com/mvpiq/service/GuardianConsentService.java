@@ -50,13 +50,6 @@ public class GuardianConsentService {
         if (guardian == null) throw new NotFoundException("Guardian account not found");
         User actor = userRepository.findById(actorId);
         if (actor == null) throw new NotFoundException("Authenticated account not found");
-        User trainer = userRepository.findById(trainerId);
-        if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus()))
-            throw new NotFoundException("Trainer account not found");
-        boolean trainerRole = userRoleRepository.findByUserId(trainerId).stream()
-                .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
-        if (!trainerRole) throw new NotFoundException("Trainer account not found");
-
         GuardianRelationship existing = guardianRepository
                 .find("athlete.userId = ?1 and guardian.id = ?2 and status in ('PENDING','VERIFIED')",
                         athleteId, resolvedGuardianId).firstResult();
@@ -118,6 +111,12 @@ public class GuardianConsentService {
         if (athlete == null) throw new NotFoundException("Athlete account not found");
         User actor = userRepository.findById(actorId);
         if (actor == null) throw new NotFoundException("Authenticated account not found");
+        User trainer = userRepository.findById(trainerId);
+        if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus()))
+            throw new NotFoundException("Trainer account not found");
+        boolean trainerRole = userRoleRepository.findByUserId(trainerId).stream()
+                .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
+        if (!trainerRole) throw new NotFoundException("Trainer account not found");
 
         GuardianRelationship guardianRelationship = null;
         if (!athleteId.equals(actorId)) {
