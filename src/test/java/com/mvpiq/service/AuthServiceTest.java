@@ -187,6 +187,62 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginBlocksUnverifiedAccountsWhenEmailVerificationIsEnabled() {
+        AuthService service = serviceWithUserRepository();
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setEmail("unverified@example.invalid");
+        user.setPasswordHash(PasswordUtils.hashWithSaltString("correct-password"));
+        user.setVerified(false);
+        when(service.userRepository.findByEmail("unverified@example.invalid")).thenReturn(Optional.of(user));
+        when(service.emailDeliveryService.isEnabled()).thenReturn(true);
+
+        assertThrows(ForbiddenException.class, () -> service.login(LoginDTO.builder()
+                .email("unverified@example.invalid").password("correct-password").build()));
+        verifyNoInteractions(service.userRoleRepository, service.athleteGoalsRepository);
+    }
+
+    @Test
+    void verifyEmailConsumesCodeAndMarksAccountVerified() {
+        AuthService service = serviceWithUserRepository();
+        service.emailActionTokenService = mock(EmailActionTokenService.class);
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setEmail("player@example.invalid");
+        user.setStatus("ACTIVE");
+        user.setVerified(false);
+        when(service.userRepository.findByEmail("player@example.invalid")).thenReturn(Optional.of(user));
+        when(service.emailActionTokenService.consume(user, EmailActionTokenService.EMAIL_VERIFICATION, "12345678"))
+                .thenReturn(true);
+
+        service.verifyEmail(" PLAYER@example.invalid ", "12345678");
+
+        assertEquals(Boolean.TRUE, user.getVerified());
+        org.junit.jupiter.api.Assertions.assertNotNull(user.getVerifiedAt());
+    }
+
+    @Test
+    void resetPasswordConsumesOneTimeCodeAndReplacesPasswordHash() {
+        AuthService service = serviceWithUserRepository();
+        service.emailActionTokenService = mock(EmailActionTokenService.class);
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setEmail("player@example.invalid");
+        user.setStatus("ACTIVE");
+        user.setPasswordHash(PasswordUtils.hashWithSaltString("old-password"));
+        when(service.userRepository.findByEmail("player@example.invalid")).thenReturn(Optional.of(user));
+        when(service.emailActionTokenService.consume(user, EmailActionTokenService.PASSWORD_RESET, "87654321"))
+                .thenReturn(true);
+
+        service.resetPassword("player@example.invalid", "87654321", "new-password-123");
+
+        org.junit.jupiter.api.Assertions.assertTrue(PasswordUtils.verifyWithSaltString("new-password-123", user.getPasswordHash()));
+        org.junit.jupiter.api.Assertions.assertFalse(PasswordUtils.verifyWithSaltString("old-password", user.getPasswordHash()));
+        verify(service.emailActionTokenService).invalidateAll(user.getId(), EmailActionTokenService.PASSWORD_RESET);
+        verify(service.emailActionTokenService).invalidateAll(user.getId(), EmailActionTokenService.EMAIL_VERIFICATION);
+    }
+
+    @Test
     void logoutPersistsTheCurrentTokenRevocationUntilItsExpiry() {
         AuthService service = serviceWithUserRepository();
         service.revokedTokenRepository = mock(RevokedAccessTokenRepository.class);
