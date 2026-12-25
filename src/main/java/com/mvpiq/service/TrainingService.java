@@ -140,6 +140,7 @@ public class TrainingService {
         return toInterestRequestView(request);
     }
 
+    @Transactional
     public List<TrainingProgramInterestRequestViewDTO> getMyProgramInterestRequests(UUID athleteId) {
         return interestRequestRepository.findByAthlete(athleteId).stream().map(this::toInterestRequestView).toList();
     }
