@@ -4,6 +4,9 @@ import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.dto.LoginDTO;
 import com.mvpiq.dto.LoginResponseDTO;
 import com.mvpiq.dto.RegisterDTO;
+import com.mvpiq.dto.EmailRequestDTO;
+import com.mvpiq.dto.EmailCodeRequestDTO;
+import com.mvpiq.dto.PasswordResetRequestDTO;
 import com.mvpiq.model.User;
 import com.mvpiq.service.AuthService;
 import com.mvpiq.service.AuthRateLimitService;
@@ -77,6 +80,58 @@ public class AuthResource {
         rateLimitService.clear("login-email", dto.getEmail());
         ApiResponse<LoginResponseDTO> apiResponse = ApiResponse.success(response, "Login successful");
         return Response.ok(apiResponse).build();
+    }
+
+    @POST
+    @PermitAll
+    @Path("/auth/verify-email")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response verifyEmail(@Valid EmailCodeRequestDTO dto) {
+        rateLimitService.check("verify-email", dto.getEmail(), 10, 900);
+        authService.verifyEmail(dto.getEmail(), dto.getCode());
+        rateLimitService.clear("verify-email", dto.getEmail());
+        return Response.ok(ApiResponse.success(null, "Email verified successfully")).build();
+    }
+
+    @POST
+    @PermitAll
+    @Path("/auth/resend-verification")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response resendVerification(@Valid EmailRequestDTO dto) {
+        String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
+                httpRequest.remoteAddress().host());
+        rateLimitService.check("resend-verification-email", dto.getEmail(), 3, 3600);
+        rateLimitService.check("resend-verification-ip", clientIp, 10, 3600);
+        authService.resendVerification(dto.getEmail());
+        return Response.ok(ApiResponse.success(null, "If the account requires verification, a code has been sent")).build();
+    }
+
+    @POST
+    @PermitAll
+    @Path("/auth/password/forgot")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response forgotPassword(@Valid EmailRequestDTO dto) {
+        String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
+                httpRequest.remoteAddress().host());
+        rateLimitService.check("password-reset-email", dto.getEmail(), 3, 3600);
+        rateLimitService.check("password-reset-ip", clientIp, 10, 3600);
+        authService.requestPasswordReset(dto.getEmail());
+        return Response.ok(ApiResponse.success(null, "If the account exists, a reset code has been sent")).build();
+    }
+
+    @POST
+    @PermitAll
+    @Path("/auth/password/reset")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response resetPassword(@Valid PasswordResetRequestDTO dto) {
+        rateLimitService.check("password-reset-confirm", dto.getEmail(), 10, 900);
+        authService.resetPassword(dto.getEmail(), dto.getCode(), dto.getNewPassword());
+        rateLimitService.clear("password-reset-confirm", dto.getEmail());
+        return Response.ok(ApiResponse.success(null, "Password updated successfully")).build();
     }
 
     @POST
