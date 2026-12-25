@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.Optional;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,7 +66,7 @@ class AuthServiceTest {
                 .when(service.playerRepository).persist((Player) any());
         var response = service.register(RegisterDTO.builder()
                 .username(" New-Player ").email(" New.Player@Example.Invalid ")
-                .password("StrongPass123").displayName(" New Player ").build());
+                .password("StrongPass123").displayName(" New Player ").birthDate(LocalDate.of(2008, 6, 15)).build());
         assertEquals(playerId, response.getId());
         assertEquals("new-player", response.getUsername());
         assertEquals("new.player@example.invalid", response.getEmail());
@@ -79,11 +80,27 @@ class AuthServiceTest {
         assertEquals("New Player", createdPlayer.getDisplayName());
         org.junit.jupiter.api.Assertions.assertNotEquals("StrongPass123", createdPlayer.getPasswordHash());
         assertEquals(Boolean.FALSE, createdPlayer.getPublicProfile());
+        assertEquals(LocalDate.of(2008, 6, 15), createdPlayer.getBirthDate());
 
         ArgumentCaptor<UserRoleAssignment> assignmentCaptor = ArgumentCaptor.forClass(UserRoleAssignment.class);
         verify(service.userRoleRepository).persist(assignmentCaptor.capture());
         assertEquals("PLAYER", assignmentCaptor.getValue().getRole().getCode());
         assertEquals(playerId, assignmentCaptor.getValue().getUser().getId());
+    }
+
+    @Test
+    void registrationRejectsMissingOrFutureBirthDateBeforeRepositoryAccess() {
+        AuthService service = new AuthService();
+        service.userRepository = mock(UserRepository.class);
+        service.playerRepository = mock(PlayerRepository.class);
+        service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        service.roleRepository = mock(RoleRepository.class);
+        service.userRoleRepository = mock(UserRoleRepository.class);
+        RegisterDTO missing = RegisterDTO.builder().username("new-player").email("new-player@example.invalid").password("StrongPass123").build();
+        RegisterDTO future = RegisterDTO.builder().username("new-player").email("new-player@example.invalid").password("StrongPass123").birthDate(LocalDate.now().plusDays(1)).build();
+        assertThrows(BadRequestException.class, () -> service.register(missing));
+        assertThrows(BadRequestException.class, () -> service.register(future));
+        verifyNoInteractions(service.userRepository, service.playerRepository, service.athleteGoalsRepository, service.roleRepository, service.userRoleRepository);
     }
 
     @Test
@@ -94,7 +111,7 @@ class AuthServiceTest {
         service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
         service.roleRepository = mock(RoleRepository.class);
         service.userRoleRepository = mock(UserRoleRepository.class);
-        RegisterDTO dto = RegisterDTO.builder().username("new-player").email("new-player@example.invalid").password("short").build();
+        RegisterDTO dto = RegisterDTO.builder().username("new-player").email("new-player@example.invalid").password("short").birthDate(LocalDate.of(2000, 1, 1)).build();
         assertThrows(BadRequestException.class, () -> service.register(dto));
         verifyNoInteractions(service.userRepository, service.playerRepository, service.athleteGoalsRepository, service.roleRepository, service.userRoleRepository);
     }
@@ -108,7 +125,7 @@ class AuthServiceTest {
         service.roleRepository = mock(RoleRepository.class);
         service.userRoleRepository = mock(UserRoleRepository.class);
         when(service.userRepository.findByEmail("existing@example.invalid")).thenReturn(Optional.of(new User()));
-        WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("new-player").email(" Existing@Example.Invalid ").password("StrongPass123").build()));
+        WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("new-player").email(" Existing@Example.Invalid ").password("StrongPass123").birthDate(LocalDate.of(2000, 1, 1)).build()));
         assertEquals(409, exception.getResponse().getStatus());
         verify(service.userRepository).findByEmail("existing@example.invalid");
         verify(service.userRepository, never()).findByUsername(anyString());
@@ -124,7 +141,7 @@ class AuthServiceTest {
         service.roleRepository = mock(RoleRepository.class);
         service.userRoleRepository = mock(UserRoleRepository.class);
         when(service.userRepository.findByUsername("existing-player")).thenReturn(Optional.of(new User()));
-        WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("Existing-Player").email("new-player@example.invalid").password("StrongPass123").build()));
+        WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("Existing-Player").email("new-player@example.invalid").password("StrongPass123").birthDate(LocalDate.of(2000, 1, 1)).build()));
         assertEquals(409, exception.getResponse().getStatus());
         verify(service.userRepository).findByEmail("new-player@example.invalid");
         verify(service.userRepository).findByUsername("existing-player");
