@@ -217,8 +217,8 @@ public class GuardianConsentService {
         UUID guardianId = relationship.getGuardian().getId();
         if (!admin && !actorId.equals(athleteId) && !actorId.equals(guardianId))
             throw new ForbiddenException("Only the athlete, linked guardian, or administrator can revoke this relationship");
-        if ("REVOKED".equals(relationship.getStatus()))
-            throw new WebApplicationException("Guardian relationship is already revoked", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        if ("REVOKED".equals(relationship.getStatus()) || "REJECTED".equals(relationship.getStatus()))
+            throw new WebApplicationException("Guardian relationship is already closed", jakarta.ws.rs.core.Response.Status.CONFLICT);
         relationship.setStatus("REVOKED");
         User actor = userRepository.findById(actorId);
         if (actor == null || actor.getDeletedAt() != null || !"ACTIVE".equals(actor.getStatus()))
