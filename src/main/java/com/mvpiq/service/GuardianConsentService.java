@@ -268,8 +268,18 @@ public class GuardianConsentService {
                     || guardianRelationship.getVerifiedBy() == null
                     || guardianRelationship.getAcceptedAt() == null
                     || guardianRelationship.getAcceptedBy() == null
+                    || guardianRelationship.getRequestedBy() == null
+                    || guardianRelationship.getVerificationReference() == null
+                    || guardianRelationship.getVerificationReference().isBlank()
+                    || guardianRelationship.getGuardian() == null
+                    || guardianRelationship.getGuardian().getDeletedAt() != null
+                    || !"ACTIVE".equals(guardianRelationship.getGuardian().getStatus())
                     || !athleteId.equals(guardianRelationship.getAthlete().getUserId())
-                    || !actorId.equals(guardianRelationship.getGuardian().getId())) {
+                    || !actorId.equals(guardianRelationship.getGuardian().getId())
+                    || !((athleteId.equals(guardianRelationship.getRequestedBy().getId())
+                            && actorId.equals(guardianRelationship.getAcceptedBy().getId()))
+                        || (actorId.equals(guardianRelationship.getRequestedBy().getId())
+                            && athleteId.equals(guardianRelationship.getAcceptedBy().getId())))) {
                 throw new ForbiddenException("The authenticated user is not a verified guardian of this athlete");
             }
         } else {
