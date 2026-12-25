@@ -12,6 +12,8 @@ public record GuardianRelationshipDTO(
         String status,
         UUID requestedBy,
         UUID verifiedBy,
+        String athleteDisplayName,
+        String guardianDisplayName,
         OffsetDateTime verifiedAt,
         OffsetDateTime createdAt) {
     public static GuardianRelationshipDTO from(GuardianRelationship value) {
@@ -23,6 +25,8 @@ public record GuardianRelationshipDTO(
                 value.getStatus(),
                 value.getRequestedBy() == null ? null : value.getRequestedBy().getId(),
                 value.getVerifiedBy() == null ? null : value.getVerifiedBy().getId(),
+                value.getAthlete() == null || value.getAthlete().getUser() == null ? null : value.getAthlete().getUser().getDisplayName(),
+                value.getGuardian() == null ? null : value.getGuardian().getDisplayName(),
                 value.getVerifiedAt(),
                 value.getCreatedAt());
     }
