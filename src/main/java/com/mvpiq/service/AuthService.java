@@ -246,6 +246,9 @@ public class AuthService {
                 || !emailActionTokenService.consume(user, EmailActionTokenService.PASSWORD_RESET, code))
             throw new NotAuthorizedException("Invalid or expired reset code");
         user.setPasswordHash(PasswordUtils.hashWithSaltString(newPassword));
+        // A successful one-time reset code proves control of the registered email address.
+        user.setVerified(true);
+        user.setVerifiedAt(OffsetDateTime.now());
         emailActionTokenService.invalidateAll(user.getId(), EmailActionTokenService.PASSWORD_RESET);
         emailActionTokenService.invalidateAll(user.getId(), EmailActionTokenService.EMAIL_VERIFICATION);
     }
