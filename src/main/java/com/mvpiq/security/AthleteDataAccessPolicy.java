@@ -11,11 +11,8 @@ import java.util.UUID;
 
 /**
  * Central policy for trainer access to private athlete data.
- *
- * A social follow or organization/team membership is never sufficient.
  * Access requires an active, time-valid trainer assignment and the latest
- * TRAINER_DATA_ACCESS consent event to be GRANTED by the athlete or by a
- * verified guardian relationship belonging to that athlete.
+ * TRAINER_DATA_ACCESS consent event scoped to that exact trainer.
  */
 @ApplicationScoped
 public class AthleteDataAccessPolicy {
@@ -37,7 +34,7 @@ public class AthleteDataAccessPolicy {
             return false;
         }
 
-        ConsentRecord latest = consents.findLatest(athleteId, TRAINER_DATA_ACCESS);
+        ConsentRecord latest = consents.findLatestForTrainer(athleteId, TRAINER_DATA_ACCESS, trainerId);
         if (latest == null || !"GRANTED".equals(latest.getStatus()) || latest.getEventBy() == null) {
             return false;
         }
