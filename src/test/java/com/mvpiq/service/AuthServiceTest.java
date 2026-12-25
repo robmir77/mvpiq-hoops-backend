@@ -56,11 +56,13 @@ class AuthServiceTest {
         service.roleRepository = mock(RoleRepository.class);
         service.userRoleRepository = mock(UserRoleRepository.class);
         service.tokenService = mock(TokenService.class);
+        service.emailActionTokenService = mock(EmailActionTokenService.class);
+        service.emailDeliveryService = mock(EmailDeliveryService.class);
+        when(service.emailActionTokenService.issue(any(User.class), eq(EmailActionTokenService.EMAIL_VERIFICATION), any())).thenReturn("12345678");
         UUID playerId = UUID.randomUUID();
         when(service.userRepository.findByEmail("new.player@example.invalid")).thenReturn(Optional.empty());
         when(service.userRepository.findByUsername("new-player")).thenReturn(Optional.empty());
         when(service.roleRepository.findByCode("PLAYER")).thenReturn(Optional.of(Role.builder().code("PLAYER").build()));
-        when(service.tokenService.issueAccessToken(any(UUID.class), eq(UserRole.PLAYER))).thenReturn("test-access-token");
         when(service.athleteGoalsRepository.countByPlayerId(playerId)).thenReturn(0L);
         doAnswer(invocation -> { ((Player) invocation.getArgument(0)).setId(playerId); return null; })
                 .when(service.playerRepository).persist((Player) any());
@@ -71,7 +73,10 @@ class AuthServiceTest {
         assertEquals("new-player", response.getUsername());
         assertEquals("new.player@example.invalid", response.getEmail());
         assertEquals(UserRole.PLAYER, response.getRole());
-        assertEquals("test-access-token", response.getToken());
+        assertEquals(null, response.getToken());
+        assertEquals(Boolean.FALSE, response.getVerified());
+        verify(service.emailDeliveryService).requireConfigured();
+        verify(service.emailDeliveryService).sendVerification("new.player@example.invalid", "12345678");
         ArgumentCaptor<Player> playerCaptor = ArgumentCaptor.forClass(Player.class);
         verify(service.playerRepository).persist(playerCaptor.capture());
         Player createdPlayer = playerCaptor.getValue();
@@ -210,6 +215,7 @@ class AuthServiceTest {
         service.userRepository = mock(UserRepository.class);
         service.userRoleRepository = mock(UserRoleRepository.class);
         service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        service.emailDeliveryService = mock(EmailDeliveryService.class);
         return service;
     }
 }
