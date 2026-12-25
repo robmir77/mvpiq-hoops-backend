@@ -4,6 +4,9 @@ import com.mvpiq.dto.LoginDTO;
 import com.mvpiq.dto.RegisterDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.User;
+import com.mvpiq.model.Player;
+import com.mvpiq.model.Role;
+import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.*;
 import com.mvpiq.security.PasswordUtils;
 import jakarta.ws.rs.ForbiddenException;
@@ -40,6 +43,42 @@ class AuthServiceTest {
         assertThrows(ForbiddenException.class, () -> service.register(dto));
         verifyNoInteractions(service.userRepository, service.playerRepository,
                 service.athleteGoalsRepository, service.roleRepository, service.userRoleRepository);
+    }
+
+    @Test
+    void validRegistrationCreatesCanonicalPlayerAccountAndIssuesPlayerToken() {
+        AuthService service = new AuthService();
+        service.userRepository = mock(UserRepository.class);
+        service.playerRepository = mock(PlayerRepository.class);
+        service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        service.roleRepository = mock(RoleRepository.class);
+        service.userRoleRepository = mock(UserRoleRepository.class);
+        service.tokenService = mock(TokenService.class);
+        UUID playerId = UUID.randomUUID();
+        when(service.userRepository.findByEmail("new.player@example.invalid")).thenReturn(Optional.empty());
+        when(service.userRepository.findByUsername("new-player")).thenReturn(Optional.empty());
+        when(service.roleRepository.findByCode("PLAYER")).thenReturn(Optional.of(Role.builder().code("PLAYER").build()));
+        when(service.tokenService.issueAccessToken(any(UUID.class), eq(UserRole.PLAYER))).thenReturn("test-access-token");
+        when(service.athleteGoalsRepository.countByPlayerId(playerId)).thenReturn(0L);
+        doAnswer(invocation -> { ((Player) invocation.getArgument(0)).setId(playerId); return null; })
+                .when(service.playerRepository).persist(any(Player.class));
+        var response = service.register(RegisterDTO.builder()
+                .username(" New-Player ").email(" New.Player@Example.Invalid ")
+                .password("StrongPass123").displayName(" New Player ").build());
+        assertEquals(playerId, response.getId());
+        assertEquals("new-player", response.getUsername());
+        assertEquals("new.player@example.invalid", response.getEmail());
+        assertEquals(UserRole.PLAYER, response.getRole());
+        assertEquals("test-access-token", response.getToken());
+        verify(service.playerRepository).persist(argThat(player ->
+                "new-player".equals(player.getUsername())
+                        && "new.player@example.invalid".equals(player.getEmail())
+                        && "New Player".equals(player.getDisplayName())
+                        && !"StrongPass123".equals(player.getPasswordHash())
+                        && Boolean.FALSE.equals(player.getPublicProfile())));
+        verify(service.userRoleRepository).persist(argThat(assignment ->
+                assignment.getRole() != null && "PLAYER".equals(assignment.getRole().getCode())
+                        && assignment.getUser() != null && playerId.equals(assignment.getUser().getId())));
     }
 
     @Test
