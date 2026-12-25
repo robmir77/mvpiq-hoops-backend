@@ -26,6 +26,8 @@ public class GuardianConsentService {
     @Inject AthleteProfileRepository athleteRepository;
     @Inject UserRepository userRepository;
     @Inject UserRoleRepository userRoleRepository;
+    @Inject TrainerAthleteAssignmentRepository trainerAssignments;
+    @Inject TrainingProgramInterestRequestRepository interestRequests;
 
     @Transactional
     public GuardianRelationship requestRelationship(UUID athleteId, UUID actorId, UUID guardianId, String relationshipType) {
@@ -118,6 +120,24 @@ public class GuardianConsentService {
                 .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
         if (!trainerRole) throw new NotFoundException("Trainer account not found");
 
+        if ("GRANTED".equals(status)) {
+            if (evidenceReference == null || !evidenceReference.startsWith("training-program-interest:")) {
+                throw new BadRequestException("An accepted program interest request is required before granting trainer access");
+            }
+            UUID interestRequestId;
+            try {
+                interestRequestId = UUID.fromString(evidenceReference.substring("training-program-interest:".length()));
+            } catch (IllegalArgumentException ex) {
+                throw new BadRequestException("Invalid program interest reference");
+            }
+            TrainingProgramInterestRequest acceptedRequest = interestRequests.findById(interestRequestId);
+            if (acceptedRequest == null || !"ACCEPTED".equals(acceptedRequest.getStatus())
+                    || !athleteId.equals(acceptedRequest.getAthlete().getId())
+                    || !trainerId.equals(acceptedRequest.getTrainer().getId())) {
+                throw new ForbiddenException("The accepted interest request does not match this athlete and trainer");
+            }
+        }
+
         GuardianRelationship guardianRelationship = null;
         if (!athleteId.equals(actorId)) {
             if (guardianRelationshipId == null) throw new ForbiddenException("A verified guardian relationship is required");
@@ -147,6 +167,23 @@ public class GuardianConsentService {
                 .occurredAt(OffsetDateTime.now())
                 .build();
         consentRepository.persist(event);
+
+        var activeAssignment = trainerAssignments.findActiveAssignment(trainerId, athleteId);
+        if ("GRANTED".equals(status) && activeAssignment == null) {
+            AthleteProfile athleteProfile = athleteRepository.findById(athleteId);
+            if (athleteProfile == null) throw new NotFoundException("Athlete profile not found");
+            trainerAssignments.persist(TrainerAthleteAssignment.builder()
+                    .trainer(trainer)
+                    .athlete(athleteProfile)
+                    .status("ACTIVE")
+                    .startsAt(OffsetDateTime.now())
+                    .assignedBy(actor)
+                    .notes("Formal trainer-athlete relationship created after accepted program interest and explicit data consent")
+                    .build());
+        } else if ("REVOKED".equals(status) && activeAssignment != null) {
+            activeAssignment.setStatus("REVOKED");
+            activeAssignment.setEndsAt(OffsetDateTime.now());
+        }
         return event;
     }
 
