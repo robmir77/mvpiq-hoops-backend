@@ -280,6 +280,7 @@ public class GuardianConsentService {
                     || guardianRelationship.getRequestedBy() == null
                     || guardianRelationship.getVerificationReference() == null
                     || guardianRelationship.getVerificationReference().isBlank()
+                    || guardianRelationship.getAthlete() == null
                     || guardianRelationship.getGuardian() == null
                     || guardianRelationship.getGuardian().getDeletedAt() != null
                     || !"ACTIVE".equals(guardianRelationship.getGuardian().getStatus())
