@@ -117,11 +117,20 @@ public class GuardianConsentService {
         if (relationship == null) throw new NotFoundException("Guardian relationship not found");
         if (!"PENDING".equals(relationship.getStatus()))
             throw new WebApplicationException("Only pending relationships can be verified", jakarta.ws.rs.core.Response.Status.CONFLICT);
-        if (!isMinorAthlete(relationship.getAthlete().getUser())) {
-            throw new ForbiddenException("Guardian relationships can only be verified for athletes under 18 with a recorded birth date");
+        User athleteUser = relationship.getAthlete() == null ? null : relationship.getAthlete().getUser();
+        User guardianUser = relationship.getGuardian();
+        if (athleteUser == null || athleteUser.getDeletedAt() != null || !"ACTIVE".equals(athleteUser.getStatus())
+                || guardianUser == null || guardianUser.getDeletedAt() != null || !"ACTIVE".equals(guardianUser.getStatus())
+                || !isMinorAthlete(athleteUser)) {
+            throw new ForbiddenException("Guardian relationships can only be verified for active athletes under 18 with a recorded birth date and active guardian accounts");
         }
-        if (relationship.getAcceptedAt() == null || relationship.getAcceptedBy() == null
-                || relationship.getAcceptedBy().getId().equals(relationship.getRequestedBy().getId())) {
+        UUID athleteUserId = relationship.getAthlete().getUserId();
+        UUID guardianUserId = guardianUser.getId();
+        UUID requestedById = relationship.getRequestedBy() == null ? null : relationship.getRequestedBy().getId();
+        UUID acceptedById = relationship.getAcceptedBy() == null ? null : relationship.getAcceptedBy().getId();
+        boolean bilateralAcceptance = (athleteUserId.equals(requestedById) && guardianUserId.equals(acceptedById))
+                || (guardianUserId.equals(requestedById) && athleteUserId.equals(acceptedById));
+        if (relationship.getAcceptedAt() == null || !bilateralAcceptance) {
             throw new ForbiddenException("The other party must accept the guardian relationship before administrative verification");
         }
         if (verificationReference == null || verificationReference.isBlank() || verificationReference.length() > 500)
