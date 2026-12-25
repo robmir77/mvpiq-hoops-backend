@@ -74,6 +74,8 @@ public class AthleteDataAccessPolicy {
                 || !"ACTIVE".equals(guardian.getGuardian().getStatus())
                 || guardian.getVerifiedAt() == null
                 || guardian.getVerifiedBy() == null
+                || guardian.getVerificationReference() == null
+                || guardian.getVerificationReference().isBlank()
                 || guardian.getAcceptedAt() == null
                 || guardian.getAcceptedBy() == null
                 || guardian.getRequestedBy() == null) {
