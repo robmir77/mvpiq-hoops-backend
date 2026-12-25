@@ -103,7 +103,7 @@ public class AdminUserManagementService {
     }
 
     private List<User> lockActiveAdminUsers() {
-        return users.find("select distinct u from User u join u.userRoles assignment join assignment.role role "
+        return users.find("select u from User u join u.userRoles assignment join assignment.role role "
                         + "where role.code = ?1 and u.status = ?2 and u.deletedAt is null order by u.id",
                 "ADMIN", "ACTIVE").withLock(LockModeType.PESSIMISTIC_WRITE).list();
     }
