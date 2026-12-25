@@ -74,6 +74,7 @@ class AthleteDataAccessPolicyTest {
         when(assignments.existsActiveAssignment(trainerId, athleteId)).thenReturn(true);
         UUID guardianId = UUID.randomUUID();
         User guardianUser = User.builder().id(guardianId).build();
+        guardianUser.setStatus("ACTIVE");
         User verifiedBy = User.builder().id(UUID.randomUUID()).build();
         Player athleteUser = new Player();
         athleteUser.setId(athleteId);
@@ -83,6 +84,7 @@ class AthleteDataAccessPolicyTest {
         GuardianRelationship relationship = GuardianRelationship.builder()
                 .athlete(athlete)
                 .guardian(guardianUser)
+                .requestedBy(guardianUser)
                 .status("VERIFIED")
                 .acceptedBy(athleteUser)
                 .acceptedAt(OffsetDateTime.now())
