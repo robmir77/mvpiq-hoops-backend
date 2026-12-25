@@ -15,6 +15,8 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 @QuarkusTest
 class AuthResourceAuthenticationTest {
@@ -27,6 +29,19 @@ class AuthResourceAuthenticationTest {
 
     @InjectMock
     ClientIpResolver clientIpResolver;
+
+    @Test
+    void invalidRegistrationPayloadIsRejectedBeforeCallingService() {
+        when(clientIpResolver.resolve(any(), anyString())).thenReturn("127.0.0.1");
+        RestAssured.given()
+                .contentType("application/json")
+                .body("{\"username\":\"x\",\"email\":\"not-an-email\",\"password\":\"short\"}")
+                .when()
+                .post("/api/auth/register")
+                .then()
+                .statusCode(400);
+        verify(authService, never()).register(any());
+    }
 
     @Test
     void invalidCredentialsAreReturnedAsHttp401() {
