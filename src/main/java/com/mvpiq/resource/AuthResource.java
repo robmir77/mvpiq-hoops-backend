@@ -19,6 +19,7 @@ import io.quarkus.security.Authenticated;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -50,7 +51,7 @@ public class AuthResource {
     @Path("/auth/register")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response register(RegisterDTO dto) {
+    public Response register(@Valid RegisterDTO dto) {
         String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
                 httpRequest.remoteAddress().host());
         rateLimitService.check("register-email", dto.getEmail(), 5, 3600);
