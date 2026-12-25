@@ -17,7 +17,12 @@ public class EmailDeliveryService {
     @ConfigProperty(name = "app.email.from", defaultValue = "disabled@example.invalid")
     String from;
 
-    public boolean isEnabled() { return enabled && from != null && !from.isBlank() && !"disabled@example.invalid".equalsIgnoreCase(from.trim()); }
+    @ConfigProperty(name = "quarkus.mailer.host", defaultValue = "localhost")
+    String host;
+
+    public boolean isEnabled() { return enabled && from != null && !from.isBlank()
+                && !"disabled@example.invalid".equalsIgnoreCase(from.trim())
+                && host != null && !host.isBlank() && !"localhost".equalsIgnoreCase(host.trim()); }
 
     public void requireConfigured() {
         if (!isEnabled())
