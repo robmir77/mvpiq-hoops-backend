@@ -58,6 +58,9 @@ public class GuardianRelationship {
     @Column(name = "verified_at")
     private OffsetDateTime verifiedAt;
 
+    @Column(name = "verification_reference", length = 500)
+    private String verificationReference;
+
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
