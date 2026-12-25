@@ -1,8 +1,10 @@
 package com.mvpiq.security;
 
 import com.mvpiq.model.Role;
+import com.mvpiq.model.User;
 import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.RevokedAccessTokenRepository;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
@@ -33,12 +35,18 @@ class UserRoleIdentityAugmentorTest {
                 .build();
 
         UserRoleRepository repository = mock(UserRoleRepository.class);
+        UserRepository users = mock(UserRepository.class);
+        User account = new User();
+        account.setId(userId);
+        account.setStatus("ACTIVE");
+        when(users.findById(userId)).thenReturn(account);
         when(repository.findByUserId(userId)).thenReturn(List.of(
                 UserRoleAssignment.builder().role(Role.builder().code("PLAYER").build()).build()
         ));
 
         UserRoleIdentityAugmentor augmentor = new UserRoleIdentityAugmentor();
         augmentor.userRoleRepository = repository;
+        augmentor.userRepository = users;
         augmentor.revokedTokenRepository = mock(RevokedAccessTokenRepository.class);
 
         var result = augmentor.augment(original);
@@ -50,6 +58,28 @@ class UserRoleIdentityAugmentorTest {
         assertEquals("player@example.invalid", result.getAttribute("email"));
         assertEquals("preserved", result.getAttribute("existing"));
         verify(repository).findByUserId(userId);
+    }
+
+    @Test
+    void rejectsInactiveAccountEvenWhenJwtHasValidRoles() {
+        UUID userId = UUID.randomUUID();
+        JsonWebToken jwt = mock(JsonWebToken.class);
+        when(jwt.getClaim(Claims.sub)).thenReturn(userId.toString());
+        var identity = QuarkusSecurityIdentity.builder().setPrincipal(jwt).addRole("ADMIN").build();
+
+        User account = new User();
+        account.setId(userId);
+        account.setStatus("SUSPENDED");
+        UserRepository users = mock(UserRepository.class);
+        when(users.findById(userId)).thenReturn(account);
+
+        UserRoleIdentityAugmentor augmentor = new UserRoleIdentityAugmentor();
+        augmentor.userRepository = users;
+        augmentor.userRoleRepository = mock(UserRoleRepository.class);
+        augmentor.revokedTokenRepository = mock(RevokedAccessTokenRepository.class);
+
+        assertThrows(AuthenticationFailedException.class, () -> augmentor.augment(identity));
+        verifyNoInteractions(augmentor.userRoleRepository);
     }
 
     @Test
