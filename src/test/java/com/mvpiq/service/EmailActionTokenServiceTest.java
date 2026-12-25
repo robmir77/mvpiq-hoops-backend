@@ -32,6 +32,23 @@ class EmailActionTokenServiceTest {
     }
 
     @Test
+    void rejectsWellFormedButIncorrectCodeWithoutConsumingToken() {
+        EmailActionTokenRepository repository = mock(EmailActionTokenRepository.class);
+        EmailActionTokenService service = new EmailActionTokenService();
+        service.repository = repository;
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        EmailActionToken token = EmailActionToken.builder()
+                .user(user).purpose(EmailActionTokenService.EMAIL_VERIFICATION)
+                .tokenHash(PasswordUtils.hashWithSaltString("12345678"))
+                .expiresAt(OffsetDateTime.now().plusMinutes(10)).build();
+        when(repository.findValid(eq(user.getId()), eq(EmailActionTokenService.EMAIL_VERIFICATION), any())).thenReturn(token);
+
+        assertFalse(service.consume(user, EmailActionTokenService.EMAIL_VERIFICATION, "87654321"));
+        assertNull(token.getConsumedAt());
+    }
+
+    @Test
     void rejectsMalformedCodeWithoutRepositoryLookup() {
         EmailActionTokenRepository repository = mock(EmailActionTokenRepository.class);
         EmailActionTokenService service = new EmailActionTokenService();
