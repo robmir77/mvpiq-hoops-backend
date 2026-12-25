@@ -123,7 +123,8 @@ public class AuthService {
         User user = userRepository.findByEmail(dto.getEmail())
                 .orElseThrow(() -> new NotAuthorizedException("Invalid credentials"));
 
-        if (!PasswordUtils.verifyWithSaltString(dto.getPassword(), user.getPasswordHash())) {
+        if (!PasswordUtils.verifyWithSaltString(dto.getPassword(), user.getPasswordHash())
+                || user.getDeletedAt() != null || !"ACTIVE".equals(user.getStatus())) {
             throw new NotAuthorizedException("Invalid credentials");
         }
 
