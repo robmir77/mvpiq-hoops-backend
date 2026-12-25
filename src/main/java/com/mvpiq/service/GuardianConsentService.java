@@ -70,6 +70,13 @@ public class GuardianConsentService {
                 .requestedBy(actor)
                 .build();
         guardianRepository.persist(relationship);
+        UUID counterpartId = athleteId.equals(actorId) ? resolvedGuardianId : athleteId;
+        String requesterName = actor.getDisplayName() == null || actor.getDisplayName().isBlank()
+                ? "Un account" : actor.getDisplayName();
+        notificationService.sendGuardianRelationshipNotification(
+                counterpartId, relationship.getId(), "Richiesta di collegamento tutela",
+                requesterName + " ha richiesto il collegamento atleta-genitore/tutore. Conferma la richiesta nelle Impostazioni.",
+                "REQUESTED");
         return relationship;
     }
 
@@ -92,6 +99,13 @@ public class GuardianConsentService {
             throw new NotFoundException("Active authenticated account not found");
         relationship.setAcceptedBy(actor);
         relationship.setAcceptedAt(OffsetDateTime.now());
+        if (relationship.getRequestedBy() != null) {
+            notificationService.sendGuardianRelationshipNotification(
+                    relationship.getRequestedBy().getId(), relationship.getId(),
+                    "Richiesta tutela confermata",
+                    "L’altra persona ha confermato il collegamento. La relazione è ora in attesa della verifica amministrativa.",
+                    "ACCEPTED");
+        }
         return relationship;
     }
 
@@ -116,6 +130,18 @@ public class GuardianConsentService {
         relationship.setVerifiedBy(admin);
         relationship.setVerifiedAt(OffsetDateTime.now());
         relationship.setVerificationReference(verificationReference.trim());
+        String athleteName = relationship.getAthlete().getUser().getDisplayName();
+        String guardianName = relationship.getGuardian().getDisplayName();
+        notificationService.sendGuardianRelationshipNotification(
+                relationship.getAthlete().getUserId(), relationship.getId(),
+                "Relazione di tutela verificata",
+                "La relazione con " + (guardianName == null ? "il genitore/tutore" : guardianName) + " è stata verificata.",
+                "VERIFIED");
+        notificationService.sendGuardianRelationshipNotification(
+                relationship.getGuardian().getId(), relationship.getId(),
+                "Relazione di tutela verificata",
+                "La relazione con " + (athleteName == null ? "l’atleta" : athleteName) + " è stata verificata.",
+                "VERIFIED");
         return relationship;
     }
 
@@ -162,6 +188,21 @@ public class GuardianConsentService {
             }
             notificationService.sendTrainerDataAccessConsentNotification(
                     trainerId, subjectId, relationship.getAthlete().getUser().getDisplayName(), false);
+        }
+        UUID athleteUserId = relationship.getAthlete().getUserId();
+        UUID guardianUserId = relationship.getGuardian().getId();
+        String revokedBy = actor.getDisplayName() == null ? "Un utente autorizzato" : actor.getDisplayName();
+        if (!actorId.equals(athleteUserId)) {
+            notificationService.sendGuardianRelationshipNotification(
+                    athleteUserId, relationship.getId(), "Relazione di tutela revocata",
+                    revokedBy + " ha revocato la relazione di tutela. I consensi collegati sono stati disattivati.",
+                    "REVOKED");
+        }
+        if (!actorId.equals(guardianUserId)) {
+            notificationService.sendGuardianRelationshipNotification(
+                    guardianUserId, relationship.getId(), "Relazione di tutela revocata",
+                    revokedBy + " ha revocato la relazione di tutela. I consensi collegati sono stati disattivati.",
+                    "REVOKED");
         }
         return relationship;
     }
