@@ -138,6 +138,27 @@ public class NotificationService {
     }
 
     @Transactional
+    public void sendTrainerDataAccessConsentNotification(UUID trainerId, UUID athleteId,
+                                                         String athleteName, boolean granted) {
+        String type = granted ? "TRAINER_DATA_ACCESS_GRANTED" : "TRAINER_DATA_ACCESS_REVOKED";
+        Map<String, String> data = Map.of(
+                "type", type,
+                "action", "OPEN_TRAINER_PROGRAMS",
+                "athleteId", athleteId.toString()
+        );
+        createNotificationWithoutPush(
+                trainerId,
+                granted ? "Consenso atleta ricevuto" : "Consenso atleta revocato",
+                (athleteName == null || athleteName.isBlank() ? "L’atleta" : athleteName)
+                        + (granted
+                            ? " ha autorizzato l’accesso ai dati. Puoi assegnare un programma."
+                            : " ha revocato il consenso e l’incarico Trainer-atleta è terminato."),
+                granted ? NotificationType.TRAINER_DATA_ACCESS_GRANTED : NotificationType.TRAINER_DATA_ACCESS_REVOKED,
+                data
+        );
+    }
+
+    @Transactional
     public void sendGoalAchievedNotification(UUID userId, String goalTitle) {
         Map<String, String> data = Map.of(
                 "type", "GOAL_ACHIEVED",
