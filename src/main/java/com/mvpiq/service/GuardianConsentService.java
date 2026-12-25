@@ -161,6 +161,55 @@ public class GuardianConsentService {
     }
 
     @Transactional
+    public GuardianRelationship rejectRelationship(UUID relationshipId, UUID adminId, String rejectionReason) {
+        GuardianRelationship relationship = guardianRepository.findById(relationshipId);
+        if (relationship == null) throw new NotFoundException("Guardian relationship not found");
+        if (!"PENDING".equals(relationship.getStatus()))
+            throw new WebApplicationException("Only pending relationships can be rejected", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        User athleteUser = relationship.getAthlete() == null ? null : relationship.getAthlete().getUser();
+        User guardianUser = relationship.getGuardian();
+        if (athleteUser == null || athleteUser.getDeletedAt() != null || !"ACTIVE".equals(athleteUser.getStatus())
+                || guardianUser == null || guardianUser.getDeletedAt() != null || !"ACTIVE".equals(guardianUser.getStatus())
+                || !isMinorAthlete(athleteUser)) {
+            throw new ForbiddenException("Guardian relationships can only be decided for active athletes under 18 with active guardian accounts");
+        }
+        UUID athleteUserId = relationship.getAthlete().getUserId();
+        UUID guardianUserId = guardianUser.getId();
+        UUID requestedById = relationship.getRequestedBy() == null ? null : relationship.getRequestedBy().getId();
+        UUID acceptedById = relationship.getAcceptedBy() == null ? null : relationship.getAcceptedBy().getId();
+        boolean bilateralAcceptance = (athleteUserId.equals(requestedById) && guardianUserId.equals(acceptedById))
+                || (guardianUserId.equals(requestedById) && athleteUserId.equals(acceptedById));
+        if (relationship.getAcceptedAt() == null || !bilateralAcceptance)
+            throw new ForbiddenException("The other party must accept the guardian relationship before administrative rejection");
+        if (rejectionReason == null || rejectionReason.isBlank() || rejectionReason.trim().length() < 5
+                || rejectionReason.trim().length() > 500)
+            throw new BadRequestException("A rejection reason between 5 and 500 characters is required");
+        if (adminId == null || adminId.equals(athleteUserId) || adminId.equals(guardianUserId))
+            throw new ForbiddenException("An administrator who is a party to the guardian relationship cannot reject it");
+        User admin = userRepository.findById(adminId);
+        if (admin == null || admin.getDeletedAt() != null || !"ACTIVE".equals(admin.getStatus()))
+            throw new NotFoundException("Active administrator account not found");
+
+        relationship.setStatus("REJECTED");
+        relationship.setRejectedBy(admin);
+        relationship.setRejectedAt(OffsetDateTime.now());
+        relationship.setRejectionReason(rejectionReason.trim());
+        String athleteName = athleteUser.getDisplayName();
+        String guardianName = guardianUser.getDisplayName();
+        notificationService.sendGuardianRelationshipNotification(
+                athleteUserId, relationship.getId(), "Richiesta di tutela respinta",
+                "La richiesta di collegamento con " + (guardianName == null ? "il genitore/tutore" : guardianName)
+                        + " non è stata approvata. Motivo: " + rejectionReason.trim(),
+                "REJECTED");
+        notificationService.sendGuardianRelationshipNotification(
+                guardianUserId, relationship.getId(), "Richiesta di tutela respinta",
+                "La richiesta di collegamento con " + (athleteName == null ? "l’atleta" : athleteName)
+                        + " non è stata approvata. Motivo: " + rejectionReason.trim(),
+                "REJECTED");
+        return relationship;
+    }
+
+    @Transactional
     public GuardianRelationship revokeRelationship(UUID relationshipId, UUID actorId, boolean admin) {
         GuardianRelationship relationship = guardianRepository.findById(relationshipId);
         if (relationship == null) throw new NotFoundException("Guardian relationship not found");
