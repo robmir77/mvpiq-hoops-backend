@@ -11,11 +11,11 @@ import java.util.UUID;
 public class GuardianRelationshipRepository implements PanacheRepositoryBase<GuardianRelationship, UUID> {
 
     public List<GuardianRelationship> findVerifiedByAthleteId(UUID athleteId) {
-        return list("athlete.userId = ?1 and status = 'VERIFIED' and verifiedAt is not null", athleteId);
+        return list("athlete.userId = ?1 and status = 'VERIFIED' and verifiedAt is not null and verifiedBy is not null", athleteId);
     }
 
     public List<GuardianRelationship> findVerifiedByGuardianId(UUID guardianId) {
-        return list("guardian.id = ?1 and status = 'VERIFIED' and verifiedAt is not null", guardianId);
+        return list("guardian.id = ?1 and status = 'VERIFIED' and verifiedAt is not null and verifiedBy is not null", guardianId);
     }
 
     public List<GuardianRelationship> findByGuardianId(UUID guardianId) {
