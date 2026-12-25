@@ -9,6 +9,7 @@ import com.mvpiq.service.GuardianConsentService;
 import com.mvpiq.service.TrainingService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -30,6 +31,7 @@ public class GuardianConsentResource {
     public record ConsentRequest(String consentType, UUID trainerId, String policyVersion, String status,
                                  UUID guardianRelationshipId, String evidenceReference) {}
 
+    @Transactional
     @POST
     @Path("/athletes/{athleteId}/guardians")
     public Response requestGuardian(@PathParam("athleteId") UUID athleteId, GuardianRequest request) {
@@ -40,6 +42,7 @@ public class GuardianConsentResource {
                 .entity(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship requested")).build();
     }
 
+    @Transactional
     @GET
     @Path("/guardians/mine")
     public Response myGuardianRelationships() {
@@ -47,6 +50,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(result, "Guardian relationships retrieved")).build();
     }
 
+    @Transactional
     @GET
     @Path("/guardians/pending")
     public Response pendingGuardianRelationships() {
@@ -55,6 +59,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(result, "Pending guardian relationships retrieved")).build();
     }
 
+    @Transactional
     @GET
     @Path("/athletes/{athleteId}/guardians")
     public Response athleteGuardianRelationships(@PathParam("athleteId") UUID athleteId) {
@@ -63,6 +68,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(result, "Athlete guardian relationships retrieved")).build();
     }
 
+    @Transactional
     @GET
     @Path("/athletes/{athleteId}/program-interest")
     public Response athleteProgramInterestRequests(@PathParam("athleteId") UUID athleteId) {
@@ -74,6 +80,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(result, "Athlete program interest requests retrieved")).build();
     }
 
+    @Transactional
     @POST
     @Path("/guardians/{relationshipId}/accept")
     public Response acceptGuardian(@PathParam("relationshipId") UUID relationshipId) {
@@ -81,6 +88,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship accepted")).build();
     }
 
+    @Transactional
     @POST
     @Path("/guardians/{relationshipId}/verify")
     public Response verifyGuardian(@PathParam("relationshipId") UUID relationshipId,
@@ -91,6 +99,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship verified")).build();
     }
 
+    @Transactional
     @DELETE
     @Path("/guardians/{relationshipId}")
     public Response revokeGuardian(@PathParam("relationshipId") UUID relationshipId) {
@@ -99,6 +108,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship revoked")).build();
     }
 
+    @Transactional
     @POST
     @Path("/athletes/{athleteId}/consents")
     public Response appendConsent(@PathParam("athleteId") UUID athleteId, ConsentRequest request) {
@@ -109,6 +119,7 @@ public class GuardianConsentResource {
                 .entity(ApiResponse.success(ConsentRecordDTO.from(result), "Consent event recorded")).build();
     }
 
+    @Transactional
     @GET
     @Path("/athletes/{athleteId}/consents")
     public Response consentHistory(@PathParam("athleteId") UUID athleteId,
@@ -119,6 +130,7 @@ public class GuardianConsentResource {
         return Response.ok(ApiResponse.success(history, "Consent history retrieved")).build();
     }
 
+    @Transactional
     @GET
     @Path("/athletes/{athleteId}/consents/current")
     public Response currentConsent(@PathParam("athleteId") UUID athleteId,
