@@ -22,6 +22,8 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.ServiceUnavailableException;
+import java.time.Duration;
 
 import java.util.Comparator;
 import java.util.List;
@@ -53,6 +55,9 @@ public class AuthService {
 
     @Inject
     RevokedAccessTokenRepository revokedTokenRepository;
+
+    @Inject EmailActionTokenService emailActionTokenService;
+    @Inject EmailDeliveryService emailDeliveryService;
 
     @Transactional
     public LoginResponseDTO register(RegisterDTO dto) {
@@ -119,7 +124,11 @@ public class AuthService {
         userRole.setRole(role);
         userRoleRepository.persist(userRole);
 
-        String token = tokenService.issueAccessToken(user.getId(), requestedRole);
+        emailDeliveryService.requireConfigured();
+        String verificationCode = emailActionTokenService.issue(user, EmailActionTokenService.EMAIL_VERIFICATION, Duration.ofHours(24));
+        emailDeliveryService.sendVerification(user.getEmail(), verificationCode);
+
+        String token = null;
 
         boolean hasGoals = athleteGoalsRepository.countByPlayerId(user.getId()) > 0;
 
@@ -146,6 +155,9 @@ public class AuthService {
         if (!PasswordUtils.verifyWithSaltString(dto.getPassword(), user.getPasswordHash())
                 || user.getDeletedAt() != null || !"ACTIVE".equals(user.getStatus())) {
             throw new NotAuthorizedException("Invalid credentials");
+        }
+        if (emailDeliveryService.isEnabled() && !Boolean.TRUE.equals(user.getVerified())) {
+            throw new ForbiddenException("Email verification required");
         }
 
         List<UserRole> assignedRoles = userRoleRepository.findByUserId(user.getId()).stream()
@@ -187,6 +199,53 @@ public class AuthService {
                 .verified(user.getVerified())
                 .hasGoals(hasGoals)
                 .build();
+    }
+
+    @Transactional
+    public void verifyEmail(String email, String code) {
+        User user = userRepository.findByEmail(email.trim().toLowerCase(java.util.Locale.ROOT))
+                .orElseThrow(() -> new NotAuthorizedException("Invalid verification code"));
+        if (Boolean.TRUE.equals(user.getVerified())) return;
+        if (!emailActionTokenService.consume(user, EmailActionTokenService.EMAIL_VERIFICATION, code))
+            throw new NotAuthorizedException("Invalid or expired verification code");
+        user.setVerified(true);
+        user.setVerifiedAt(OffsetDateTime.now());
+    }
+
+    @Transactional
+    public void resendVerification(String email) {
+        emailDeliveryService.requireConfigured();
+        userRepository.findByEmail(email.trim().toLowerCase(java.util.Locale.ROOT)).ifPresent(user -> {
+            if (!Boolean.TRUE.equals(user.getVerified()) && user.getDeletedAt() == null && "ACTIVE".equals(user.getStatus())) {
+                String code = emailActionTokenService.issue(user, EmailActionTokenService.EMAIL_VERIFICATION, Duration.ofHours(24));
+                emailDeliveryService.sendVerification(user.getEmail(), code);
+            }
+        });
+    }
+
+    @Transactional
+    public void requestPasswordReset(String email) {
+        emailDeliveryService.requireConfigured();
+        userRepository.findByEmail(email.trim().toLowerCase(java.util.Locale.ROOT)).ifPresent(user -> {
+            if (user.getDeletedAt() == null && "ACTIVE".equals(user.getStatus())) {
+                String code = emailActionTokenService.issue(user, EmailActionTokenService.PASSWORD_RESET, Duration.ofMinutes(60));
+                emailDeliveryService.sendPasswordReset(user.getEmail(), code);
+            }
+        });
+    }
+
+    @Transactional
+    public void resetPassword(String email, String code, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 128)
+            throw new BadRequestException("Password must contain 8 to 128 characters");
+        User user = userRepository.findByEmail(email.trim().toLowerCase(java.util.Locale.ROOT))
+                .orElseThrow(() -> new NotAuthorizedException("Invalid or expired reset code"));
+        if (user.getDeletedAt() != null || !"ACTIVE".equals(user.getStatus())
+                || !emailActionTokenService.consume(user, EmailActionTokenService.PASSWORD_RESET, code))
+            throw new NotAuthorizedException("Invalid or expired reset code");
+        user.setPasswordHash(PasswordUtils.hashWithSaltString(newPassword));
+        emailActionTokenService.invalidateAll(user.getId(), EmailActionTokenService.PASSWORD_RESET);
+        emailActionTokenService.invalidateAll(user.getId(), EmailActionTokenService.EMAIL_VERIFICATION);
     }
 
     private static int rolePriority(UserRole role) {
