@@ -3,16 +3,14 @@ package com.mvpiq.service;
 import com.mvpiq.model.EmailActionToken;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.EmailActionTokenRepository;
+import com.mvpiq.security.PasswordUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.util.HexFormat;
 import java.util.UUID;
 
 @ApplicationScoped
@@ -37,7 +35,7 @@ public class EmailActionTokenService {
         EmailActionToken token = EmailActionToken.builder()
                 .user(user)
                 .purpose(purpose)
-                .tokenHash(hash(rawToken))
+                .tokenHash(PasswordUtils.hashWithSaltString(rawToken))
                 .expiresAt(now.plus(validity))
                 .build();
         repository.persist(token);
@@ -49,8 +47,8 @@ public class EmailActionTokenService {
         if (user == null || user.getId() == null || rawToken == null || !rawToken.matches("\\d{8}"))
             return false;
         OffsetDateTime now = OffsetDateTime.now();
-        EmailActionToken token = repository.findValid(user.getId(), purpose, hash(rawToken), now);
-        if (token == null) return false;
+        EmailActionToken token = repository.findValid(user.getId(), purpose, now);
+        if (token == null || !PasswordUtils.verifyWithSaltString(rawToken, token.getTokenHash())) return false;
         token.setConsumedAt(now);
         return true;
     }
@@ -60,12 +58,4 @@ public class EmailActionTokenService {
         if (userId != null) repository.invalidateOpen(userId, purpose, OffsetDateTime.now());
     }
 
-    static String hash(String rawToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (Exception exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
-    }
 }
