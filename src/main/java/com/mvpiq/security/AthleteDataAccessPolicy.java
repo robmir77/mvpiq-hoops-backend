@@ -1,9 +1,13 @@
 package com.mvpiq.security;
 
 import com.mvpiq.model.ConsentRecord;
+import com.mvpiq.model.Player;
+import com.mvpiq.model.User;
 import com.mvpiq.model.GuardianRelationship;
 import com.mvpiq.repositories.ConsentRecordRepository;
 import com.mvpiq.repositories.TrainerAthleteAssignmentRepository;
+import com.mvpiq.repositories.UserRepository;
+import java.time.LocalDate;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
@@ -25,6 +29,9 @@ public class AthleteDataAccessPolicy {
     @Inject
     ConsentRecordRepository consents;
 
+    @Inject
+    UserRepository users;
+
     public boolean canTrainerAccess(UUID trainerId, UUID athleteId) {
         if (trainerId == null || athleteId == null || trainerId.equals(athleteId)) {
             return false;
@@ -39,13 +46,22 @@ public class AthleteDataAccessPolicy {
             return false;
         }
 
+        User athlete = users.findById(athleteId);
+        if (!(athlete instanceof Player player) || player.getBirthDate() == null) {
+            return false;
+        }
+        boolean minor = player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
         UUID actorId = latest.getEventBy().getId();
-        if (athleteId.equals(actorId)) {
-            return true;
+
+        if (!minor) {
+            // Guardian authority expires when the athlete reaches 18.
+            // The athlete must explicitly grant a new consent as an adult.
+            return athleteId.equals(actorId) && latest.getGuardianRelationship() == null;
         }
 
         GuardianRelationship guardian = latest.getGuardianRelationship();
-        return guardian != null
+        return !athleteId.equals(actorId)
+                && guardian != null
                 && "VERIFIED".equals(guardian.getStatus())
                 && guardian.getAthlete() != null
                 && athleteId.equals(guardian.getAthlete().getUserId())
