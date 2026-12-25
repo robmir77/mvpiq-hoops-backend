@@ -44,6 +44,45 @@ class AuthResourceAuthenticationTest {
     }
 
     @Test
+    void validEmailVerificationCodeIsAcceptedByPublicEndpoint() {
+        when(clientIpResolver.resolve(any(), anyString())).thenReturn("127.0.0.1");
+        RestAssured.given()
+                .contentType("application/json")
+                .body("{\"email\":\"player@example.invalid\",\"code\":\"12345678\"}")
+                .when()
+                .post("/api/auth/verify-email")
+                .then()
+                .statusCode(200);
+        verify(authService).verifyEmail("player@example.invalid", "12345678");
+    }
+
+    @Test
+    void malformedEmailVerificationCodeIsRejectedBeforeServiceCall() {
+        when(clientIpResolver.resolve(any(), anyString())).thenReturn("127.0.0.1");
+        RestAssured.given()
+                .contentType("application/json")
+                .body("{\"email\":\"player@example.invalid\",\"code\":\"1234\"}")
+                .when()
+                .post("/api/auth/verify-email")
+                .then()
+                .statusCode(400);
+        verify(authService, never()).verifyEmail(anyString(), anyString());
+    }
+
+    @Test
+    void passwordRecoveryRequestUsesPublicEndpoint() {
+        when(clientIpResolver.resolve(any(), anyString())).thenReturn("127.0.0.1");
+        RestAssured.given()
+                .contentType("application/json")
+                .body("{\"email\":\"player@example.invalid\"}")
+                .when()
+                .post("/api/auth/password/forgot")
+                .then()
+                .statusCode(200);
+        verify(authService).requestPasswordReset("player@example.invalid");
+    }
+
+    @Test
     void invalidCredentialsAreReturnedAsHttp401() {
         when(clientIpResolver.resolve(any(), anyString())).thenReturn("127.0.0.1");
         when(authService.login(any(LoginDTO.class)))
