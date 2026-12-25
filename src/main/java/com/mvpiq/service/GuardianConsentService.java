@@ -135,6 +135,9 @@ public class GuardianConsentService {
         }
         if (verificationReference == null || verificationReference.isBlank() || verificationReference.length() > 500)
             throw new BadRequestException("A verification reference is required after off-platform identity and authority checks");
+        if (adminId.equals(athleteUserId) || adminId.equals(guardianUserId)) {
+            throw new ForbiddenException("An administrator who is a party to the guardian relationship cannot verify it");
+        }
         User admin = userRepository.findById(adminId);
         if (admin == null || admin.getDeletedAt() != null || !"ACTIVE".equals(admin.getStatus()))
             throw new NotFoundException("Active administrator account not found");
