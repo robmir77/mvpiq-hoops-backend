@@ -65,9 +65,9 @@ public class ScoutProfileResource {
         profile.setBio(trimToNull(input.getBio()));
         profile.setExperienceYears(input.getExperienceYears());
         profile.setOrganizationName(trimToNull(input.getOrganizationName()));
-        profile.setSpecializations(normalize(input.getSpecializations()));
-        profile.setCompetitionLevels(normalize(input.getCompetitionLevels()));
-        profile.setGeographicAreas(normalize(input.getGeographicAreas()));
+        profile.setSpecializations(normalizeCodes(input.getSpecializations()));
+        profile.setCompetitionLevels(normalizeLabels(input.getCompetitionLevels()));
+        profile.setGeographicAreas(normalizeLabels(input.getGeographicAreas()));
         profile.setVisibility(input.getVisibility() == null
                 ? (profile.getVisibility() == null ? "PRIVATE" : profile.getVisibility())
                 : input.getVisibility().trim().toUpperCase(Locale.ROOT));
@@ -136,9 +136,17 @@ public class ScoutProfileResource {
         }
     }
 
-    private List<String> normalize(List<String> values) {
+    private List<String> normalizeCodes(List<String> values) {
         if (values == null) return new ArrayList<>();
         return values.stream().map(String::trim).map(value -> value.toUpperCase(Locale.ROOT)).distinct().toList();
+    }
+
+    private List<String> normalizeLabels(List<String> values) {
+        if (values == null) return new ArrayList<>();
+        Map<String, String> unique = new LinkedHashMap<>();
+        values.stream().map(String::trim).forEach(value ->
+                unique.putIfAbsent(value.toLowerCase(Locale.ROOT), value));
+        return new ArrayList<>(unique.values());
     }
 
     private void checkLength(String value, int max, String field) {
