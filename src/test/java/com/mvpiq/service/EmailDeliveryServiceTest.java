@@ -13,7 +13,7 @@ class EmailDeliveryServiceTest {
         service.enabled = false;
         service.from = "disabled@example.invalid";
         service.fromName = "MVPiQ Hoops";
-        service.apiKey = "";
+        service.apiKey = "__DISABLED__";
 
         assertFalse(service.isEnabled());
         assertThrows(ServiceUnavailableException.class, service::requireConfigured);
@@ -30,6 +30,9 @@ class EmailDeliveryServiceTest {
         assertFalse(service.isEnabled());
 
         service.from = "sender@example.com";
+        service.apiKey = "__DISABLED__";
+        assertFalse(service.isEnabled());
+
         service.apiKey = "";
         assertFalse(service.isEnabled());
     }
