@@ -39,11 +39,6 @@
           <artifactId>quarkus-arc</artifactId>
       </dependency>
 
-      <dependency>
-          <groupId>io.quarkus</groupId>
-          <artifactId>quarkus-mailer</artifactId>
-      </dependency>
-
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-hibernate-orm-panache</artifactId>
@@ -321,8 +316,8 @@
               </systemPropertyVariables>
             </configuration>
           </execution>
-        </executions>
-      </plugin>
+        </plugin>
+      </executions>
     </plugins>
   </build>
   <profiles>
