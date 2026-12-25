@@ -3,6 +3,7 @@ package com.mvpiq.security;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.UserRoleAssignment;
 import com.mvpiq.repositories.UserRoleRepository;
+import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.RevokedAccessTokenRepository;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -31,6 +32,9 @@ public class UserRoleIdentityAugmentor {
     @Inject
     RevokedAccessTokenRepository revokedTokenRepository;
 
+    @Inject
+    UserRepository userRepository;
+
     @ActivateRequestContext
     @Transactional
     public SecurityIdentity augment(SecurityIdentity identity) {
@@ -58,6 +62,13 @@ public class UserRoleIdentityAugmentor {
             userId = UUID.fromString(userIdStr);
         } catch (IllegalArgumentException ex) {
             return builder.build();
+        }
+
+        // Account lifecycle is authoritative too: a still-valid JWT must not
+        // preserve access after suspension, deactivation, or soft deletion.
+        com.mvpiq.model.User account = userRepository.findById(userId);
+        if (account == null || account.getDeletedAt() != null || !"ACTIVE".equals(account.getStatus())) {
+            throw new AuthenticationFailedException("Account is not active");
         }
 
         // Database assignments are authoritative: do not copy JWT-derived roles.
