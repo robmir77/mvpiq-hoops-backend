@@ -16,6 +16,11 @@ public class EmailActionTokenRepository implements PanacheRepositoryBase<EmailAc
     }
 
     @Transactional
+    public void deleteOld(OffsetDateTime cutoff) {
+        delete("expiresAt < ?1 or (consumedAt is not null and consumedAt < ?1)", cutoff);
+    }
+
+    @Transactional
     public void invalidateOpen(UUID userId, String purpose, OffsetDateTime now) {
         update("consumedAt = ?1 where user.id = ?2 and purpose = ?3 and consumedAt is null",
                 now, userId, purpose);
