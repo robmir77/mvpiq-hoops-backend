@@ -114,8 +114,9 @@ class ScoutProfileResourceTest {
         PanacheQuery<ScoutProfile> query = mock(PanacheQuery.class);
         when(resource.profileRepository.find(anyString(), any(Object[].class))).thenReturn(query);
         when(query.firstResultOptional()).thenReturn(Optional.of(profile));
-        when(resource.userRepository.find(anyString(), any(Object[].class))).thenReturn(query);
-        when(query.firstResultOptional()).thenReturn(Optional.of(user));
+        PanacheQuery<User> userQuery = mock(PanacheQuery.class);
+        when(resource.userRepository.find(anyString(), any(Object[].class))).thenReturn(userQuery);
+        when(userQuery.firstResultOptional()).thenReturn(Optional.of(user));
 
         Response response = resource.getPublicProfile(userId);
 
