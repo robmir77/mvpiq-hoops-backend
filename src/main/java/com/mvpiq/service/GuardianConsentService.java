@@ -102,6 +102,7 @@ public class GuardianConsentService {
             throw new WebApplicationException("Guardian relationship is already revoked", jakarta.ws.rs.core.Response.Status.CONFLICT);
         relationship.setStatus("REVOKED");
         User actor = userRepository.findById(actorId);
+        if (actor == null) throw new NotFoundException("Authenticated account not found");
         UUID subjectId = relationship.getAthlete().getUserId();
         UUID guardianIdForAudit = relationship.getGuardian().getId();
         java.util.Set<UUID> trainersToRevoke = new java.util.HashSet<>();
@@ -248,10 +249,12 @@ public class GuardianConsentService {
         return event;
     }
 
+    @Transactional
     public List<GuardianRelationship> relationshipsForGuardian(UUID guardianId) {
         return guardianRepository.findByGuardianId(guardianId);
     }
 
+    @Transactional
     public List<GuardianRelationship> relationshipsForAthlete(UUID athleteId, UUID actorId, boolean admin) {
         if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and actor are required");
         if (!admin && !athleteId.equals(actorId) && !guardianRepository.hasVerifiedRelationship(athleteId, actorId))
@@ -259,10 +262,12 @@ public class GuardianConsentService {
         return guardianRepository.findByAthleteId(athleteId);
     }
 
+    @Transactional
     public List<GuardianRelationship> pendingRelationships() {
         return guardianRepository.findPending();
     }
 
+    @Transactional
     public void requireVerifiedGuardian(UUID athleteId, UUID guardianId) {
         if (athleteId == null || guardianId == null || !guardianRepository.hasVerifiedRelationship(athleteId, guardianId))
             throw new ForbiddenException("A verified guardian relationship is required");
