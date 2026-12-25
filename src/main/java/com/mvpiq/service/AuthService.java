@@ -22,7 +22,6 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.ServiceUnavailableException;
 import java.time.Duration;
 
 import java.util.Comparator;
