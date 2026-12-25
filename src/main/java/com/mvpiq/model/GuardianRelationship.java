@@ -50,6 +50,15 @@ public class GuardianRelationship {
     private User requestedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "accepted_by")
+    @JsonIgnore
+    @ToString.Exclude
+    private User acceptedBy;
+
+    @Column(name = "accepted_at")
+    private OffsetDateTime acceptedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "verified_by")
     @JsonIgnore
     @ToString.Exclude
