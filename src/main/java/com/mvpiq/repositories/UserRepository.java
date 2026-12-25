@@ -12,11 +12,11 @@ import java.util.UUID;
 public class UserRepository implements PanacheRepositoryBase<User, UUID> {
 
     public Optional<User> findByEmail(String email) {
-        return find("email", email).firstResultOptional();
+        return find("lower(email) = ?1", email == null ? null : email.trim().toLowerCase(java.util.Locale.ROOT)).firstResultOptional();
     }
 
     public Optional<User> findByUsername(String username) {
-        return find("username", username).firstResultOptional();
+        return find("lower(username) = ?1", username == null ? null : username.trim().toLowerCase(java.util.Locale.ROOT)).firstResultOptional();
     }
 
     public List<User> findByRole(String role) {
