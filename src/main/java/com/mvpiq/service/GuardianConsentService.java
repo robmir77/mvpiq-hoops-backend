@@ -101,6 +101,9 @@ public class GuardianConsentService {
         if (relationship == null) throw new NotFoundException("Guardian relationship not found");
         if (!"PENDING".equals(relationship.getStatus()))
             throw new WebApplicationException("Only pending relationships can be verified", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        if (!isMinorAthlete(relationship.getAthlete().getUser())) {
+            throw new ForbiddenException("Guardian relationships can only be verified for athletes under 18 with a recorded birth date");
+        }
         if (relationship.getAcceptedAt() == null || relationship.getAcceptedBy() == null
                 || relationship.getAcceptedBy().getId().equals(relationship.getRequestedBy().getId())) {
             throw new ForbiddenException("The other party must accept the guardian relationship before administrative verification");
@@ -205,10 +208,7 @@ public class GuardianConsentService {
             }
         }
 
-        if (!(athlete instanceof Player player) || player.getBirthDate() == null) {
-            throw new BadRequestException("A valid athlete birth date is required before recording trainer data access consent");
-        }
-        boolean minor = player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
+        boolean minor = isMinorAthlete(athlete);
         GuardianRelationship guardianRelationship = null;
         if (minor) {
             if (athleteId.equals(actorId) || guardianRelationshipId == null) {
@@ -294,8 +294,10 @@ public class GuardianConsentService {
 
     @Transactional
     public void requireVerifiedGuardian(UUID athleteId, UUID guardianId) {
-        if (athleteId == null || guardianId == null || !guardianRepository.hasVerifiedRelationship(athleteId, guardianId))
-            throw new ForbiddenException("A verified guardian relationship is required");
+        if (athleteId == null || guardianId == null) throw new ForbiddenException("A verified guardian relationship is required");
+        User athlete = userRepository.findById(athleteId);
+        if (athlete == null || !isMinorAthlete(athlete) || !guardianRepository.hasVerifiedRelationship(athleteId, guardianId))
+            throw new ForbiddenException("A verified guardian relationship for an athlete under 18 is required");
     }
 
     public List<ConsentRecord> history(UUID athleteId, UUID actorId, boolean admin, String consentType, UUID trainerId) {
@@ -314,10 +316,16 @@ public class GuardianConsentService {
         return consentRepository.findLatestForTrainer(athleteId, consentType, trainerId);
     }
 
+    private boolean isMinorAthlete(User athlete) {
+        if (!(athlete instanceof Player player) || player.getBirthDate() == null) {
+            throw new BadRequestException("A valid athlete birth date is required to determine guardian consent authority");
+        }
+        return player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
+    }
+
     private void requireConsentReadAccess(UUID athleteId, UUID actorId, boolean admin) {
         if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and authenticated actor are required");
         if (admin || athleteId.equals(actorId)) return;
-        boolean verified = guardianRepository.hasVerifiedRelationship(athleteId, actorId);
-        if (!verified) throw new ForbiddenException("Only the athlete, a verified guardian, or administrator can read consent records");
+        requireVerifiedGuardian(athleteId, actorId);
     }
 }
