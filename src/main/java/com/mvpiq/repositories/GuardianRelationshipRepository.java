@@ -31,7 +31,7 @@ public class GuardianRelationshipRepository implements PanacheRepositoryBase<Gua
     }
 
     public boolean hasVerifiedRelationship(UUID athleteId, UUID guardianId) {
-        return count("athlete.userId = ?1 and guardian.id = ?2 and status = 'VERIFIED' and verifiedAt is not null",
+        return count("athlete.userId = ?1 and guardian.id = ?2 and status = 'VERIFIED' and verifiedAt is not null and verifiedBy is not null",
                 athleteId, guardianId) > 0;
     }
 }
