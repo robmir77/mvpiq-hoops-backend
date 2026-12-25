@@ -25,7 +25,7 @@ public class GuardianConsentService {
     @Inject ConsentRecordRepository consentRepository;
     @Inject AthleteProfileRepository athleteRepository;
     @Inject UserRepository userRepository;
-    @Inject TrainerAthleteAssignmentRepository trainerAssignments;
+    @Inject UserRoleRepository userRoleRepository;
 
     @Transactional
     public GuardianRelationship requestRelationship(UUID athleteId, UUID actorId, UUID guardianId, String relationshipType) {
@@ -53,8 +53,9 @@ public class GuardianConsentService {
         User trainer = userRepository.findById(trainerId);
         if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus()))
             throw new NotFoundException("Trainer account not found");
-        if ("GRANTED".equals(status) && !trainerAssignments.existsActiveAssignment(trainerId, athleteId))
-            throw new ForbiddenException("An active trainer-athlete assignment is required before granting data access");
+        boolean trainerRole = userRoleRepository.findByUserId(trainerId).stream()
+                .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
+        if (!trainerRole) throw new NotFoundException("Trainer account not found");
 
         GuardianRelationship existing = guardianRepository
                 .find("athlete.userId = ?1 and guardian.id = ?2 and status in ('PENDING','VERIFIED')",
