@@ -14,6 +14,7 @@ import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -61,7 +62,7 @@ class AuthServiceTest {
         when(service.tokenService.issueAccessToken(any(UUID.class), eq(UserRole.PLAYER))).thenReturn("test-access-token");
         when(service.athleteGoalsRepository.countByPlayerId(playerId)).thenReturn(0L);
         doAnswer(invocation -> { ((Player) invocation.getArgument(0)).setId(playerId); return null; })
-                .when(service.playerRepository).persist(any(Player.class));
+                .when(service.playerRepository).persist((Player) any());
         var response = service.register(RegisterDTO.builder()
                 .username(" New-Player ").email(" New.Player@Example.Invalid ")
                 .password("StrongPass123").displayName(" New Player ").build());
@@ -70,15 +71,19 @@ class AuthServiceTest {
         assertEquals("new.player@example.invalid", response.getEmail());
         assertEquals(UserRole.PLAYER, response.getRole());
         assertEquals("test-access-token", response.getToken());
-        verify(service.playerRepository).persist(argThat(player ->
-                "new-player".equals(player.getUsername())
-                        && "new.player@example.invalid".equals(player.getEmail())
-                        && "New Player".equals(player.getDisplayName())
-                        && !"StrongPass123".equals(player.getPasswordHash())
-                        && Boolean.FALSE.equals(player.getPublicProfile())));
-        verify(service.userRoleRepository).persist(argThat(assignment ->
-                assignment.getRole() != null && "PLAYER".equals(assignment.getRole().getCode())
-                        && assignment.getUser() != null && playerId.equals(assignment.getUser().getId())));
+        ArgumentCaptor<Player> playerCaptor = ArgumentCaptor.forClass(Player.class);
+        verify(service.playerRepository).persist(playerCaptor.capture());
+        Player createdPlayer = playerCaptor.getValue();
+        assertEquals("new-player", createdPlayer.getUsername());
+        assertEquals("new.player@example.invalid", createdPlayer.getEmail());
+        assertEquals("New Player", createdPlayer.getDisplayName());
+        org.junit.jupiter.api.Assertions.assertNotEquals("StrongPass123", createdPlayer.getPasswordHash());
+        assertEquals(Boolean.FALSE, createdPlayer.getPublicProfile());
+
+        ArgumentCaptor<UserRoleAssignment> assignmentCaptor = ArgumentCaptor.forClass(UserRoleAssignment.class);
+        verify(service.userRoleRepository).persist(assignmentCaptor.capture());
+        assertEquals("PLAYER", assignmentCaptor.getValue().getRole().getCode());
+        assertEquals(playerId, assignmentCaptor.getValue().getUser().getId());
     }
 
     @Test
