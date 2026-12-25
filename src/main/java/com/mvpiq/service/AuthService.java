@@ -205,6 +205,8 @@ public class AuthService {
     public void verifyEmail(String email, String code) {
         User user = userRepository.findByEmail(email.trim().toLowerCase(java.util.Locale.ROOT))
                 .orElseThrow(() -> new NotAuthorizedException("Invalid verification code"));
+        if (user.getDeletedAt() != null || !"ACTIVE".equals(user.getStatus()))
+            throw new NotAuthorizedException("Invalid verification code");
         if (Boolean.TRUE.equals(user.getVerified())) return;
         if (!emailActionTokenService.consume(user, EmailActionTokenService.EMAIL_VERIFICATION, code))
             throw new NotAuthorizedException("Invalid or expired verification code");
