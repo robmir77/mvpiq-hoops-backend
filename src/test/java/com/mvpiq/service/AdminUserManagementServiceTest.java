@@ -119,14 +119,16 @@ class AdminUserManagementServiceTest {
         when(service.users.findById(targetId, LockModeType.PESSIMISTIC_WRITE)).thenReturn(target);
 
         PanacheQuery<User> query = mock(PanacheQuery.class);
-        when(service.users.find(anyString(), any(), any())).thenReturn(query);
+        when(service.users.find(anyString(), any(Object[].class))).thenReturn(query);
         when(query.withLock(LockModeType.PESSIMISTIC_WRITE)).thenReturn(query);
         when(query.list()).thenReturn(List.of(actor, target));
 
         service.changeStatus(actorId, targetId, "SUSPENDED", "Concurrent admin lock test");
 
         ArgumentCaptor<String> jpql = ArgumentCaptor.forClass(String.class);
-        verify(service.users).find(jpql.capture(), eq("ADMIN"), eq("ACTIVE"));
+        ArgumentCaptor<Object[]> parameters = ArgumentCaptor.forClass(Object[].class);
+        verify(service.users).find(jpql.capture(), parameters.capture());
+        assertArrayEquals(new Object[]{"ADMIN", "ACTIVE"}, parameters.getValue());
         assertFalse(jpql.getValue().toLowerCase().contains("distinct"));
         assertTrue(jpql.getValue().contains("order by u.id"));
         assertEquals("SUSPENDED", target.getStatus());
