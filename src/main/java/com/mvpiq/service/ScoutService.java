@@ -5,14 +5,14 @@ import com.mvpiq.model.User;
 import com.mvpiq.repositories.ScoutSavedFilterRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.PlayerRepository;
-import com.mvpiq.repositories.PlayerCvRepository;\nimport com.mvpiq.repositories.RankingRepository;
+import com.mvpiq.repositories.PlayerCvRepository;
+import com.mvpiq.repositories.RankingRepository;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import com.mvpiq.model.Player;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.OffsetDateTime;
