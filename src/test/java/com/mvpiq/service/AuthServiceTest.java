@@ -48,7 +48,7 @@ class AuthServiceTest {
     }
 
     @Test
-    void validRegistrationCreatesCanonicalPlayerAccountAndIssuesPlayerToken() {
+    void validRegistrationCreatesCanonicalPlayerAccountAndSendsVerificationCode() {
         AuthService service = new AuthService();
         service.userRepository = mock(UserRepository.class);
         service.playerRepository = mock(PlayerRepository.class);
