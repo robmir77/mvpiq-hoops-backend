@@ -84,6 +84,8 @@ class AthleteDataAccessPolicyTest {
                 .athlete(athlete)
                 .guardian(guardianUser)
                 .status("VERIFIED")
+                .acceptedBy(athleteUser)
+                .acceptedAt(OffsetDateTime.now())
                 .verifiedAt(OffsetDateTime.now())
                 .verifiedBy(verifiedBy)
                 .build();
