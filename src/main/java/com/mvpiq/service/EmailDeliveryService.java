@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @ApplicationScoped
 public class EmailDeliveryService {
@@ -35,16 +36,16 @@ public class EmailDeliveryService {
     @ConfigProperty(name = "app.email.from-name", defaultValue = "MVPiQ Hoops")
     String fromName;
 
-    @ConfigProperty(name = "app.email.api-key", defaultValue = DISABLED_API_KEY)
-    String apiKey;
+    // Optional tolerates an explicitly empty BREVO_API_KEY in CI/hosting environments.
+    @ConfigProperty(name = "app.email.api-key")
+    Optional<String> apiKey = Optional.empty();
 
     public boolean isEnabled() {
         return enabled
                 && from != null && !from.isBlank()
                 && !"disabled@example.invalid".equalsIgnoreCase(from.trim())
                 && fromName != null && !fromName.isBlank()
-                && apiKey != null && !apiKey.isBlank()
-                && !DISABLED_API_KEY.equals(apiKey.trim());
+                && apiKey.filter(value -> !value.isBlank() && !DISABLED_API_KEY.equals(value.trim())).isPresent();
     }
 
     public void requireConfigured() {
@@ -73,7 +74,7 @@ public class EmailDeliveryService {
                 .timeout(Duration.ofSeconds(20))
                 .header("accept", "application/json")
                 .header("content-type", "application/json")
-                .header("api-key", apiKey)
+                .header("api-key", apiKey.orElseThrow())
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();
 
