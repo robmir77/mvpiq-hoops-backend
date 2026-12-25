@@ -237,6 +237,8 @@ class AuthServiceTest {
         service.resetPassword("player@example.invalid", "87654321", "new-password-123");
 
         org.junit.jupiter.api.Assertions.assertTrue(PasswordUtils.verifyWithSaltString("new-password-123", user.getPasswordHash()));
+        assertEquals(Boolean.TRUE, user.getVerified());
+        org.junit.jupiter.api.Assertions.assertNotNull(user.getVerifiedAt());
         org.junit.jupiter.api.Assertions.assertFalse(PasswordUtils.verifyWithSaltString("old-password", user.getPasswordHash()));
         verify(service.emailActionTokenService).invalidateAll(user.getId(), EmailActionTokenService.PASSWORD_RESET);
         verify(service.emailActionTokenService).invalidateAll(user.getId(), EmailActionTokenService.EMAIL_VERIFICATION);
