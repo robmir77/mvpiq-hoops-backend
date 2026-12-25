@@ -76,7 +76,8 @@ public class GuardianConsentResource {
     @GET
     @Path("/athletes/{athleteId}/consents/current")
     public Response currentConsent(@PathParam("athleteId") UUID athleteId,
-                                   @QueryParam("consentType") String consentType) {
+                                   @QueryParam("consentType") String consentType,
+                                   @QueryParam("trainerId") UUID trainerId) {
         var current = service.current(athleteId, currentUserId(), security.hasRole(UserRole.ADMIN), consentType, trainerId);
         return Response.ok(ApiResponse.success(current == null ? null : ConsentRecordDTO.from(current),
                 "Current consent retrieved")).build();
