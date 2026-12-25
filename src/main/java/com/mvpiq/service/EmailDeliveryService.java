@@ -19,6 +19,7 @@ import java.util.Map;
 @ApplicationScoped
 public class EmailDeliveryService {
     private static final URI BREVO_SEND_URI = URI.create("https://api.brevo.com/v3/smtp/email");
+    private static final String DISABLED_API_KEY = "__DISABLED__";
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -34,7 +35,7 @@ public class EmailDeliveryService {
     @ConfigProperty(name = "app.email.from-name", defaultValue = "MVPiQ Hoops")
     String fromName;
 
-    @ConfigProperty(name = "app.email.api-key", defaultValue = "")
+    @ConfigProperty(name = "app.email.api-key", defaultValue = DISABLED_API_KEY)
     String apiKey;
 
     public boolean isEnabled() {
@@ -42,7 +43,8 @@ public class EmailDeliveryService {
                 && from != null && !from.isBlank()
                 && !"disabled@example.invalid".equalsIgnoreCase(from.trim())
                 && fromName != null && !fromName.isBlank()
-                && apiKey != null && !apiKey.isBlank();
+                && apiKey != null && !apiKey.isBlank()
+                && !DISABLED_API_KEY.equals(apiKey.trim());
     }
 
     public void requireConfigured() {
