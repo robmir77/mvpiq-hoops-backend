@@ -17,8 +17,10 @@ public class EmailDeliveryService {
     @ConfigProperty(name = "app.email.from", defaultValue = "")
     String from;
 
+    public boolean isEnabled() { return enabled && from != null && !from.isBlank(); }
+
     public void requireConfigured() {
-        if (!enabled || from == null || from.isBlank())
+        if (!isEnabled())
             throw new ServiceUnavailableException("Email delivery is not configured");
     }
 
