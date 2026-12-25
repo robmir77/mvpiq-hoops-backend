@@ -69,10 +69,10 @@ public class AuthService {
             throw new BadRequestException("Registration details are invalid");
         }
 
-        String username = dto.getUsername().trim();
+        String username = dto.getUsername().trim().toLowerCase(java.util.Locale.ROOT);
         String email = dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT);
         if (!username.matches("^[A-Za-z0-9._-]{3,30}$")
-                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+                || email.length() > 100 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
             throw new BadRequestException("Registration details are invalid");
         }
         if (userRepository.findByEmail(email).isPresent()) {
