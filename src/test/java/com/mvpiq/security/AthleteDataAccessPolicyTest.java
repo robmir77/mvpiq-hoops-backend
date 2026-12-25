@@ -3,10 +3,12 @@ package com.mvpiq.security;
 import com.mvpiq.model.*;
 import com.mvpiq.repositories.ConsentRecordRepository;
 import com.mvpiq.repositories.TrainerAthleteAssignmentRepository;
+import com.mvpiq.repositories.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,15 +20,18 @@ class AthleteDataAccessPolicyTest {
     private final UUID athleteId = UUID.randomUUID();
     private TrainerAthleteAssignmentRepository assignments;
     private ConsentRecordRepository consents;
+    private UserRepository users;
     private AthleteDataAccessPolicy policy;
 
     @BeforeEach
     void setUp() {
         assignments = mock(TrainerAthleteAssignmentRepository.class);
         consents = mock(ConsentRecordRepository.class);
+        users = mock(UserRepository.class);
         policy = new AthleteDataAccessPolicy();
         policy.assignments = assignments;
         policy.consents = consents;
+        policy.users = users;
     }
 
     @Test
@@ -40,18 +45,21 @@ class AthleteDataAccessPolicyTest {
     @Test
     void deniesWhenLatestConsentIsMissingOrNotGranted() {
         when(assignments.existsActiveAssignment(trainerId, athleteId)).thenReturn(true);
-        when(consents.findLatest(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS)).thenReturn(null);
+        when(consents.findLatestForTrainer(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS, trainerId)).thenReturn(null);
         assertFalse(policy.canTrainerAccess(trainerId, athleteId));
 
         ConsentRecord revoked = ConsentRecord.builder().status("REVOKED").build();
-        when(consents.findLatest(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS)).thenReturn(revoked);
+        when(consents.findLatestForTrainer(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS, trainerId)).thenReturn(revoked);
         assertFalse(policy.canTrainerAccess(trainerId, athleteId));
     }
 
     @Test
     void allowsOnlyWhenAthleteGrantedAndAssignmentIsActive() {
         when(assignments.existsActiveAssignment(trainerId, athleteId)).thenReturn(true);
-        User athlete = User.builder().id(athleteId).build();
+        Player athlete = new Player();
+        athlete.setId(athleteId);
+        athlete.setBirthDate(LocalDate.now().minusYears(20));
+        when(users.findById(athleteId)).thenReturn(athlete);
         ConsentRecord granted = ConsentRecord.builder()
                 .status("GRANTED")
                 .eventBy(athlete)
@@ -67,7 +75,11 @@ class AthleteDataAccessPolicyTest {
         UUID guardianId = UUID.randomUUID();
         User guardianUser = User.builder().id(guardianId).build();
         User verifiedBy = User.builder().id(UUID.randomUUID()).build();
-        AthleteProfile athlete = AthleteProfile.builder().userId(athleteId).build();
+        Player athleteUser = new Player();
+        athleteUser.setId(athleteId);
+        athleteUser.setBirthDate(LocalDate.now().minusYears(16));
+        when(users.findById(athleteId)).thenReturn(athleteUser);
+        AthleteProfile athlete = AthleteProfile.builder().userId(athleteId).user(athleteUser).build();
         GuardianRelationship relationship = GuardianRelationship.builder()
                 .athlete(athlete)
                 .guardian(guardianUser)
@@ -89,8 +101,12 @@ class AthleteDataAccessPolicyTest {
     void rejectsGuardianGrantWhenRelationshipIsPendingOrBelongsToAnotherAthlete() {
         when(assignments.existsActiveAssignment(trainerId, athleteId)).thenReturn(true);
         User guardianUser = User.builder().id(UUID.randomUUID()).build();
+        Player athleteUser = new Player();
+        athleteUser.setId(athleteId);
+        athleteUser.setBirthDate(LocalDate.now().minusYears(15));
+        when(users.findById(athleteId)).thenReturn(athleteUser);
         GuardianRelationship pending = GuardianRelationship.builder()
-                .athlete(AthleteProfile.builder().userId(athleteId).build())
+                .athlete(AthleteProfile.builder().userId(athleteId).user(athleteUser).build())
                 .guardian(guardianUser)
                 .status("PENDING")
                 .build();
@@ -100,6 +116,33 @@ class AthleteDataAccessPolicyTest {
                 .guardianRelationship(pending)
                 .build();
         when(consents.findLatest(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS)).thenReturn(granted);
+        assertFalse(policy.canTrainerAccess(trainerId, athleteId));
+    }
+
+    @Test
+    void guardianConsentNoLongerAuthorizesAccessAfterAthleteTurnsEighteen() {
+        when(assignments.existsActiveAssignment(trainerId, athleteId)).thenReturn(true);
+        UUID guardianId = UUID.randomUUID();
+        User guardianUser = User.builder().id(guardianId).build();
+        User verifiedBy = User.builder().id(UUID.randomUUID()).build();
+        Player athleteUser = new Player();
+        athleteUser.setId(athleteId);
+        athleteUser.setBirthDate(LocalDate.now().minusYears(18));
+        when(users.findById(athleteId)).thenReturn(athleteUser);
+        GuardianRelationship relationship = GuardianRelationship.builder()
+                .athlete(AthleteProfile.builder().userId(athleteId).user(athleteUser).build())
+                .guardian(guardianUser)
+                .status("VERIFIED")
+                .verifiedAt(OffsetDateTime.now())
+                .verifiedBy(verifiedBy)
+                .build();
+        ConsentRecord granted = ConsentRecord.builder()
+                .status("GRANTED")
+                .eventBy(guardianUser)
+                .guardianRelationship(relationship)
+                .build();
+        when(consents.findLatestForTrainer(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS, trainerId)).thenReturn(granted);
+
         assertFalse(policy.canTrainerAccess(trainerId, athleteId));
     }
 
