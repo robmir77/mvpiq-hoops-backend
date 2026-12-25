@@ -18,6 +18,9 @@ public record GuardianRelationshipDTO(
         String guardianDisplayName,
         OffsetDateTime verifiedAt,
         boolean verificationReferencePresent,
+        UUID rejectedBy,
+        OffsetDateTime rejectedAt,
+        String rejectionReason,
         OffsetDateTime createdAt) {
     public static GuardianRelationshipDTO from(GuardianRelationship value) {
         return new GuardianRelationshipDTO(
@@ -34,6 +37,9 @@ public record GuardianRelationshipDTO(
                 value.getGuardian() == null ? null : value.getGuardian().getDisplayName(),
                 value.getVerifiedAt(),
                 value.getVerificationReference() != null && !value.getVerificationReference().isBlank(),
+                value.getRejectedBy() == null ? null : value.getRejectedBy().getId(),
+                value.getRejectedAt(),
+                value.getRejectionReason(),
                 value.getCreatedAt());
     }
 }
