@@ -8,7 +8,8 @@ import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ConflictException;
+import jakarta.ws.rs.ClientErrorException;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.NotFoundException;
 
 import java.util.List;
@@ -30,11 +31,11 @@ public class AdminUserManagementService {
         User target = users.findById(targetId, LockModeType.PESSIMISTIC_WRITE);
         if (target == null || target.getDeletedAt() != null) throw new NotFoundException("User not found");
         String previous = target.getStatus();
-        if (newStatus.equals(previous)) throw new ConflictException("Account already has the requested status");
+        if (newStatus.equals(previous)) throw new ClientErrorException("Account already has the requested status", Response.Status.CONFLICT);
 
         boolean targetIsAdmin = hasRole(targetId, UserRole.ADMIN);
         if ("SUSPENDED".equals(newStatus) && targetIsAdmin && lockActiveAdminAssignments().size() <= 1)
-            throw new ConflictException("The last active administrator cannot be suspended");
+            throw new ClientErrorException("The last active administrator cannot be suspended", Response.Status.CONFLICT);
 
         target.setStatus(newStatus);
         audit.persist(AdminAuditLog.builder().actor(actor).target(target)
@@ -49,11 +50,11 @@ public class AdminUserManagementService {
         User actor = requireActiveAdmin(actorId);
         User target = users.findById(targetId, LockModeType.PESSIMISTIC_WRITE);
         if (target == null || target.getDeletedAt() != null) throw new NotFoundException("User not found");
-        if (!"ACTIVE".equals(target.getStatus())) throw new ConflictException("Roles can only be assigned to active accounts");
+        if (!"ACTIVE".equals(target.getStatus())) throw new ClientErrorException("Roles can only be assigned to active accounts", Response.Status.CONFLICT);
         UserRole role = parseAssignableRole(roleCode);
         Role roleEntity = roles.findByCode(role.name()).orElseThrow(() -> new NotFoundException("Role not found"));
         if (assignments.existsByUserIdAndRoleId(targetId, roleEntity.getId()))
-            throw new ConflictException("Role is already assigned");
+            throw new ClientErrorException("Role is already assigned", Response.Status.CONFLICT);
         UserRoleAssignment assignment = UserRoleAssignment.builder().user(target).role(roleEntity).build();
         assignments.persist(assignment);
         audit.persist(AdminAuditLog.builder().actor(actor).target(target).actionCode("ROLE_ASSIGNED")
@@ -72,7 +73,7 @@ public class AdminUserManagementService {
         UserRoleAssignment assignment = assignments.findByUserIdAndRoleId(targetId, roleEntity.getId());
         if (assignment == null) throw new NotFoundException("Role assignment not found");
         if (assignments.findByUserId(targetId).size() <= 1)
-            throw new ConflictException("An account must retain at least one role");
+            throw new ClientErrorException("An account must retain at least one role", Response.Status.CONFLICT);
         assignments.delete(assignment);
         audit.persist(AdminAuditLog.builder().actor(actor).target(target).actionCode("ROLE_REVOKED")
                 .roleCode(role.name()).previousValue("ASSIGNED").newValue("REVOKED")
