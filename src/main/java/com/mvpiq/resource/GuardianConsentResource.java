@@ -24,7 +24,7 @@ public class GuardianConsentResource {
     @Inject RoleBasedSecurityService security;
 
     public record GuardianRequest(UUID guardianId, String relationshipType) {}
-    public record ConsentRequest(String consentType, String policyVersion, String status,
+    public record ConsentRequest(String consentType, UUID trainerId, String policyVersion, String status,
                                  UUID guardianRelationshipId, String evidenceReference) {}
 
     @POST
@@ -57,7 +57,7 @@ public class GuardianConsentResource {
     @Path("/athletes/{athleteId}/consents")
     public Response appendConsent(@PathParam("athleteId") UUID athleteId, ConsentRequest request) {
         if (request == null) throw new BadRequestException("Request body is required");
-        var result = service.appendConsent(athleteId, currentUserId(), request.consentType(),
+        var result = service.appendConsent(athleteId, currentUserId(), request.consentType(), request.trainerId(),
                 request.policyVersion(), request.status(), request.guardianRelationshipId(), request.evidenceReference());
         return Response.status(Response.Status.CREATED)
                 .entity(ApiResponse.success(ConsentRecordDTO.from(result), "Consent event recorded")).build();
@@ -66,9 +66,10 @@ public class GuardianConsentResource {
     @GET
     @Path("/athletes/{athleteId}/consents")
     public Response consentHistory(@PathParam("athleteId") UUID athleteId,
-                                   @QueryParam("consentType") String consentType) {
+                                   @QueryParam("consentType") String consentType,
+                                   @QueryParam("trainerId") UUID trainerId) {
         List<ConsentRecordDTO> history = service.history(athleteId, currentUserId(),
-                security.hasRole(UserRole.ADMIN), consentType).stream().map(ConsentRecordDTO::from).toList();
+                security.hasRole(UserRole.ADMIN), consentType, trainerId).stream().map(ConsentRecordDTO::from).toList();
         return Response.ok(ApiResponse.success(history, "Consent history retrieved")).build();
     }
 
@@ -76,7 +77,7 @@ public class GuardianConsentResource {
     @Path("/athletes/{athleteId}/consents/current")
     public Response currentConsent(@PathParam("athleteId") UUID athleteId,
                                    @QueryParam("consentType") String consentType) {
-        var current = service.current(athleteId, currentUserId(), security.hasRole(UserRole.ADMIN), consentType);
+        var current = service.current(athleteId, currentUserId(), security.hasRole(UserRole.ADMIN), consentType, trainerId);
         return Response.ok(ApiResponse.success(current == null ? null : ConsentRecordDTO.from(current),
                 "Current consent retrieved")).build();
     }
