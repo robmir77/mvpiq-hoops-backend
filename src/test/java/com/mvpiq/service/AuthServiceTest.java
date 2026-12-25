@@ -79,11 +79,11 @@ class AuthServiceTest {
         service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
         service.roleRepository = mock(RoleRepository.class);
         service.userRoleRepository = mock(UserRoleRepository.class);
-        when(service.userRepository.findByUsername("Existing-Player")).thenReturn(Optional.of(new User()));
+        when(service.userRepository.findByUsername("existing-player")).thenReturn(Optional.of(new User()));
         WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("Existing-Player").email("new-player@example.invalid").password("StrongPass123").build()));
         assertEquals(409, exception.getResponse().getStatus());
         verify(service.userRepository).findByEmail("new-player@example.invalid");
-        verify(service.userRepository).findByUsername("Existing-Player");
+        verify(service.userRepository).findByUsername("existing-player");
         verifyNoInteractions(service.playerRepository, service.roleRepository, service.userRoleRepository);
     }
 
