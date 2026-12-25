@@ -28,6 +28,7 @@ public class GuardianConsentResource {
 
     public record GuardianRequest(UUID guardianId, String relationshipType) {}
     public record GuardianVerificationRequest(String verificationReference) {}
+    public record GuardianRejectionRequest(String rejectionReason) {}
     public record ConsentRequest(String consentType, UUID trainerId, String policyVersion, String status,
                                  UUID guardianRelationshipId, String evidenceReference) {}
 
@@ -97,6 +98,17 @@ public class GuardianConsentResource {
         if (request == null) throw new BadRequestException("Verification reference is required");
         var result = service.verifyRelationship(relationshipId, currentUserId(), request.verificationReference());
         return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship verified")).build();
+    }
+
+    @Transactional
+    @POST
+    @Path("/guardians/{relationshipId}/reject")
+    public Response rejectGuardian(@PathParam("relationshipId") UUID relationshipId,
+                                   GuardianRejectionRequest request) {
+        requireAdmin();
+        if (request == null) throw new BadRequestException("A rejection reason is required");
+        var result = service.rejectRelationship(relationshipId, currentUserId(), request.rejectionReason());
+        return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship rejected")).build();
     }
 
     @Transactional
