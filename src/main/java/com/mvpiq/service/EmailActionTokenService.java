@@ -30,6 +30,7 @@ public class EmailActionTokenService {
             throw new IllegalArgumentException("A positive token validity is required");
 
         OffsetDateTime now = OffsetDateTime.now();
+        repository.deleteOld(now.minusDays(30));
         repository.invalidateOpen(user.getId(), purpose, now);
         String rawToken = String.format(java.util.Locale.ROOT, "%08d", RANDOM.nextInt(100_000_000));
         EmailActionToken token = EmailActionToken.builder()
