@@ -33,6 +33,12 @@ public class ConsentRecord {
     @Column(name = "consent_type", nullable = false, length = 80)
     private String consentType;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "trainer_user_id")
+    @JsonIgnore
+    @ToString.Exclude
+    private User trainer;
+
     @Column(name = "policy_version", nullable = false, length = 80)
     private String policyVersion;
 
