@@ -27,7 +27,7 @@ public class GuardianRelationshipRepository implements PanacheRepositoryBase<Gua
     }
 
     public List<GuardianRelationship> findPending() {
-        return list("status = 'PENDING' order by createdAt asc");
+        return list("status = 'PENDING' and acceptedAt is not null and acceptedBy is not null order by createdAt asc");
     }
 
     public boolean hasVerifiedRelationship(UUID athleteId, UUID guardianId) {
