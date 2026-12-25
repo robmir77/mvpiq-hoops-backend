@@ -1,5 +1,6 @@
 package com.mvpiq.resource;
 
+import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.ScoutProfile;
 import com.mvpiq.model.User;
@@ -121,10 +122,15 @@ class ScoutProfileResourceTest {
         Response response = resource.getPublicProfile(userId);
 
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+        ApiResponse<?> envelope = (ApiResponse<?>) response.getEntity();
         @SuppressWarnings("unchecked")
-        Map<String, Object> envelope = (Map<String, Object>) response.getEntity();
-        Object data = envelope.get("data");
+        Map<String, Object> data = (Map<String, Object>) envelope.getData();
         assertNotNull(data);
+        assertEquals("Scout Test", data.get("displayName"));
+        assertFalse(data.containsKey("email"));
+        assertFalse(data.containsKey("savedFilters"));
+        assertFalse(data.containsKey("searchHistory"));
+        assertFalse(data.containsKey("privateNotes"));
     }
 
     private ScoutProfileResource resourceFor(UUID userId) {
