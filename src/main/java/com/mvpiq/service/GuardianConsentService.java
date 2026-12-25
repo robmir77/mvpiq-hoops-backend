@@ -102,12 +102,12 @@ public class GuardianConsentService {
     public ConsentRecord appendConsent(UUID athleteId, UUID actorId, String consentType, UUID trainerId, String policyVersion,
                                        String status, UUID guardianRelationshipId, String evidenceReference) {
         if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and authenticated actor are required");
-        if (!CONSENT_TYPES.contains(consentType)) throw new BadRequestException("Unsupported consentType");
+        if (consentType == null || !CONSENT_TYPES.contains(consentType)) throw new BadRequestException("Unsupported consentType");
         if (TRAINER_DATA_ACCESS.equals(consentType) && trainerId == null)
             throw new BadRequestException("trainerId is required for trainer data access consent");
         if (policyVersion == null || policyVersion.isBlank() || policyVersion.length() > 80)
             throw new BadRequestException("A valid policyVersion is required");
-        if (!CONSENT_STATUSES.contains(status)) throw new BadRequestException("status must be GRANTED, DENIED, or REVOKED");
+        if (status == null || !CONSENT_STATUSES.contains(status)) throw new BadRequestException("status must be GRANTED, DENIED, or REVOKED");
         if (evidenceReference != null && evidenceReference.length() > 500)
             throw new BadRequestException("evidenceReference is too long");
 
