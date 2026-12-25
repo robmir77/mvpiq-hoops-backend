@@ -68,6 +68,8 @@ public class AthleteDataAccessPolicy {
                 && guardian.getGuardian() != null
                 && actorId.equals(guardian.getGuardian().getId())
                 && guardian.getVerifiedAt() != null
-                && guardian.getVerifiedBy() != null;
+                && guardian.getVerifiedBy() != null
+                && guardian.getAcceptedAt() != null
+                && guardian.getAcceptedBy() != null;
     }
 }
