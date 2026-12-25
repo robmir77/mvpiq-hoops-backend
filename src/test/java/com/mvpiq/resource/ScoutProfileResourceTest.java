@@ -50,6 +50,8 @@ class ScoutProfileResourceTest {
         input.setHeadline("  Scout settore giovanile  ");
         input.setOrganizationName(" Academy ");
         input.setSpecializations(List.of("PLAYER_EVALUATION", "VIDEO_ANALYSIS"));
+        input.setCompetitionLevels(List.of("U17", "Serie B"));
+        input.setGeographicAreas(List.of("Lombardia", "Nord Italia"));
 
         Response response = resource.saveMyProfile(input);
 
@@ -62,6 +64,8 @@ class ScoutProfileResourceTest {
         assertEquals("Academy", saved.getOrganizationName());
         assertEquals("PRIVATE", saved.getVisibility());
         assertEquals(List.of("PLAYER_EVALUATION", "VIDEO_ANALYSIS"), saved.getSpecializations());
+        assertEquals(List.of("U17", "Serie B"), saved.getCompetitionLevels());
+        assertEquals(List.of("Lombardia", "Nord Italia"), saved.getGeographicAreas());
     }
 
     @Test
