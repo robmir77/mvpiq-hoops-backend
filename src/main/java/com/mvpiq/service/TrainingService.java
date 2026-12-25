@@ -69,11 +69,24 @@ public class TrainingService {
     NotificationService notificationService;
 
     public List<TrainingProgram> getPublicPrograms() {
-        return programRepository.findPublicPrograms();
+        Set<UUID> publicTrainerIds = publicTrainerIds();
+        return programRepository.findPublicPrograms().stream()
+                .filter(program -> program.getOwner() != null && publicTrainerIds.contains(program.getOwner().getId()))
+                .toList();
     }
 
     public List<TrainingProgramViewDTO> getPublicProgramViews() {
-        return programRepository.findPublicPrograms().stream().map(this::toProgramView).toList();
+        return getPublicPrograms().stream().map(this::toProgramView).toList();
+    }
+
+    private Set<UUID> publicTrainerIds() {
+        return trainerProfileRepository.find(
+                        "visibility = 'PUBLIC' and user.deletedAt is null and user.status = 'ACTIVE' "
+                                + "and user.id in (select assignment.user.id from UserRoleAssignment assignment "
+                                + "where assignment.role.code = 'TRAINER')")
+                .list().stream()
+                .map(profile -> profile.getUser().getId())
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     public List<TrainingProgramViewDTO> getTrainerProgramViews(UUID trainerId) {
