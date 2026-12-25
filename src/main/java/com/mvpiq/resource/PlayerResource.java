@@ -6,6 +6,7 @@ import com.mvpiq.model.Player;
 import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.SupabaseStorageService;
+import com.mvpiq.service.PlayerPositionService;
 import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.Map;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Path("/api")
@@ -35,6 +37,9 @@ public class PlayerResource {
 
     @Inject
     RoleBasedSecurityService securityService;
+
+    @Inject
+    PlayerPositionService playerPositionService;
 
     @PUT
     @Path("/players/{playerId}/profile-image")
@@ -122,9 +127,16 @@ public class PlayerResource {
     @RolesAllowed({"PLAYER", "ADMIN"})
     public Response updatePlayer(@PathParam("playerId") UUID playerId, PlayerDTO dto) {
         requireOwnerOrAdmin(playerId);
+        if (dto == null) throw new BadRequestException("Player profile body is required");
         Player player = playerRepository.findById(playerId);
         if (player == null) return Response.status(Response.Status.NOT_FOUND).build();
+        if (dto.getBirthDate() != null && dto.getBirthDate().isAfter(LocalDate.now())) {
+            throw new BadRequestException("birthDate cannot be in the future");
+        }
         dto.updateEntity(player);
+        if (dto.getMainPositionId() != null || dto.getSecondaryPositionIds() != null) {
+            playerPositionService.updatePositions(player, dto.getMainPositionId(), dto.getSecondaryPositionIds());
+        }
         playerRepository.persist(player);
         return Response.ok(PlayerDTO.fromEntity(player)).build();
     }
