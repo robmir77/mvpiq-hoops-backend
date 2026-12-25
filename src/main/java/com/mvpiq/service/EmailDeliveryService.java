@@ -14,10 +14,10 @@ public class EmailDeliveryService {
     @ConfigProperty(name = "app.email.enabled", defaultValue = "false")
     boolean enabled;
 
-    @ConfigProperty(name = "app.email.from", defaultValue = "")
+    @ConfigProperty(name = "app.email.from", defaultValue = "disabled@example.invalid")
     String from;
 
-    public boolean isEnabled() { return enabled && from != null && !from.isBlank(); }
+    public boolean isEnabled() { return enabled && from != null && !from.isBlank() && !"disabled@example.invalid".equalsIgnoreCase(from.trim()); }
 
     public void requireConfigured() {
         if (!isEnabled())
