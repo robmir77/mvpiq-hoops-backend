@@ -3,6 +3,7 @@ package com.mvpiq.service;
 import com.mvpiq.model.EmailActionToken;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.EmailActionTokenRepository;
+import com.mvpiq.security.PasswordUtils;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -22,14 +23,12 @@ class EmailActionTokenServiceTest {
         user.setId(UUID.randomUUID());
         EmailActionToken token = EmailActionToken.builder()
                 .user(user).purpose(EmailActionTokenService.EMAIL_VERIFICATION)
-                .tokenHash("hash").expiresAt(OffsetDateTime.now().plusMinutes(10)).build();
-        when(repository.findValid(eq(user.getId()), eq(EmailActionTokenService.EMAIL_VERIFICATION),
-                anyString(), any())).thenReturn(token);
+                .tokenHash(PasswordUtils.hashWithSaltString("12345678")).expiresAt(OffsetDateTime.now().plusMinutes(10)).build();
+        when(repository.findValid(eq(user.getId()), eq(EmailActionTokenService.EMAIL_VERIFICATION), any())).thenReturn(token);
 
         assertTrue(service.consume(user, EmailActionTokenService.EMAIL_VERIFICATION, "12345678"));
         assertNotNull(token.getConsumedAt());
-        verify(repository).findValid(eq(user.getId()), eq(EmailActionTokenService.EMAIL_VERIFICATION),
-                eq(EmailActionTokenService.hash("12345678")), any());
+        verify(repository).findValid(eq(user.getId()), eq(EmailActionTokenService.EMAIL_VERIFICATION), any());
     }
 
     @Test
