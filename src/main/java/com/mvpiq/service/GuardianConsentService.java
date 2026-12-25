@@ -74,11 +74,37 @@ public class GuardianConsentService {
     }
 
     @Transactional
+    public GuardianRelationship acceptRelationship(UUID relationshipId, UUID actorId) {
+        GuardianRelationship relationship = guardianRepository.findById(relationshipId);
+        if (relationship == null) throw new NotFoundException("Guardian relationship not found");
+        if (!"PENDING".equals(relationship.getStatus()))
+            throw new WebApplicationException("Only pending relationships can be accepted", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        UUID athleteId = relationship.getAthlete().getUserId();
+        UUID guardianId = relationship.getGuardian().getId();
+        if (!actorId.equals(athleteId) && !actorId.equals(guardianId))
+            throw new ForbiddenException("Only the athlete or proposed guardian can accept this relationship");
+        if (relationship.getRequestedBy() != null && actorId.equals(relationship.getRequestedBy().getId()))
+            throw new ForbiddenException("The person who requested the relationship cannot accept it");
+        if (relationship.getAcceptedAt() != null || relationship.getAcceptedBy() != null)
+            throw new WebApplicationException("Guardian relationship has already been accepted", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        User actor = userRepository.findById(actorId);
+        if (actor == null || actor.getDeletedAt() != null || !"ACTIVE".equals(actor.getStatus()))
+            throw new NotFoundException("Active authenticated account not found");
+        relationship.setAcceptedBy(actor);
+        relationship.setAcceptedAt(OffsetDateTime.now());
+        return relationship;
+    }
+
+    @Transactional
     public GuardianRelationship verifyRelationship(UUID relationshipId, UUID adminId, String verificationReference) {
         GuardianRelationship relationship = guardianRepository.findById(relationshipId);
         if (relationship == null) throw new NotFoundException("Guardian relationship not found");
         if (!"PENDING".equals(relationship.getStatus()))
             throw new WebApplicationException("Only pending relationships can be verified", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        if (relationship.getAcceptedAt() == null || relationship.getAcceptedBy() == null
+                || relationship.getAcceptedBy().getId().equals(relationship.getRequestedBy().getId())) {
+            throw new ForbiddenException("The other party must accept the guardian relationship before administrative verification");
+        }
         if (verificationReference == null || verificationReference.isBlank() || verificationReference.length() > 500)
             throw new BadRequestException("A verification reference is required after off-platform identity and authority checks");
         User admin = userRepository.findById(adminId);
