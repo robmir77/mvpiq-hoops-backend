@@ -282,8 +282,7 @@ public class GuardianConsentService {
     @Transactional
     public List<GuardianRelationship> relationshipsForAthlete(UUID athleteId, UUID actorId, boolean admin) {
         if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and actor are required");
-        if (!admin && !athleteId.equals(actorId) && !guardianRepository.hasVerifiedRelationship(athleteId, actorId))
-            throw new ForbiddenException("Only the athlete, a verified guardian, or administrator can view guardian relationships");
+        if (!admin && !athleteId.equals(actorId)) requireVerifiedGuardian(athleteId, actorId);
         return guardianRepository.findByAthleteId(athleteId);
     }
 
