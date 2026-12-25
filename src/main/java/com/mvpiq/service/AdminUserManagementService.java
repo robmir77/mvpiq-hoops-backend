@@ -28,13 +28,16 @@ public class AdminUserManagementService {
             throw new BadRequestException("status must be ACTIVE or SUSPENDED");
         validateReason(reason);
         User actor = requireActiveAdmin(actorId);
+        boolean targetIsAdmin = hasRole(targetId, UserRole.ADMIN);
+        List<User> activeAdmins = "SUSPENDED".equals(newStatus) && targetIsAdmin
+                ? lockActiveAdminUsers()
+                : List.of();
         User target = users.findById(targetId, LockModeType.PESSIMISTIC_WRITE);
         if (target == null || target.getDeletedAt() != null) throw new NotFoundException("User not found");
         String previous = target.getStatus();
         if (newStatus.equals(previous)) throw new ClientErrorException("Account already has the requested status", Response.Status.CONFLICT);
 
-        boolean targetIsAdmin = hasRole(targetId, UserRole.ADMIN);
-        if ("SUSPENDED".equals(newStatus) && targetIsAdmin && lockActiveAdminAssignments().size() <= 1)
+        if ("SUSPENDED".equals(newStatus) && targetIsAdmin && activeAdmins.size() <= 1)
             throw new ClientErrorException("The last active administrator cannot be suspended", Response.Status.CONFLICT);
 
         target.setStatus(newStatus);
@@ -99,9 +102,10 @@ public class AdminUserManagementService {
                 .anyMatch(value -> role.name().equals(value.getCode()));
     }
 
-    private List<UserRoleAssignment> lockActiveAdminAssignments() {
-        return assignments.find("role.code = ?1 and user.status = ?2 and user.deletedAt is null", "ADMIN", "ACTIVE")
-                .withLock(LockModeType.PESSIMISTIC_WRITE).list();
+    private List<User> lockActiveAdminUsers() {
+        return users.find("select distinct u from User u join u.userRoles assignment join assignment.role role "
+                        + "where role.code = ?1 and u.status = ?2 and u.deletedAt is null order by u.id",
+                "ADMIN", "ACTIVE").withLock(LockModeType.PESSIMISTIC_WRITE).list();
     }
 
     private UserRole parseAssignableRole(String code) {
