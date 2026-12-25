@@ -28,6 +28,9 @@ public class TrainerService {
     UserRepository userRepository;
 
     @Inject
+    TrainerProfileRepository trainerProfileRepository;
+
+    @Inject
     UserRoleRepository userRoleRepository;
 
     @Inject
@@ -45,7 +48,7 @@ public class TrainerService {
     @Inject
     ProgressTrackingService progressTrackingService;
 
-    /** Public trainer directory: only active users who explicitly enabled public visibility. */
+    /** Public trainer directory: only profiles explicitly published by their owner. */
     @Transactional
     public List<Map<String, Object>> searchPublicTrainers(String query) {
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
@@ -53,51 +56,54 @@ public class TrainerService {
             throw new jakarta.ws.rs.BadRequestException("Search query is too long");
         }
 
-        List<User> candidates = userRepository.find(
-                "publicProfile = true and deletedAt is null and status = ?1 "
-                        + "and id in (select assignment.user.id from UserRoleAssignment assignment "
-                        + "where assignment.role.code = ?2)",
-                "ACTIVE", "TRAINER").page(0, 100).list();
+        List<TrainerProfile> candidates = trainerProfileRepository.find(
+                "visibility = 'PUBLIC' and user.deletedAt is null and user.status = 'ACTIVE' "
+                        + "and user.id in (select assignment.user.id from UserRoleAssignment assignment "
+                        + "where assignment.role.code = 'TRAINER')")
+                .page(0, 100).list();
 
         return candidates.stream()
-                .filter(user -> normalized.isEmpty()
-                        || (user.getDisplayName() != null && user.getDisplayName().toLowerCase(Locale.ROOT).contains(normalized))
-                        || (user.getBio() != null && user.getBio().toLowerCase(Locale.ROOT).contains(normalized)))
+                .filter(profile -> normalized.isEmpty()
+                        || contains(profile.getUser().getDisplayName(), normalized)
+                        || contains(profile.getHeadline(), normalized)
+                        || contains(profile.getBio(), normalized)
+                        || contains(profile.getMethodology(), normalized))
                 .limit(50)
-                .map(user -> {
-                    Map<String, Object> profile = new LinkedHashMap<>();
-                    profile.put("id", user.getId());
-                    profile.put("userId", user.getId());
-                    profile.put("displayName", user.getDisplayName() == null || user.getDisplayName().isBlank()
-                            ? "Trainer" : user.getDisplayName().trim());
-                    profile.put("avatarUrl", user.getAvatarUrl());
-                    profile.put("bio", user.getBio());
-                    profile.put("isVerified", Boolean.TRUE.equals(user.getVerified()));
-                    return profile;
-                })
+                .map(this::toPublicTrainerProfile)
                 .toList();
     }
 
-    /** Re-checks public visibility before returning a trainer detail card. */
+    /** Re-checks the role-specific visibility setting before returning trainer details. */
     @Transactional
     public Optional<Map<String, Object>> getPublicTrainerProfile(UUID trainerId) {
-        return userRepository.find(
-                        "id = ?1 and publicProfile = true and deletedAt is null and status = ?2 "
-                                + "and id in (select assignment.user.id from UserRoleAssignment assignment "
-                                + "where assignment.role.code = ?3)",
-                        trainerId, "ACTIVE", "TRAINER")
+        return trainerProfileRepository.find(
+                        "user.id = ?1 and visibility = 'PUBLIC' and user.deletedAt is null and user.status = 'ACTIVE' "
+                                + "and user.id in (select assignment.user.id from UserRoleAssignment assignment "
+                                + "where assignment.role.code = 'TRAINER')",
+                        trainerId)
                 .firstResultOptional()
-                .map(user -> {
-                    Map<String, Object> profile = new LinkedHashMap<>();
-                    profile.put("id", user.getId());
-                    profile.put("userId", user.getId());
-                    profile.put("displayName", user.getDisplayName() == null || user.getDisplayName().isBlank()
-                            ? "Trainer" : user.getDisplayName().trim());
-                    profile.put("avatarUrl", user.getAvatarUrl());
-                    profile.put("bio", user.getBio());
-                    profile.put("isVerified", Boolean.TRUE.equals(user.getVerified()));
-                    return profile;
-                });
+                .map(this::toPublicTrainerProfile);
+    }
+
+    private boolean contains(String value, String normalized) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(normalized);
+    }
+
+    private Map<String, Object> toPublicTrainerProfile(TrainerProfile profile) {
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("id", profile.getUser().getId());
+        dto.put("userId", profile.getUser().getId());
+        dto.put("displayName", profile.getUser().getDisplayName() == null
+                || profile.getUser().getDisplayName().isBlank()
+                ? "Trainer" : profile.getUser().getDisplayName().trim());
+        dto.put("avatarUrl", profile.getUser().getAvatarUrl());
+        dto.put("headline", profile.getHeadline());
+        dto.put("bio", profile.getBio());
+        dto.put("experienceYears", profile.getExperienceYears());
+        dto.put("specializations", profile.getSpecializations() == null ? List.of() : profile.getSpecializations());
+        dto.put("certificationSummary", profile.getCertificationSummary());
+        dto.put("methodology", profile.getMethodology());
+        return dto;
     }
 
     @Transactional
