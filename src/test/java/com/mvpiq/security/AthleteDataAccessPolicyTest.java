@@ -88,6 +88,7 @@ class AthleteDataAccessPolicyTest {
                 .status("VERIFIED")
                 .acceptedBy(athleteUser)
                 .acceptedAt(OffsetDateTime.now())
+                .verificationReference("verification-case-123")
                 .verifiedAt(OffsetDateTime.now())
                 .verifiedBy(verifiedBy)
                 .build();
