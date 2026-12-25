@@ -9,6 +9,7 @@ import com.mvpiq.repositories.AdminAuditLogRepository;
 import com.mvpiq.repositories.RoleRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.repositories.UserRoleRepository;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import jakarta.persistence.LockModeType;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
@@ -100,6 +101,35 @@ class AdminUserManagementServiceTest {
 
         verify(service.assignments, never()).delete(assignment);
         verify(service.audit, never()).persist(any(AdminAuditLog.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void activeAdminLockQueryUsesDeterministicOrderWithoutDistinct() {
+        AdminUserManagementService service = service();
+        UUID actorId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        User actor = activeUser(actorId);
+        User target = activeUser(targetId);
+        stubAdmin(service, actor);
+
+        Role adminRole = Role.builder().id(UUID.randomUUID()).code(UserRole.ADMIN.name()).name("Admin").build();
+        UserRoleAssignment targetAdminAssignment = UserRoleAssignment.builder().user(target).role(adminRole).build();
+        when(service.assignments.findByUserId(targetId)).thenReturn(List.of(targetAdminAssignment));
+        when(service.users.findById(targetId, LockModeType.PESSIMISTIC_WRITE)).thenReturn(target);
+
+        PanacheQuery<User> query = mock(PanacheQuery.class);
+        when(service.users.find(anyString(), any(), any())).thenReturn(query);
+        when(query.withLock(LockModeType.PESSIMISTIC_WRITE)).thenReturn(query);
+        when(query.list()).thenReturn(List.of(actor, target));
+
+        service.changeStatus(actorId, targetId, "SUSPENDED", "Concurrent admin lock test");
+
+        ArgumentCaptor<String> jpql = ArgumentCaptor.forClass(String.class);
+        verify(service.users).find(jpql.capture(), eq("ADMIN"), eq("ACTIVE"));
+        assertFalse(jpql.getValue().toLowerCase().contains("distinct"));
+        assertTrue(jpql.getValue().contains("order by u.id"));
+        assertEquals("SUSPENDED", target.getStatus());
     }
 
     private AdminUserManagementService service() {
