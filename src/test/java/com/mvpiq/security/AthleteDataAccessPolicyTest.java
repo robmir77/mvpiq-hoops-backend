@@ -64,7 +64,7 @@ class AthleteDataAccessPolicyTest {
                 .status("GRANTED")
                 .eventBy(athlete)
                 .build();
-        when(consents.findLatest(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS)).thenReturn(granted);
+        when(consents.findLatestForTrainer(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS, trainerId)).thenReturn(granted);
 
         assertTrue(policy.canTrainerAccess(trainerId, athleteId));
     }
@@ -92,7 +92,7 @@ class AthleteDataAccessPolicyTest {
                 .eventBy(guardianUser)
                 .guardianRelationship(relationship)
                 .build();
-        when(consents.findLatest(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS)).thenReturn(granted);
+        when(consents.findLatestForTrainer(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS, trainerId)).thenReturn(granted);
 
         assertTrue(policy.canTrainerAccess(trainerId, athleteId));
     }
@@ -115,7 +115,7 @@ class AthleteDataAccessPolicyTest {
                 .eventBy(guardianUser)
                 .guardianRelationship(pending)
                 .build();
-        when(consents.findLatest(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS)).thenReturn(granted);
+        when(consents.findLatestForTrainer(athleteId, AthleteDataAccessPolicy.TRAINER_DATA_ACCESS, trainerId)).thenReturn(granted);
         assertFalse(policy.canTrainerAccess(trainerId, athleteId));
     }
 
