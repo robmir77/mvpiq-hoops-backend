@@ -12,6 +12,7 @@ import com.mvpiq.model.TrainingAssignmentSession;
 import com.mvpiq.repositories.TrainingAssignmentSessionRepository;
 import com.mvpiq.repositories.TrainingProgramAssignmentRepository;
 import com.mvpiq.repositories.UserRepository;
+import com.mvpiq.repositories.TrainerProfileRepository;
 import com.mvpiq.security.AthleteDataAccessPolicy;
 import com.mvpiq.service.notification.NotificationService;
 import jakarta.transaction.Transactional;
@@ -59,6 +60,9 @@ public class TrainingService {
     UserRepository userRepository;
 
     @Inject
+    TrainerProfileRepository trainerProfileRepository;
+
+    @Inject
     AthleteDataAccessPolicy athleteDataAccessPolicy;
 
     @Inject
@@ -82,11 +86,17 @@ public class TrainingService {
         boolean isTrainer = userRoleRepository.findByUserId(trainerId).stream()
                 .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
         if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus())
-                || !Boolean.TRUE.equals(trainer.getPublicProfile()) || !isTrainer) {
+                || !hasPublicTrainerProfile(trainerId) || !isTrainer) {
             throw new jakarta.ws.rs.NotFoundException("Public trainer profile not found");
         }
         return programRepository.find("owner.id = ?1 and isPublic = true order by publishedAt desc, createdAt desc", trainerId)
                 .stream().map(this::toProgramView).toList();
+    }
+
+    private boolean hasPublicTrainerProfile(UUID trainerId) {
+        return trainerProfileRepository.count(
+                "user.id = ?1 and visibility = 'PUBLIC' and user.deletedAt is null and user.status = 'ACTIVE'",
+                trainerId) > 0;
     }
 
     @Transactional
@@ -99,7 +109,7 @@ public class TrainingService {
         boolean trainerRole = userRoleRepository.findByUserId(trainer.getId()).stream()
                 .anyMatch(role -> role.getRole() != null && "TRAINER".equals(role.getRole().getCode()));
         if (trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus())
-                || !Boolean.TRUE.equals(trainer.getPublicProfile()) || !trainerRole) {
+                || !hasPublicTrainerProfile(trainer.getId()) || !trainerRole) {
             throw new jakarta.ws.rs.NotFoundException("Public trainer profile not found");
         }
         User athlete = userRepository.findById(athleteId);
