@@ -159,6 +159,24 @@ public class NotificationService {
     }
 
     @Transactional
+    public void sendGuardianRelationshipNotification(UUID recipientId, UUID relationshipId,
+                                                     String title, String message, String status) {
+        Map<String, String> data = Map.of(
+                "type", "GUARDIAN_RELATIONSHIP_UPDATED",
+                "action", "OPEN_GUARDIAN_SETTINGS",
+                "relationshipId", relationshipId.toString(),
+                "status", status
+        );
+        createNotificationWithoutPush(
+                recipientId,
+                title,
+                message,
+                NotificationType.GUARDIAN_RELATIONSHIP_UPDATED,
+                data
+        );
+    }
+
+    @Transactional
     public void sendGoalAchievedNotification(UUID userId, String goalTitle) {
         Map<String, String> data = Map.of(
                 "type", "GOAL_ACHIEVED",
