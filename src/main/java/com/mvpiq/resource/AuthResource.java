@@ -88,7 +88,10 @@ public class AuthResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response verifyEmail(@Valid EmailCodeRequestDTO dto) {
+        String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
+                httpRequest.remoteAddress().host());
         rateLimitService.check("verify-email", dto.getEmail(), 10, 900);
+        rateLimitService.check("verify-email-ip", clientIp, 20, 900);
         authService.verifyEmail(dto.getEmail(), dto.getCode());
         rateLimitService.clear("verify-email", dto.getEmail());
         return Response.ok(ApiResponse.success(null, "Email verified successfully")).build();
@@ -128,7 +131,10 @@ public class AuthResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response resetPassword(@Valid PasswordResetRequestDTO dto) {
+        String clientIp = clientIpResolver.resolve(requestHeaders.getRequestHeader("X-Forwarded-For"),
+                httpRequest.remoteAddress().host());
         rateLimitService.check("password-reset-confirm", dto.getEmail(), 10, 900);
+        rateLimitService.check("password-reset-confirm-ip", clientIp, 20, 900);
         authService.resetPassword(dto.getEmail(), dto.getCode(), dto.getNewPassword());
         rateLimitService.clear("password-reset-confirm", dto.getEmail());
         return Response.ok(ApiResponse.success(null, "Password updated successfully")).build();
