@@ -29,7 +29,7 @@ public class EmailActionToken {
     @Column(name = "purpose", nullable = false, length = 32)
     private String purpose;
 
-    @Column(name = "token_hash", nullable = false, length = 64, unique = true)
+    @Column(name = "token_hash", nullable = false, length = 64)
     @JsonIgnore
     @ToString.Exclude
     private String tokenHash;
