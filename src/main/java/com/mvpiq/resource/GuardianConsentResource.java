@@ -6,6 +6,7 @@ import com.mvpiq.dto.GuardianRelationshipDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.GuardianConsentService;
+import com.mvpiq.service.TrainingService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -22,8 +23,10 @@ import java.util.UUID;
 public class GuardianConsentResource {
     @Inject GuardianConsentService service;
     @Inject RoleBasedSecurityService security;
+    @Inject TrainingService trainingService;
 
     public record GuardianRequest(UUID guardianId, String relationshipType) {}
+    public record GuardianVerificationRequest(String verificationReference) {}
     public record ConsentRequest(String consentType, UUID trainerId, String policyVersion, String status,
                                  UUID guardianRelationshipId, String evidenceReference) {}
 
@@ -37,11 +40,47 @@ public class GuardianConsentResource {
                 .entity(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship requested")).build();
     }
 
+    @GET
+    @Path("/guardians/mine")
+    public Response myGuardianRelationships() {
+        var result = service.relationshipsForGuardian(currentUserId()).stream().map(GuardianRelationshipDTO::from).toList();
+        return Response.ok(ApiResponse.success(result, "Guardian relationships retrieved")).build();
+    }
+
+    @GET
+    @Path("/guardians/pending")
+    public Response pendingGuardianRelationships() {
+        requireAdmin();
+        var result = service.pendingRelationships().stream().map(GuardianRelationshipDTO::from).toList();
+        return Response.ok(ApiResponse.success(result, "Pending guardian relationships retrieved")).build();
+    }
+
+    @GET
+    @Path("/athletes/{athleteId}/guardians")
+    public Response athleteGuardianRelationships(@PathParam("athleteId") UUID athleteId) {
+        var result = service.relationshipsForAthlete(athleteId, currentUserId(), security.hasRole(UserRole.ADMIN))
+                .stream().map(GuardianRelationshipDTO::from).toList();
+        return Response.ok(ApiResponse.success(result, "Athlete guardian relationships retrieved")).build();
+    }
+
+    @GET
+    @Path("/athletes/{athleteId}/program-interest")
+    public Response athleteProgramInterestRequests(@PathParam("athleteId") UUID athleteId) {
+        UUID actorId = currentUserId();
+        if (!security.hasRole(UserRole.ADMIN) && !athleteId.equals(actorId)) {
+            service.requireVerifiedGuardian(athleteId, actorId);
+        }
+        var result = trainingService.getMyProgramInterestRequests(athleteId);
+        return Response.ok(ApiResponse.success(result, "Athlete program interest requests retrieved")).build();
+    }
+
     @POST
     @Path("/guardians/{relationshipId}/verify")
-    public Response verifyGuardian(@PathParam("relationshipId") UUID relationshipId) {
+    public Response verifyGuardian(@PathParam("relationshipId") UUID relationshipId,
+                                   GuardianVerificationRequest request) {
         requireAdmin();
-        var result = service.verifyRelationship(relationshipId, currentUserId());
+        if (request == null) throw new BadRequestException("Verification reference is required");
+        var result = service.verifyRelationship(relationshipId, currentUserId(), request.verificationReference());
         return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship verified")).build();
     }
 
