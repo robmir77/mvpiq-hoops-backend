@@ -65,7 +65,8 @@ public class AuthService {
         if (dto.getUsername() == null || dto.getUsername().isBlank()
                 || dto.getEmail() == null || dto.getEmail().isBlank()
                 || dto.getPassword() == null || dto.getPassword().length() < 8
-                || dto.getPassword().length() > 128) {
+                || dto.getPassword().length() > 128 || dto.getBirthDate() == null
+                || dto.getBirthDate().isAfter(java.time.LocalDate.now())) {
             throw new BadRequestException("Registration details are invalid");
         }
 
@@ -91,6 +92,7 @@ public class AuthService {
             player.setUsername(username);
             player.setEmail(email);
             player.setDisplayName(dto.getDisplayName() == null || dto.getDisplayName().isBlank() ? null : dto.getDisplayName().trim());
+            player.setBirthDate(dto.getBirthDate());
             player.setPasswordHash(hashedPassword);
             player.setPublicProfile(false);
             player.setCreatedAt(java.time.OffsetDateTime.now());
