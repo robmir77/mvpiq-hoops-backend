@@ -33,10 +33,7 @@ public class EmailActionTokenService {
 
         OffsetDateTime now = OffsetDateTime.now();
         repository.invalidateOpen(user.getId(), purpose, now);
-        byte[] bytes = new byte[4];
-        RANDOM.nextBytes(bytes);
-        long value = Integer.toUnsignedLong(java.nio.ByteBuffer.wrap(bytes).getInt()) % 100_000_000L;
-        String rawToken = String.format(java.util.Locale.ROOT, "%08d", value);
+        String rawToken = String.format(java.util.Locale.ROOT, "%08d", RANDOM.nextInt(100_000_000));
         EmailActionToken token = EmailActionToken.builder()
                 .user(user)
                 .purpose(purpose)
