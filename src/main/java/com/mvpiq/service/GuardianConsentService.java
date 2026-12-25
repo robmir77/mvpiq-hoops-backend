@@ -173,7 +173,8 @@ public class GuardianConsentService {
         var activeAssignment = trainerAssignments.findActiveAssignment(trainerId, athleteId);
         if ("GRANTED".equals(status) && activeAssignment == null) {
             AthleteProfile athleteProfile = athleteRepository.findById(athleteId);
-            if (athleteProfile == null) throw new NotFoundException("Athlete profile not found");
+            if (athleteProfile == null || !"ACTIVE".equals(athleteProfile.getStatus()))
+                throw new NotFoundException("Active athlete profile not found");
             trainerAssignments.persist(TrainerAthleteAssignment.builder()
                     .trainer(trainer)
                     .athlete(athleteProfile)
@@ -182,7 +183,7 @@ public class GuardianConsentService {
                     .assignedBy(actor)
                     .notes("Formal trainer-athlete relationship created after accepted program interest and explicit data consent")
                     .build());
-        } else if ("REVOKED".equals(status) && activeAssignment != null) {
+        } else if (!"GRANTED".equals(status) && activeAssignment != null) {
             activeAssignment.setStatus("REVOKED");
             activeAssignment.setEndsAt(OffsetDateTime.now());
         }
