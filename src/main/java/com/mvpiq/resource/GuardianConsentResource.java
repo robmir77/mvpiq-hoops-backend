@@ -75,6 +75,13 @@ public class GuardianConsentResource {
     }
 
     @POST
+    @Path("/guardians/{relationshipId}/accept")
+    public Response acceptGuardian(@PathParam("relationshipId") UUID relationshipId) {
+        var result = service.acceptRelationship(relationshipId, currentUserId());
+        return Response.ok(ApiResponse.success(GuardianRelationshipDTO.from(result), "Guardian relationship accepted")).build();
+    }
+
+    @POST
     @Path("/guardians/{relationshipId}/verify")
     public Response verifyGuardian(@PathParam("relationshipId") UUID relationshipId,
                                    GuardianVerificationRequest request) {
