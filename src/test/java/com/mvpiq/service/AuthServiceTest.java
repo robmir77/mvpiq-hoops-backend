@@ -8,6 +8,8 @@ import com.mvpiq.repositories.*;
 import com.mvpiq.security.PasswordUtils;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.WebApplicationException;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -38,6 +40,51 @@ class AuthServiceTest {
         assertThrows(ForbiddenException.class, () -> service.register(dto));
         verifyNoInteractions(service.userRepository, service.playerRepository,
                 service.athleteGoalsRepository, service.roleRepository, service.userRoleRepository);
+    }
+
+    @Test
+    void registrationRejectsWeakPasswordBeforeRepositoryAccess() {
+        AuthService service = new AuthService();
+        service.userRepository = mock(UserRepository.class);
+        service.playerRepository = mock(PlayerRepository.class);
+        service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        service.roleRepository = mock(RoleRepository.class);
+        service.userRoleRepository = mock(UserRoleRepository.class);
+        RegisterDTO dto = RegisterDTO.builder().username("new-player").email("new-player@example.invalid").password("short").build();
+        assertThrows(BadRequestException.class, () -> service.register(dto));
+        verifyNoInteractions(service.userRepository, service.playerRepository, service.athleteGoalsRepository, service.roleRepository, service.userRoleRepository);
+    }
+
+    @Test
+    void registrationRejectsDuplicateEmailWithConflict() {
+        AuthService service = new AuthService();
+        service.userRepository = mock(UserRepository.class);
+        service.playerRepository = mock(PlayerRepository.class);
+        service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        service.roleRepository = mock(RoleRepository.class);
+        service.userRoleRepository = mock(UserRoleRepository.class);
+        when(service.userRepository.findByEmail("existing@example.invalid")).thenReturn(Optional.of(new User()));
+        WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("new-player").email(" Existing@Example.Invalid ").password("StrongPass123").build()));
+        assertEquals(409, exception.getResponse().getStatus());
+        verify(service.userRepository).findByEmail("existing@example.invalid");
+        verify(service.userRepository, never()).findByUsername(anyString());
+        verifyNoInteractions(service.playerRepository, service.roleRepository, service.userRoleRepository);
+    }
+
+    @Test
+    void registrationRejectsDuplicateUsernameWithConflict() {
+        AuthService service = new AuthService();
+        service.userRepository = mock(UserRepository.class);
+        service.playerRepository = mock(PlayerRepository.class);
+        service.athleteGoalsRepository = mock(AthleteGoalsRepository.class);
+        service.roleRepository = mock(RoleRepository.class);
+        service.userRoleRepository = mock(UserRoleRepository.class);
+        when(service.userRepository.findByUsername("existing-player")).thenReturn(Optional.of(new User()));
+        WebApplicationException exception = assertThrows(WebApplicationException.class, () -> service.register(RegisterDTO.builder().username("Existing-Player").email("new-player@example.invalid").password("StrongPass123").build()));
+        assertEquals(409, exception.getResponse().getStatus());
+        verify(service.userRepository).findByEmail("new-player@example.invalid");
+        verify(service.userRepository).findByUsername("Existing-Player");
+        verifyNoInteractions(service.playerRepository, service.roleRepository, service.userRoleRepository);
     }
 
     @Test
