@@ -50,7 +50,9 @@ public class GuardianConsentService {
 
         if (athleteId.equals(resolvedGuardianId)) throw new BadRequestException("An athlete cannot be their own guardian");
         AthleteProfile athlete = athleteRepository.findById(athleteId);
-        if (athlete == null) throw new NotFoundException("Athlete profile not found");
+        User athleteUser = userRepository.findById(athleteId);
+        if (athlete == null || athleteUser == null || athleteUser.getDeletedAt() != null || !"ACTIVE".equals(athleteUser.getStatus()))
+            throw new NotFoundException("Active athlete profile not found");
         User guardian = userRepository.findById(resolvedGuardianId);
         if (guardian == null || guardian.getDeletedAt() != null || !"ACTIVE".equals(guardian.getStatus()))
             throw new NotFoundException("Active guardian account not found");
@@ -125,7 +127,8 @@ public class GuardianConsentService {
         if (verificationReference == null || verificationReference.isBlank() || verificationReference.length() > 500)
             throw new BadRequestException("A verification reference is required after off-platform identity and authority checks");
         User admin = userRepository.findById(adminId);
-        if (admin == null) throw new NotFoundException("Administrator account not found");
+        if (admin == null || admin.getDeletedAt() != null || !"ACTIVE".equals(admin.getStatus()))
+            throw new NotFoundException("Active administrator account not found");
         relationship.setStatus("VERIFIED");
         relationship.setVerifiedBy(admin);
         relationship.setVerifiedAt(OffsetDateTime.now());
@@ -157,7 +160,8 @@ public class GuardianConsentService {
             throw new WebApplicationException("Guardian relationship is already revoked", jakarta.ws.rs.core.Response.Status.CONFLICT);
         relationship.setStatus("REVOKED");
         User actor = userRepository.findById(actorId);
-        if (actor == null) throw new NotFoundException("Authenticated account not found");
+        if (actor == null || actor.getDeletedAt() != null || !"ACTIVE".equals(actor.getStatus()))
+            throw new NotFoundException("Active authenticated account not found");
         UUID subjectId = relationship.getAthlete().getUserId();
         java.util.Set<UUID> trainersToRevoke = new java.util.HashSet<>();
         for (ConsentRecord prior : consentRepository.findByGuardianRelationship(relationshipId)) {
@@ -221,9 +225,11 @@ public class GuardianConsentService {
             throw new BadRequestException("evidenceReference is too long");
 
         User athlete = userRepository.findById(athleteId);
-        if (athlete == null) throw new NotFoundException("Athlete account not found");
+        if (athlete == null || athlete.getDeletedAt() != null || !"ACTIVE".equals(athlete.getStatus()))
+            throw new NotFoundException("Active athlete account not found");
         User actor = userRepository.findById(actorId);
-        if (actor == null) throw new NotFoundException("Authenticated account not found");
+        if (actor == null || actor.getDeletedAt() != null || !"ACTIVE".equals(actor.getStatus()))
+            throw new NotFoundException("Active authenticated account not found");
         User trainer = userRepository.findById(trainerId);
         if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus()))
             throw new NotFoundException("Trainer account not found");
@@ -338,7 +344,8 @@ public class GuardianConsentService {
     public void requireVerifiedGuardian(UUID athleteId, UUID guardianId) {
         if (athleteId == null || guardianId == null) throw new ForbiddenException("A verified guardian relationship is required");
         User athlete = userRepository.findById(athleteId);
-        if (athlete == null || !isMinorAthlete(athlete) || !guardianRepository.hasVerifiedRelationship(athleteId, guardianId))
+        if (athlete == null || athlete.getDeletedAt() != null || !"ACTIVE".equals(athlete.getStatus())
+                || !isMinorAthlete(athlete) || !guardianRepository.hasVerifiedRelationship(athleteId, guardianId))
             throw new ForbiddenException("A verified guardian relationship for an athlete under 18 is required");
     }
 
@@ -361,6 +368,9 @@ public class GuardianConsentService {
     private boolean isMinorAthlete(User athlete) {
         if (!(athlete instanceof Player player) || player.getBirthDate() == null) {
             throw new BadRequestException("A valid athlete birth date is required to determine guardian consent authority");
+        }
+        if (player.getBirthDate().isAfter(LocalDate.now())) {
+            throw new BadRequestException("Athlete birth date cannot be in the future");
         }
         return player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
     }
