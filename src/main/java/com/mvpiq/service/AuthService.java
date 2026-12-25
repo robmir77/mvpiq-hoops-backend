@@ -20,6 +20,8 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.WebApplicationException;
 
 import java.util.Comparator;
 import java.util.List;
@@ -60,8 +62,24 @@ public class AuthService {
         }
         UserRole requestedRole = UserRole.PLAYER;
 
-        if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
-            throw new RuntimeException("Email already in use");
+        if (dto.getUsername() == null || dto.getUsername().isBlank()
+                || dto.getEmail() == null || dto.getEmail().isBlank()
+                || dto.getPassword() == null || dto.getPassword().length() < 8
+                || dto.getPassword().length() > 128) {
+            throw new BadRequestException("Registration details are invalid");
+        }
+
+        String username = dto.getUsername().trim();
+        String email = dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!username.matches("^[A-Za-z0-9._-]{3,30}$")
+                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new BadRequestException("Registration details are invalid");
+        }
+        if (userRepository.findByEmail(email).isPresent()) {
+            throw new WebApplicationException("Email already in use", 409);
+        }
+        if (userRepository.findByUsername(username).isPresent()) {
+            throw new WebApplicationException("Username already in use", 409);
         }
 
         String hashedPassword = PasswordUtils.hashWithSaltString(dto.getPassword());
@@ -70,9 +88,9 @@ public class AuthService {
 
         if (requestedRole == UserRole.PLAYER) {
             Player player = new Player();
-            player.setUsername(dto.getUsername());
-            player.setEmail(dto.getEmail());
-            player.setDisplayName(dto.getDisplayName());
+            player.setUsername(username);
+            player.setEmail(email);
+            player.setDisplayName(dto.getDisplayName() == null || dto.getDisplayName().isBlank() ? null : dto.getDisplayName().trim());
             player.setPasswordHash(hashedPassword);
             player.setPublicProfile(false);
             player.setCreatedAt(java.time.OffsetDateTime.now());
