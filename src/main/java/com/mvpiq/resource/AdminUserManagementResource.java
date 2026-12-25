@@ -48,11 +48,20 @@ public class AdminUserManagementResource {
         if (!"ACTIVE".equals(status) && !"SUSPENDED".equals(status))
             throw new BadRequestException("status must be ACTIVE or SUSPENDED");
         String term = query == null ? "%" : "%" + query.trim().toLowerCase() + "%";
-        List<AdminUserDTO> result = users.find(
-                "deletedAt is null and status = ?1 and (lower(username) like ?2 or lower(email) like ?2 or lower(displayName) like ?2) order by createdAt desc",
-                status, term).page(0, Math.max(1, Math.min(limit, 100))).list().stream()
+        String normalizedRole = role == null || role.isBlank() ? null : role.trim().toUpperCase();
+        String jpql = "select distinct u from User u where u.deletedAt is null and u.status = ?1 "
+                + "and (lower(u.username) like ?2 or lower(u.email) like ?2 or lower(u.displayName) like ?2)";
+        if (normalizedRole != null) {
+            jpql += " and exists (select assignment.id from UserRoleAssignment assignment "
+                    + "join assignment.role assignedRole where assignment.user.id = u.id "
+                    + "and upper(assignedRole.code) = ?3)";
+        }
+        jpql += " order by u.createdAt desc";
+        var userQuery = normalizedRole == null
+                ? users.find(jpql, status, term)
+                : users.find(jpql, status, term, normalizedRole);
+        List<AdminUserDTO> result = userQuery.page(0, Math.max(1, Math.min(limit, 100))).list().stream()
                 .map(this::toDto)
-                .filter(u -> role == null || u.roles().contains(role.trim().toUpperCase()))
                 .toList();
         return Response.ok(result).build();
     }
