@@ -25,6 +25,7 @@ public class GuardianConsentService {
     @Inject ConsentRecordRepository consentRepository;
     @Inject AthleteProfileRepository athleteRepository;
     @Inject UserRepository userRepository;
+    @Inject TrainerAthleteAssignmentRepository trainerAssignments;
 
     @Transactional
     public GuardianRelationship requestRelationship(UUID athleteId, UUID actorId, UUID guardianId, String relationshipType) {
@@ -49,6 +50,11 @@ public class GuardianConsentService {
         if (guardian == null) throw new NotFoundException("Guardian account not found");
         User actor = userRepository.findById(actorId);
         if (actor == null) throw new NotFoundException("Authenticated account not found");
+        User trainer = userRepository.findById(trainerId);
+        if (trainer == null || trainer.getDeletedAt() != null || !"ACTIVE".equals(trainer.getStatus()))
+            throw new NotFoundException("Trainer account not found");
+        if ("GRANTED".equals(status) && !trainerAssignments.existsActiveAssignment(trainerId, athleteId))
+            throw new ForbiddenException("An active trainer-athlete assignment is required before granting data access");
 
         GuardianRelationship existing = guardianRepository
                 .find("athlete.userId = ?1 and guardian.id = ?2 and status in ('PENDING','VERIFIED')",
@@ -95,10 +101,12 @@ public class GuardianConsentService {
     }
 
     @Transactional
-    public ConsentRecord appendConsent(UUID athleteId, UUID actorId, String consentType, String policyVersion,
+    public ConsentRecord appendConsent(UUID athleteId, UUID actorId, String consentType, UUID trainerId, String policyVersion,
                                        String status, UUID guardianRelationshipId, String evidenceReference) {
         if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and authenticated actor are required");
         if (!CONSENT_TYPES.contains(consentType)) throw new BadRequestException("Unsupported consentType");
+        if (TRAINER_DATA_ACCESS.equals(consentType) && trainerId == null)
+            throw new BadRequestException("trainerId is required for trainer data access consent");
         if (policyVersion == null || policyVersion.isBlank() || policyVersion.length() > 80)
             throw new BadRequestException("A valid policyVersion is required");
         if (!CONSENT_STATUSES.contains(status)) throw new BadRequestException("status must be GRANTED, DENIED, or REVOKED");
@@ -129,6 +137,7 @@ public class GuardianConsentService {
         ConsentRecord event = ConsentRecord.builder()
                 .subject(athlete)
                 .consentType(consentType)
+                .trainer(trainer)
                 .policyVersion(policyVersion.trim())
                 .status(status)
                 .eventBy(actor)
@@ -141,18 +150,20 @@ public class GuardianConsentService {
         return event;
     }
 
-    public List<ConsentRecord> history(UUID athleteId, UUID actorId, boolean admin, String consentType) {
+    public List<ConsentRecord> history(UUID athleteId, UUID actorId, boolean admin, String consentType, UUID trainerId) {
         requireConsentReadAccess(athleteId, actorId, admin);
         if (consentType == null || !CONSENT_TYPES.contains(consentType))
             throw new BadRequestException("Unsupported consentType");
-        return consentRepository.findHistory(athleteId, consentType);
+        if (trainerId == null) throw new BadRequestException("trainerId is required");
+        return consentRepository.findHistoryForTrainer(athleteId, consentType, trainerId);
     }
 
-    public ConsentRecord current(UUID athleteId, UUID actorId, boolean admin, String consentType) {
+    public ConsentRecord current(UUID athleteId, UUID actorId, boolean admin, String consentType, UUID trainerId) {
         requireConsentReadAccess(athleteId, actorId, admin);
         if (consentType == null || !CONSENT_TYPES.contains(consentType))
             throw new BadRequestException("Unsupported consentType");
-        return consentRepository.findLatest(athleteId, consentType);
+        if (trainerId == null) throw new BadRequestException("trainerId is required");
+        return consentRepository.findLatestForTrainer(athleteId, consentType, trainerId);
     }
 
     private void requireConsentReadAccess(UUID athleteId, UUID actorId, boolean admin) {
