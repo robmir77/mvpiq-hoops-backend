@@ -3,6 +3,8 @@ package com.mvpiq.service;
 import jakarta.ws.rs.ServiceUnavailableException;
 import org.junit.jupiter.api.Test;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class EmailDeliveryServiceTest {
@@ -13,7 +15,7 @@ class EmailDeliveryServiceTest {
         service.enabled = false;
         service.from = "disabled@example.invalid";
         service.fromName = "MVPiQ Hoops";
-        service.apiKey = "__DISABLED__";
+        service.apiKey = Optional.empty();
 
         assertFalse(service.isEnabled());
         assertThrows(ServiceUnavailableException.class, service::requireConfigured);
@@ -25,15 +27,15 @@ class EmailDeliveryServiceTest {
         service.enabled = true;
         service.from = "disabled@example.invalid";
         service.fromName = "MVPiQ Hoops";
-        service.apiKey = "configured";
+        service.apiKey = Optional.of("configured");
 
         assertFalse(service.isEnabled());
 
         service.from = "sender@example.com";
-        service.apiKey = "__DISABLED__";
+        service.apiKey = Optional.of("__DISABLED__");
         assertFalse(service.isEnabled());
 
-        service.apiKey = "";
+        service.apiKey = Optional.of("");
         assertFalse(service.isEnabled());
     }
 
@@ -43,7 +45,7 @@ class EmailDeliveryServiceTest {
         service.enabled = true;
         service.from = "sender@example.com";
         service.fromName = "MVPiQ Hoops";
-        service.apiKey = "configured";
+        service.apiKey = Optional.of("configured");
 
         assertTrue(service.isEnabled());
     }
