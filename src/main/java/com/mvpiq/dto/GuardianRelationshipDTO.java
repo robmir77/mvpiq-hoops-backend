@@ -17,6 +17,7 @@ public record GuardianRelationshipDTO(
         String athleteDisplayName,
         String guardianDisplayName,
         OffsetDateTime verifiedAt,
+        boolean verificationReferencePresent,
         OffsetDateTime createdAt) {
     public static GuardianRelationshipDTO from(GuardianRelationship value) {
         return new GuardianRelationshipDTO(
@@ -32,6 +33,7 @@ public record GuardianRelationshipDTO(
                 value.getAthlete() == null || value.getAthlete().getUser() == null ? null : value.getAthlete().getUser().getDisplayName(),
                 value.getGuardian() == null ? null : value.getGuardian().getDisplayName(),
                 value.getVerifiedAt(),
+                value.getVerificationReference() != null && !value.getVerificationReference().isBlank(),
                 value.getCreatedAt());
     }
 }
