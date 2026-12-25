@@ -70,6 +70,18 @@ public class GuardianRelationship {
     @Column(name = "verification_reference", length = 500)
     private String verificationReference;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rejected_by")
+    @JsonIgnore
+    @ToString.Exclude
+    private User rejectedBy;
+
+    @Column(name = "rejected_at")
+    private OffsetDateTime rejectedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
