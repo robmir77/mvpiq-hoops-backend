@@ -10,6 +10,7 @@ import com.mvpiq.repositories.UserRepository;
 import java.time.LocalDate;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 
 import java.util.UUID;
 
@@ -32,6 +33,7 @@ public class AthleteDataAccessPolicy {
     @Inject
     UserRepository users;
 
+    @Transactional
     public boolean canTrainerAccess(UUID trainerId, UUID athleteId) {
         if (trainerId == null || athleteId == null || trainerId.equals(athleteId)) {
             return false;
