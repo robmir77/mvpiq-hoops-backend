@@ -2,6 +2,7 @@ package com.mvpiq.resource;
 
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.model.User;
+import com.mvpiq.model.TrainerProfile;
 import com.mvpiq.repositories.TrainerProfileRepository;
 import com.mvpiq.repositories.UserRepository;
 import com.mvpiq.security.RoleBasedSecurityService;
@@ -50,11 +51,14 @@ class TrainerProfileResourceTest {
         Response response = resource.saveMyProfile(input);
 
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
-        verify(resource.profileRepository).persist(argThat(profile ->
-                profile.getUser() == user
-                        && "Coach giovanile".equals(profile.getHeadline())
-                        && "PRIVATE".equals(profile.getVisibility())
-                        && profile.getSpecializations().equals(List.of("SHOOTING", "DEFENSE"))));
+        org.mockito.ArgumentCaptor<TrainerProfile> profileCaptor =
+                org.mockito.ArgumentCaptor.forClass(TrainerProfile.class);
+        verify(resource.profileRepository).persist(profileCaptor.capture());
+        TrainerProfile saved = profileCaptor.getValue();
+        assertSame(user, saved.getUser());
+        assertEquals("Coach giovanile", saved.getHeadline());
+        assertEquals("PRIVATE", saved.getVisibility());
+        assertEquals(List.of("SHOOTING", "DEFENSE"), saved.getSpecializations());
     }
 
     @Test
