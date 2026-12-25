@@ -2,6 +2,9 @@ package com.mvpiq.dto;
 
 import com.mvpiq.enums.UserRole;
 import lombok.*;
+import java.time.LocalDate;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -31,4 +34,8 @@ public class RegisterDTO {
 
     @Size(max = 100, message = "Display name must not exceed 100 characters")
     private String displayName;
+
+    @NotNull(message = "Birth date is required")
+    @PastOrPresent(message = "Birth date cannot be in the future")
+    private LocalDate birthDate;
 }
