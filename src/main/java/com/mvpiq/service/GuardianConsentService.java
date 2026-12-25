@@ -260,6 +260,8 @@ public class GuardianConsentService {
                     || !"VERIFIED".equals(guardianRelationship.getStatus())
                     || guardianRelationship.getVerifiedAt() == null
                     || guardianRelationship.getVerifiedBy() == null
+                    || guardianRelationship.getAcceptedAt() == null
+                    || guardianRelationship.getAcceptedBy() == null
                     || !athleteId.equals(guardianRelationship.getAthlete().getUserId())
                     || !actorId.equals(guardianRelationship.getGuardian().getId())) {
                 throw new ForbiddenException("The authenticated user is not a verified guardian of this athlete");
