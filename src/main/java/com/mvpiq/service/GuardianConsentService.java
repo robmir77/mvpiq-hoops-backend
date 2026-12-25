@@ -12,6 +12,7 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -51,9 +52,11 @@ public class GuardianConsentService {
         AthleteProfile athlete = athleteRepository.findById(athleteId);
         if (athlete == null) throw new NotFoundException("Athlete profile not found");
         User guardian = userRepository.findById(resolvedGuardianId);
-        if (guardian == null) throw new NotFoundException("Guardian account not found");
+        if (guardian == null || guardian.getDeletedAt() != null || !"ACTIVE".equals(guardian.getStatus()))
+            throw new NotFoundException("Active guardian account not found");
         User actor = userRepository.findById(actorId);
-        if (actor == null) throw new NotFoundException("Authenticated account not found");
+        if (actor == null || actor.getDeletedAt() != null || !"ACTIVE".equals(actor.getStatus()))
+            throw new NotFoundException("Active authenticated account not found");
         GuardianRelationship existing = guardianRepository
                 .find("athlete.userId = ?1 and guardian.id = ?2 and status in ('PENDING','VERIFIED')",
                         athleteId, resolvedGuardianId).firstResult();
@@ -71,16 +74,19 @@ public class GuardianConsentService {
     }
 
     @Transactional
-    public GuardianRelationship verifyRelationship(UUID relationshipId, UUID adminId) {
+    public GuardianRelationship verifyRelationship(UUID relationshipId, UUID adminId, String verificationReference) {
         GuardianRelationship relationship = guardianRepository.findById(relationshipId);
         if (relationship == null) throw new NotFoundException("Guardian relationship not found");
         if (!"PENDING".equals(relationship.getStatus()))
             throw new WebApplicationException("Only pending relationships can be verified", jakarta.ws.rs.core.Response.Status.CONFLICT);
+        if (verificationReference == null || verificationReference.isBlank() || verificationReference.length() > 500)
+            throw new BadRequestException("A verification reference is required after off-platform identity and authority checks");
         User admin = userRepository.findById(adminId);
         if (admin == null) throw new NotFoundException("Administrator account not found");
         relationship.setStatus("VERIFIED");
         relationship.setVerifiedBy(admin);
         relationship.setVerifiedAt(OffsetDateTime.now());
+        relationship.setVerificationReference(verificationReference.trim());
         return relationship;
     }
 
@@ -95,6 +101,39 @@ public class GuardianConsentService {
         if ("REVOKED".equals(relationship.getStatus()))
             throw new WebApplicationException("Guardian relationship is already revoked", jakarta.ws.rs.core.Response.Status.CONFLICT);
         relationship.setStatus("REVOKED");
+        User actor = userRepository.findById(actorId);
+        UUID subjectId = relationship.getAthlete().getUserId();
+        UUID guardianIdForAudit = relationship.getGuardian().getId();
+        java.util.Set<UUID> trainersToRevoke = new java.util.HashSet<>();
+        for (ConsentRecord prior : consentRepository.findByGuardianRelationship(relationshipId)) {
+            if (prior.getTrainer() != null) trainersToRevoke.add(prior.getTrainer().getId());
+        }
+        for (UUID trainerId : trainersToRevoke) {
+            ConsentRecord latest = consentRepository.findLatestForTrainer(subjectId, TRAINER_DATA_ACCESS, trainerId);
+            if (latest == null || !"GRANTED".equals(latest.getStatus())
+                    || latest.getGuardianRelationship() == null
+                    || !relationshipId.equals(latest.getGuardianRelationship().getId())) continue;
+            ConsentRecord revoked = ConsentRecord.builder()
+                    .subject(relationship.getAthlete().getUser())
+                    .consentType(TRAINER_DATA_ACCESS)
+                    .trainer(latest.getTrainer())
+                    .policyVersion(latest.getPolicyVersion())
+                    .status("REVOKED")
+                    .eventBy(actor)
+                    .guardianRelationship(relationship)
+                    .source("GUARDIAN_RELATIONSHIP_REVOKED")
+                    .evidenceReference("guardian-relationship-revoked:" + relationshipId)
+                    .occurredAt(OffsetDateTime.now())
+                    .build();
+            consentRepository.persist(revoked);
+            var activeAssignment = trainerAssignments.findActiveAssignment(trainerId, subjectId);
+            if (activeAssignment != null) {
+                activeAssignment.setStatus("REVOKED");
+                activeAssignment.setEndsAt(OffsetDateTime.now());
+            }
+            notificationService.sendTrainerDataAccessConsentNotification(
+                    trainerId, subjectId, relationship.getAthlete().getUser().getDisplayName(), false);
+        }
         return relationship;
     }
 
@@ -140,9 +179,15 @@ public class GuardianConsentService {
             }
         }
 
+        if (!(athlete instanceof Player player) || player.getBirthDate() == null) {
+            throw new BadRequestException("A valid athlete birth date is required before recording trainer data access consent");
+        }
+        boolean minor = player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
         GuardianRelationship guardianRelationship = null;
-        if (!athleteId.equals(actorId)) {
-            if (guardianRelationshipId == null) throw new ForbiddenException("A verified guardian relationship is required");
+        if (minor) {
+            if (athleteId.equals(actorId) || guardianRelationshipId == null) {
+                throw new ForbiddenException("A verified guardian must provide consent for athletes under 18");
+            }
             guardianRelationship = guardianRepository.findById(guardianRelationshipId);
             if (guardianRelationship == null
                     || !"VERIFIED".equals(guardianRelationship.getStatus())
@@ -152,8 +197,13 @@ public class GuardianConsentService {
                     || !actorId.equals(guardianRelationship.getGuardian().getId())) {
                 throw new ForbiddenException("The authenticated user is not a verified guardian of this athlete");
             }
-        } else if (guardianRelationshipId != null) {
-            throw new BadRequestException("The athlete must not submit a guardianRelationshipId");
+        } else {
+            if (!athleteId.equals(actorId)) {
+                throw new ForbiddenException("Only the athlete may provide consent once they are 18 or older");
+            }
+            if (guardianRelationshipId != null) {
+                throw new BadRequestException("Adult athletes must not submit a guardianRelationshipId");
+            }
         }
 
         ConsentRecord event = ConsentRecord.builder()
@@ -196,6 +246,26 @@ public class GuardianConsentService {
                     trainerId, athleteId, athlete.getDisplayName(), false);
         }
         return event;
+    }
+
+    public List<GuardianRelationship> relationshipsForGuardian(UUID guardianId) {
+        return guardianRepository.findByGuardianId(guardianId);
+    }
+
+    public List<GuardianRelationship> relationshipsForAthlete(UUID athleteId, UUID actorId, boolean admin) {
+        if (athleteId == null || actorId == null) throw new BadRequestException("Athlete and actor are required");
+        if (!admin && !athleteId.equals(actorId) && !guardianRepository.hasVerifiedRelationship(athleteId, actorId))
+            throw new ForbiddenException("Only the athlete, a verified guardian, or administrator can view guardian relationships");
+        return guardianRepository.findByAthleteId(athleteId);
+    }
+
+    public List<GuardianRelationship> pendingRelationships() {
+        return guardianRepository.findPending();
+    }
+
+    public void requireVerifiedGuardian(UUID athleteId, UUID guardianId) {
+        if (athleteId == null || guardianId == null || !guardianRepository.hasVerifiedRelationship(athleteId, guardianId))
+            throw new ForbiddenException("A verified guardian relationship is required");
     }
 
     public List<ConsentRecord> history(UUID athleteId, UUID actorId, boolean admin, String consentType, UUID trainerId) {
