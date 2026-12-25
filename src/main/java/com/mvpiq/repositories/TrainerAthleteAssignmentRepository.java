@@ -18,6 +18,11 @@ public class TrainerAthleteAssignmentRepository implements PanacheRepositoryBase
         return list("athlete.userId = ?1 and status = 'ACTIVE' and startsAt <= CURRENT_TIMESTAMP and (endsAt is null or endsAt >= CURRENT_TIMESTAMP)", athleteId);
     }
 
+    public TrainerAthleteAssignment findActiveAssignment(UUID trainerId, UUID athleteId) {
+        return find("trainer.id = ?1 and athlete.userId = ?2 and status = 'ACTIVE' and startsAt <= CURRENT_TIMESTAMP and (endsAt is null or endsAt >= CURRENT_TIMESTAMP)",
+                trainerId, athleteId).firstResult();
+    }
+
     public boolean existsActiveAssignment(UUID trainerId, UUID athleteId) {
         return count("trainer.id = ?1 and athlete.userId = ?2 and status = 'ACTIVE' and startsAt <= CURRENT_TIMESTAMP and (endsAt is null or endsAt >= CURRENT_TIMESTAMP)",
                 trainerId, athleteId) > 0;
