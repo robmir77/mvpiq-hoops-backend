@@ -10,9 +10,9 @@ import java.util.UUID;
 
 @ApplicationScoped
 public class EmailActionTokenRepository implements PanacheRepositoryBase<EmailActionToken, UUID> {
-    public EmailActionToken findValid(UUID userId, String purpose, String tokenHash, OffsetDateTime now) {
-        return find("user.id = ?1 and purpose = ?2 and tokenHash = ?3 and consumedAt is null and expiresAt > ?4",
-                userId, purpose, tokenHash, now).firstResult();
+    public EmailActionToken findValid(UUID userId, String purpose, OffsetDateTime now) {
+        return find("user.id = ?1 and purpose = ?2 and consumedAt is null and expiresAt > ?3 order by createdAt desc",
+                userId, purpose, now).firstResult();
     }
 
     @Transactional
