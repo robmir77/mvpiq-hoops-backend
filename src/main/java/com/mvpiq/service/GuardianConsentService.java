@@ -2,6 +2,7 @@ package com.mvpiq.service;
 
 import com.mvpiq.model.*;
 import com.mvpiq.repositories.*;
+import com.mvpiq.service.notification.NotificationService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -28,6 +29,7 @@ public class GuardianConsentService {
     @Inject UserRoleRepository userRoleRepository;
     @Inject TrainerAthleteAssignmentRepository trainerAssignments;
     @Inject TrainingProgramInterestRequestRepository interestRequests;
+    @Inject NotificationService notificationService;
 
     @Transactional
     public GuardianRelationship requestRelationship(UUID athleteId, UUID actorId, UUID guardianId, String relationshipType) {
@@ -183,6 +185,14 @@ public class GuardianConsentService {
         } else if ("REVOKED".equals(status) && activeAssignment != null) {
             activeAssignment.setStatus("REVOKED");
             activeAssignment.setEndsAt(OffsetDateTime.now());
+        }
+
+        if ("GRANTED".equals(status)) {
+            notificationService.sendTrainerDataAccessConsentNotification(
+                    trainerId, athleteId, athlete.getDisplayName(), true);
+        } else if ("REVOKED".equals(status)) {
+            notificationService.sendTrainerDataAccessConsentNotification(
+                    trainerId, athleteId, athlete.getDisplayName(), false);
         }
         return event;
     }
