@@ -104,7 +104,6 @@ public class GuardianConsentService {
         User actor = userRepository.findById(actorId);
         if (actor == null) throw new NotFoundException("Authenticated account not found");
         UUID subjectId = relationship.getAthlete().getUserId();
-        UUID guardianIdForAudit = relationship.getGuardian().getId();
         java.util.Set<UUID> trainersToRevoke = new java.util.HashSet<>();
         for (ConsentRecord prior : consentRepository.findByGuardianRelationship(relationshipId)) {
             if (prior.getTrainer() != null) trainersToRevoke.add(prior.getTrainer().getId());
