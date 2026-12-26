@@ -58,6 +58,27 @@ public class DataRetentionHoldService {
     public void releaseHold(UUID holdId, UUID adminUserId) {
         if (holdId == null || adminUserId == null) throw new BadRequestException("Hold and administrator are required.");
         requireActiveAdmin(adminUserId);
+
+        // Resolve the target without locking, then acquire locks in the same order
+        // used by erasure processing: users row first, hold row second. This avoids
+        // a hold-release / erasure deadlock and serializes release with the worker.
+        UUID targetUserId;
+        try {
+            targetUserId = (UUID) entityManager.createNativeQuery(
+                    "SELECT user_id FROM data_retention_holds WHERE id = :id")
+                    .setParameter("id", holdId).getSingleResult();
+        } catch (jakarta.persistence.NoResultException missing) {
+            throw new NotFoundException("Retention hold not found.");
+        }
+
+        try {
+            entityManager.createNativeQuery(
+                    "SELECT id FROM users WHERE id = :id FOR UPDATE")
+                    .setParameter("id", targetUserId).getSingleResult();
+        } catch (jakarta.persistence.NoResultException missingUser) {
+            throw new NotFoundException("Retention hold target account not found.");
+        }
+
         Object[] row;
         try {
             row = (Object[]) entityManager.createNativeQuery(
@@ -68,6 +89,9 @@ public class DataRetentionHoldService {
             throw new NotFoundException("Retention hold not found.");
         }
         UUID userId = (UUID) row[0];
+        if (!targetUserId.equals(userId)) {
+            throw new jakarta.ws.rs.WebApplicationException("Retention hold changed during release.", 409);
+        }
         String code = (String) row[1];
         boolean active = Boolean.TRUE.equals(row[2]);
         if (active) {
