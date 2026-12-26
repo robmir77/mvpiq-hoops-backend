@@ -186,6 +186,7 @@ public class AccountErasureService {
         entityManager.createNativeQuery(
                 "UPDATE data_erasure_requests SET status = 'COMPLETED', completed_at = now(), " +
                 "reviewed_by_user_id = :adminId, reviewed_at = now(), review_notes = :notes, " +
+                "user_id = NULL, pseudonym_id = COALESCE(pseudonym_id, gen_random_uuid()), " +
                 "review_reason_code = NULL, updated_at = now() WHERE id = :id")
                 .setParameter("adminId", adminUserId)
                 .setParameter("notes", reviewNotes)
