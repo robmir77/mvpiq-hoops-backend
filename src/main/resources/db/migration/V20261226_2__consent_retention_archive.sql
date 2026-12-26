@@ -2,6 +2,7 @@
 -- Additive and fail-closed: no rows are removed until the scheduled retention worker is explicitly enabled.
 ALTER TABLE data_erasure_requests
     ADD COLUMN IF NOT EXISTS legal_hold BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS manual_review_required BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS review_reason_code VARCHAR(80),
     ADD COLUMN IF NOT EXISTS pseudonym_id UUID,
     ADD COLUMN IF NOT EXISTS tombstoned_at TIMESTAMPTZ,
