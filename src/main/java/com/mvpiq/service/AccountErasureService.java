@@ -73,6 +73,8 @@ public class AccountErasureService {
                 "(SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId) + " +
                 "(SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> '') + " +
                 "(SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> '') + " +
+                "(SELECT COUNT(*) FROM player_cv_highlights h JOIN player_cv cv ON cv.id = h.cv_id " +
+                "WHERE cv.player_id = :userId AND COALESCE(h.thumbnail_url, '') <> '') + " +
                 "(SELECT COUNT(*) FROM shot_events se JOIN workout_sessions ws ON ws.id = se.workout_session_id " +
                 "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL)")
                 .setParameter("userId", targetUserId).getSingleResult()).longValue();
@@ -82,6 +84,8 @@ public class AccountErasureService {
         }
         // The last player/workout records are removed only after the reviewer
         // has confirmed all legacy clip paths are gone.
+        entityManager.createNativeQuery("DELETE FROM player_cv WHERE player_id = :userId")
+                .setParameter("userId", targetUserId).executeUpdate();
         entityManager.createNativeQuery("DELETE FROM creator_certifications WHERE user_id = :userId")
                 .setParameter("userId", targetUserId).executeUpdate();
         entityManager.createNativeQuery("DELETE FROM workout_sessions WHERE player_id = :userId")

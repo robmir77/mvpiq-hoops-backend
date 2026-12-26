@@ -74,9 +74,27 @@ public class AccountErasureProcessor {
                 "updated_at = now() WHERE athlete_user_id = :userId OR guardian_user_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
 
-        // Resolve and enqueue Supabase thumbnail derivatives before clearing
-        // their references. External URLs are detached; unknown Storage URLs
-        // remain for manual review instead of being silently orphaned.
+        // Disable any public CV link before processing the account's data.
+        entityManager.createNativeQuery(
+                "UPDATE player_cv SET share_enabled = FALSE, share_token = NULL, public_slug = NULL, " +
+                "public_updated_at = now(), updated_at = now() WHERE player_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+
+        int avatarUnmapped = enqueueUrlAssets(userId, requestId,
+                "SELECT id, avatar_url FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> ''",
+                "users", "avatar_url", "AVATAR", "ACCOUNT_AVATAR");
+        int certUnmapped = enqueueUrlAssets(userId, requestId,
+                "SELECT id, cert_doc_url FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> ''",
+                "creator_certifications", "cert_doc_url", "CERT_DOCUMENT", "CERTIFICATION_DOCUMENT");
+        int cvThumbUnmapped = enqueueUrlAssets(userId, requestId,
+                "SELECT h.id, h.thumbnail_url FROM player_cv_highlights h " +
+                "JOIN player_cv cv ON cv.id = h.cv_id WHERE cv.player_id = :userId " +
+                "AND COALESCE(h.thumbnail_url, '') <> ''",
+                "player_cv_highlights", "thumbnail_url", "CV_THUMBNAIL", "CV_HIGHLIGHT_THUMBNAIL");
+
+        // Resolve and enqueue Supabase media-asset thumbnail derivatives before
+        // clearing their references. External URLs are detached; unknown
+        // Storage URLs remain for manual review instead of being orphaned.
         List<?> thumbnailRows = entityManager.createNativeQuery(
                 "SELECT id, thumbnail_url FROM media_assets WHERE owner_id = :userId " +
                 "AND thumbnail_url IS NOT NULL AND length(trim(thumbnail_url)) > 0")
@@ -123,6 +141,9 @@ public class AccountErasureProcessor {
                 "OR thumbnail_url IS NOT NULL)", userId);
         long avatarToReview = count("SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> ''", userId);
         long creatorCertDocs = count("SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> ''", userId);
+        long cvThumbsToReview = count(
+                "SELECT COUNT(*) FROM player_cv_highlights h JOIN player_cv cv ON cv.id = h.cv_id " +
+                "WHERE cv.player_id = :userId AND COALESCE(h.thumbnail_url, '') <> ''", userId);
         long shotClips = count(
                 "SELECT COUNT(*) FROM shot_events se JOIN workout_sessions ws ON ws.id = se.workout_session_id " +
                 "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL", userId);
@@ -163,9 +184,9 @@ public class AccountErasureProcessor {
         delete("DELETE FROM athlete_badges WHERE player_id = :userId", userId);
         delete("DELETE FROM athlete_points WHERE player_id = :userId", userId);
         delete("DELETE FROM rankings WHERE player_id = :userId", userId);
-        delete("DELETE FROM player_cv WHERE player_id = :userId", userId);
         delete("DELETE FROM scout_saved_filters WHERE scout_id = :userId", userId);
         delete("DELETE FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') = ''", userId);
+        if (cvThumbUnmapped == 0) delete("DELETE FROM player_cv WHERE player_id = :userId", userId);
         delete("DELETE FROM scout_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM trainer_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM creator_profiles WHERE user_id = :userId", userId);
@@ -236,7 +257,9 @@ public class AccountErasureProcessor {
         String reviewReason = null;
         if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_OR_DERIVATIVE";
         else if (avatarToReview > 0) reviewReason = "UNMAPPED_AVATAR_STORAGE";
-        else if (creatorCertDocs > 0) reviewReason = "UNMAPPED_CERTIFICATION_DOCUMENT";
+        else if (creatorCertDocs > 0 || certUnmapped > 0) reviewReason = "UNMAPPED_CERTIFICATION_DOCUMENT";
+        else if (cvThumbsToReview > 0 || cvThumbUnmapped > 0) reviewReason = "UNMAPPED_CV_HIGHLIGHT_THUMBNAIL";
+        else if (avatarToReview > 0 || avatarUnmapped > 0) reviewReason = "UNMAPPED_AVATAR_STORAGE";
         else if (shotClips > 0) reviewReason = "UNMAPPED_SHOT_CLIP_BUCKET";
         else if (sharedRecords > 0) reviewReason = "SHARED_OR_LEGAL_RECORDS_RETAINED";
 
@@ -276,6 +299,34 @@ public class AccountErasureProcessor {
                 "WHERE r.id = :id AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
                 "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
                 .setParameter("id", requestId).executeUpdate();
+    }
+
+    private int enqueueUrlAssets(UUID ownerId, UUID requestId, String selectSql,
+                                 String table, String column, String keyType, String sourceType) {
+        List<?> rows = entityManager.createNativeQuery(selectSql)
+                .setParameter("userId", ownerId).getResultList();
+        int unmapped = 0;
+        for (Object raw : rows) {
+            Object[] row = (Object[]) raw;
+            UUID assetId = (UUID) row[0];
+            String url = (String) row[1];
+            Optional<StorageObjectLocation> location = storageService.parseStorageObjectLocation(url);
+            if (location.isPresent()) {
+                StorageObjectLocation object = location.get();
+                deletionOutbox.enqueueObjectDeletion(ownerId,
+                        "ERASURE:" + requestId + ":" + keyType + ":" + assetId,
+                        sourceType, assetId, object.bucket(), object.objectPath());
+                entityManager.createNativeQuery("UPDATE " + table + " SET " + column + " = NULL WHERE id = :id")
+                        .setParameter("id", assetId).executeUpdate();
+            } else if (url.matches("(?i)^https?://.*")
+                    && !url.toLowerCase().contains("/storage/v1/object/")) {
+                entityManager.createNativeQuery("UPDATE " + table + " SET " + column + " = NULL WHERE id = :id")
+                        .setParameter("id", assetId).executeUpdate();
+            } else {
+                unmapped++;
+            }
+        }
+        return unmapped;
     }
 
     private void delete(String sql, UUID userId) {
