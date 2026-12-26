@@ -23,12 +23,25 @@ public class AccountErasureProcessor {
         Object[] request;
         try {
             request = (Object[]) entityManager.createNativeQuery(
-                    "SELECT user_id, legal_hold FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                    "SELECT r.user_id, r.legal_hold, u.status, u.deleted_at " +
+                    "FROM data_erasure_requests r JOIN users u ON u.id = r.user_id " +
+                    "WHERE r.id = :id FOR UPDATE OF r, u")
                     .setParameter("id", requestId).getSingleResult();
         } catch (NoResultException missing) {
             return;
         }
         UUID userId = (UUID) request[0];
+        if (!"SUSPENDED".equalsIgnoreCase((String) request[2]) || request[3] == null) {
+            // Only the authenticated self-service endpoint may initiate erasure;
+            // it suspends access atomically with request creation. A manually
+            // inserted or malformed request must never erase an active account.
+            entityManager.createNativeQuery(
+                    "UPDATE data_erasure_requests SET status = 'CANCELLED', " +
+                    "last_error_code = 'ACCOUNT_NOT_SUSPENDED', " +
+                    "review_reason_code = 'ACCOUNT_NOT_SUSPENDED', updated_at = now() WHERE id = :id")
+                    .setParameter("id", requestId).executeUpdate();
+            return;
+        }
         boolean legalHold = Boolean.TRUE.equals(request[1]) || count(
                 "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
                 "AND (expires_at IS NULL OR expires_at > now())", userId) > 0;
