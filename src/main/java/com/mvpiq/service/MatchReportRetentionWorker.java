@@ -37,7 +37,12 @@ public class MatchReportRetentionWorker {
                     " WHERE m.season_end_at IS NOT NULL AND m.season_end_at + interval '24 months' <= now() " +
                     " AND r.official_report_path IS NOT NULL AND length(trim(r.official_report_path)) > 0 " +
                     " AND r.official_report_path !~* '^https?://' " +
-                    " AND r.official_report_path !~ '(^/|(^|/)\\.\\.?(/|$))' " +
+                    " AND r.official_report_path !~ '(^/|//|(^|/)\\.\\.?(/|$)|/$)' " +
+                    " AND NOT EXISTS (SELECT 1 FROM data_retention_holds h " +
+                    " WHERE h.user_id IN (r.created_by, r.submitted_by, r.confirmed_by) " +
+                    " AND (h.expires_at IS NULL OR h.expires_at > now())) " +
+                    " AND NOT EXISTS (SELECT 1 FROM data_erasure_requests er " +
+                    " WHERE er.user_id IN (r.created_by, r.submitted_by, r.confirmed_by) AND er.legal_hold = TRUE) " +
                     " ORDER BY m.season_end_at LIMIT 50 FOR UPDATE OF r SKIP LOCKED" +
                     "), queued AS (" +
                     " INSERT INTO storage_deletion_outbox " +
