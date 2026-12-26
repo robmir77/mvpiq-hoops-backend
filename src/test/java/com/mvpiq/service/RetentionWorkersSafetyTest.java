@@ -57,6 +57,7 @@ class RetentionWorkersSafetyTest {
 
         MatchReportRetentionWorker worker = new MatchReportRetentionWorker();
         worker.entityManager = entityManager;
+        worker.matchReportsBucket = "match-reports";
         worker.enabled = true;
 
         worker.deleteExpiredReportAttachments();
