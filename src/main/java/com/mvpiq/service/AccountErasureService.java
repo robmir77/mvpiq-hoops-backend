@@ -56,6 +56,18 @@ public class AccountErasureService {
             throw new jakarta.ws.rs.WebApplicationException(
                     "Unmapped private assets must be deleted or explicitly resolved before closure.", 409);
         }
+        // The last player/workout records are removed only after the reviewer
+        // has confirmed all legacy clip paths are gone.
+        entityManager.createNativeQuery("DELETE FROM creator_certifications WHERE user_id = :userId")
+                .setParameter("userId", targetUserId).executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM workout_sessions WHERE player_id = :userId")
+                .setParameter("userId", targetUserId).executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM players WHERE id = :userId")
+                .setParameter("userId", targetUserId).executeUpdate();
+        entityManager.createNativeQuery(
+                "DELETE FROM athlete_profiles ap WHERE ap.user_id = :userId " +
+                "AND NOT EXISTS (SELECT 1 FROM guardian_relationships gr WHERE gr.athlete_user_id = ap.user_id)")
+                .setParameter("userId", targetUserId).executeUpdate();
         long outstanding = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM storage_deletion_outbox WHERE erasure_request_id = :id " +
                 "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')")

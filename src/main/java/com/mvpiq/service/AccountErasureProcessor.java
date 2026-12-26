@@ -76,8 +76,8 @@ public class AccountErasureProcessor {
         long avatarToReview = count("SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> ''", userId);
         long creatorCertDocs = count("SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> ''", userId);
         long shotClips = count(
-                "SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
-                "WHERE ts.player_id = :userId AND se.video_clip_path IS NOT NULL", userId);
+                "SELECT COUNT(*) FROM shot_events se JOIN workout_sessions ws ON ws.id = se.workout_session_id " +
+                "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL", userId);
         long messagesToReview = count("SELECT COUNT(*) FROM messages WHERE sender_id = :userId", userId);
         long organizationsToReview = count("SELECT COUNT(*) FROM organizations WHERE created_by = :userId", userId);
 
@@ -121,8 +121,9 @@ public class AccountErasureProcessor {
         delete("DELETE FROM scout_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM trainer_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM creator_profiles WHERE user_id = :userId", userId);
-        delete("DELETE FROM athlete_profiles WHERE user_id = :userId", userId);
-        delete("DELETE FROM players WHERE id = :userId", userId);
+        delete("DELETE FROM athlete_sport_profiles WHERE athlete_user_id = :userId", userId);
+        delete("DELETE FROM athlete_profiles ap WHERE ap.user_id = :userId " +
+                "AND NOT EXISTS (SELECT 1 FROM guardian_relationships gr WHERE gr.athlete_user_id = ap.user_id)", userId);
         delete("DELETE FROM user_roles WHERE user_id = :userId", userId);
         delete("DELETE FROM notifications WHERE user_id = :userId", userId);
         delete("DELETE FROM device_tokens WHERE user_id = :userId", userId);
@@ -130,12 +131,21 @@ public class AccountErasureProcessor {
         delete("DELETE FROM auth_revoked_tokens WHERE user_id = :userId", userId);
         delete("DELETE FROM user_activity_logs WHERE user_id = :userId", userId);
 
+        delete("DELETE FROM training_sessions WHERE player_id = :userId", userId);
         if (shotClips == 0) {
-            delete("DELETE FROM shot_events WHERE workout_session_id IN (SELECT id FROM training_sessions WHERE player_id = :userId)", userId);
-            delete("DELETE FROM training_sessions WHERE player_id = :userId", userId);
+            // workout_sessions owns shot_events through ON DELETE CASCADE.
+            delete("DELETE FROM workout_sessions WHERE player_id = :userId", userId);
+            delete("DELETE FROM players WHERE id = :userId", userId);
         } else {
             // The schema does not record a bucket for these legacy clip paths.
-            // Keep the source rows and require operator mapping rather than guess.
+            // Preserve their parent rows for manual Storage mapping, but scrub player PII.
+            entityManager.createNativeQuery(
+                    "UPDATE players SET birth_date = NULL, height_cm = NULL, weight_kg = NULL, level = NULL, " +
+                    "dominant_hand = NULL, country = NULL, city = NULL, approximate_age = NULL, gender = NULL, " +
+                    "wingspan_cm = NULL, vertical_jump_cm = NULL, preferred_position_id = NULL WHERE id = :userId")
+                    .setParameter("userId", userId).executeUpdate();
+            delete("DELETE FROM player_positions WHERE player_id = :userId", userId);
+            delete("DELETE FROM game_matches WHERE player_id = :userId", userId);
         }
 
         entityManager.createNativeQuery("UPDATE exercises SET owner_id = NULL WHERE owner_id = :userId")
