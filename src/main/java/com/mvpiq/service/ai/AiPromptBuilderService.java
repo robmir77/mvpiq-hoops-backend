@@ -4,6 +4,7 @@ import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.Exercise;
 import com.mvpiq.model.AthleteGoal;
+import com.mvpiq.model.AiTrainingScheduledSession;
 import com.mvpiq.repositories.ExerciseRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -48,6 +49,11 @@ public class AiPromptBuilderService {
     }
 
     public String buildPrompt(TrainingGenerationRequestDTO request, Player athlete, AthleteGoal goal) {
+        return buildPrompt(request, athlete, goal, List.of());
+    }
+
+    public String buildPrompt(TrainingGenerationRequestDTO request, Player athlete, AthleteGoal goal,
+                              List<AiTrainingScheduledSession> recentSessions) {
         // Recupera catalogo esercizi disponibili
         List<String> availableExercises = exerciseRepository.findPublicExercises()
                 .stream()
