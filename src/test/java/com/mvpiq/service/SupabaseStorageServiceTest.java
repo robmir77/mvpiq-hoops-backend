@@ -36,6 +36,29 @@ class SupabaseStorageServiceTest {
                 exception.getMessage());
     }
 
+
+    @Test
+    void signedUrlExpiryIsRestrictedToSixtySeconds() {
+        SupabaseStorageService service = new SupabaseStorageService();
+        service.secretKey = Optional.of("sb_secret_test_value");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createSignedVideoUrl("folder/video.mp4", 61, "private-videos"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createSignedVideoUrl("folder/video.mp4", 0, "private-videos"));
+    }
+
+    @Test
+    void signedUrlRejectsUnnormalizedObjectPaths() {
+        SupabaseStorageService service = new SupabaseStorageService();
+        service.secretKey = Optional.of("sb_secret_test_value");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createSignedVideoUrl("../private/video.mp4", 60, "private-videos"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createSignedVideoUrl("/private/video.mp4", 60, "private-videos"));
+    }
+
     private void assertRequestHeaders(String key, String expectedAuthorization) {
         SupabaseStorageService service = new SupabaseStorageService();
         service.secretKey = Optional.of(key);
