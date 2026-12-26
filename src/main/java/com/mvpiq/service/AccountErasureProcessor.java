@@ -127,6 +127,7 @@ public class AccountErasureProcessor {
                 "m.storage_path, 'PENDING', 0, 12, now(), now(), now() " +
                 "FROM media_assets m WHERE m.owner_id = :userId AND upper(COALESCE(m.storage_provider, '')) = 'SUPABASE' " +
                 "AND m.storage_path IS NOT NULL AND length(trim(m.storage_path)) > 0 AND m.storage_path !~* '^https?://' " +
+                "AND m.storage_path !~ '(^/|(^|/)\\.\\.?(/|$))' " +
                 "AND m.thumbnail_url IS NULL " +
                 "ON CONFLICT (idempotency_key) DO NOTHING")
                 .setParameter("requestId", requestId)

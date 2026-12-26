@@ -37,6 +37,7 @@ public class MatchReportRetentionWorker {
                     " WHERE m.season_end_at IS NOT NULL AND m.season_end_at + interval '24 months' <= now() " +
                     " AND r.official_report_path IS NOT NULL AND length(trim(r.official_report_path)) > 0 " +
                     " AND r.official_report_path !~* '^https?://' " +
+                    " AND r.official_report_path !~ '(^/|(^|/)\\.\\.?(/|$))' " +
                     " ORDER BY m.season_end_at LIMIT 50 FOR UPDATE OF r SKIP LOCKED" +
                     "), queued AS (" +
                     " INSERT INTO storage_deletion_outbox " +

@@ -29,8 +29,15 @@ public class StorageDeletionOutboxService {
     @Transactional
     public void enqueueObjectDeletion(UUID ownerId, String idempotencyKey, String sourceType,
                                       UUID sourceId, String bucket, String objectPath) {
-        if (objectPath == null || objectPath.isBlank() || objectPath.matches("(?i)^https?://.*")) return;
-        if (bucket == null || bucket.isBlank()) throw new IllegalArgumentException("Storage bucket is required");
+        if (objectPath == null || objectPath.isBlank() || objectPath.matches("(?i)^https?://.*")
+                || objectPath.startsWith("/")
+                || java.util.Arrays.stream(objectPath.split("/", -1))
+                        .anyMatch(segment -> segment.equals(".") || segment.equals(".."))) {
+            throw new IllegalArgumentException("A normalized Storage object path is required");
+        }
+        if (bucket == null || bucket.isBlank() || bucket.contains("/") || bucket.contains("..")) {
+            throw new IllegalArgumentException("A valid Storage bucket is required");
+        }
         entityManager.createNativeQuery(
                 "INSERT INTO storage_deletion_outbox " +
                 "(id, idempotency_key, owner_user_id, source_type, source_id, provider, bucket, object_path, " +

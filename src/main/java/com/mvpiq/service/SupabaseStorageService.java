@@ -184,7 +184,7 @@ public class SupabaseStorageService {
             if (!matcher.matches()) return Optional.empty();
             String bucketName = matcher.group(1);
             String objectPath = matcher.group(2);
-            if (bucketName.isBlank() || objectPath.isBlank() || objectPath.startsWith("/")
+            if (bucketName.isBlank() || !bucketName.matches("[A-Za-z0-9._-]{1,100}") || objectPath.isBlank() || objectPath.startsWith("/")
                     || objectPath.contains("..") || objectPath.matches("(?i)^https?://.*")) return Optional.empty();
             return Optional.of(new StorageObjectLocation(bucketName, objectPath));
         } catch (RuntimeException invalidUrl) {
