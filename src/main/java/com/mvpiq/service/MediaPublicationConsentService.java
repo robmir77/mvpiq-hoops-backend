@@ -91,6 +91,23 @@ public class MediaPublicationConsentService {
         return event;
     }
 
+    /**
+     * Appends a revocation whenever the latest ledger event is GRANTED, even if
+     * the guardian relationship has since become invalid and consent is no longer
+     * considered active for publication filtering.
+     */
+    @Transactional
+    public void revokeIfGranted(UUID mediaId, UUID actorId) {
+        MediaAsset media = requireMedia(mediaId);
+        User subject = userRepository.findById(media.getOwnerId());
+        if (subject == null) throw new NotFoundException("Media owner not found");
+        ConsentRecord latest = consentRepository.findLatestForEvidence(
+                subject.getId(), CONSENT_TYPE, evidenceReference(mediaId));
+        if (latest != null && "GRANTED".equals(latest.getStatus())) {
+            revoke(mediaId, actorId);
+        }
+    }
+
     @Transactional
     public boolean hasActiveConsent(MediaAsset media) {
         if (media == null || media.getOwnerId() == null || media.getId() == null) return false;
