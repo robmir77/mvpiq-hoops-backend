@@ -1,0 +1,41 @@
+name: DATA-020 Validation Supabase Storage live smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: Run the disposable synthetic-object smoke test against Supabase Validation
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  storage-live:
+    name: Validation Storage upload, privacy, expiry and delete
+    if: ${{ github.ref == 'refs/heads/Validation-1.0' && inputs.run_live }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: https://gnjwgcronnnzxokmuqlw.supabase.co
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_VALIDATION_SECRET_KEY }}
+    steps:
+      - name: Checkout Validation-1.0
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Check Validation secret is configured
+        shell: bash
+        run: |
+          if [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "::error::Add the Supabase Validation service-role/secret key as SUPABASE_VALIDATION_SECRET_KEY in GitHub Actions secrets."
+            exit 1
+          fi
+      - name: Run disposable DATA-020 live smoke
+        run: mvn -B -Ddata020.live=true -Dtest=SupabaseStorageLiveSmokeTest test
