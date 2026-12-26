@@ -33,12 +33,16 @@ public class PdfGenerationService {
     PlayerCvService playerCvService;
 
     public byte[] generatePdf(UUID playerId) {
+        return generatePdf(playerId, false);
+    }
+
+    public byte[] generatePdf(UUID playerId, boolean ownerView) {
         try (Playwright playwright = Playwright.create()) {
             Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));
             Page page = browser.newPage();
 
             // Get CV data
-            PdfCvDTO cvData = buildPdfCvDTO(playerId);
+            PdfCvDTO cvData = buildPdfCvDTO(playerId, ownerView);
 
             // Generate HTML
             String html = generateHtmlTemplate(cvData);
@@ -82,9 +86,9 @@ public class PdfGenerationService {
         }
     }
 
-    private PdfCvDTO buildPdfCvDTO(UUID playerId) {
-        var cvDto = playerCvService.getCv(playerId);
-        var highlights = playerCvService.getHighlights(playerId);
+    private PdfCvDTO buildPdfCvDTO(UUID playerId, boolean ownerView) {
+        var cvDto = playerCvService.getCv(playerId, ownerView);
+        var highlights = playerCvService.getHighlights(playerId, ownerView);
 
         return PdfCvDTO.builder()
                 .playerCvId(null)
@@ -99,7 +103,9 @@ public class PdfGenerationService {
                         .title(h.getTitle())
                         .description(h.getDescription())
                         .thumbnailUrl(h.getThumbnailUrl())
-                        .externalUrl(h.getExternalUrl())
+                        .externalUrl(h.getExternalUrl() != null ? h.getExternalUrl() : h.getStorageUrl())
+                        .videoUrl(h.getStorageUrl())
+                        .mediaId(h.getMediaId())
                         .build()).toList())
                 .publicUrl("")
                 .shareToken("")
@@ -109,11 +115,20 @@ public class PdfGenerationService {
     private PdfCvDTO buildPublicPdfCvDTO(UUID shareToken) {
         var cvDto = playerCvService.getPublicCv(shareToken);
         var cv = playerCvService.cvRepository.findByShareToken(shareToken).orElse(null);
-        List<PlayerCvHighlight> highlights = cv != null ? playerCvService.highlightRepository.findByCvIdOrderBySortOrder(cv.getId()) : List.of();
-
         String publicUrl = cv != null ? "https://app.mvpiq-hoops.com/public/cv/" + shareToken : "";
         String playerName = cv != null && cv.getPlayer() != null ? cv.getPlayer().getDisplayName() : "";
-        String playerEmail = cv != null && cv.getPlayer() != null ? cv.getPlayer().getEmail() : "";
+        // A public capability link is not permission to disclose account contact data.
+        String playerEmail = "";
+        List<HighlightDTO> highlights = cvDto.getHighlights() == null ? List.of()
+                : cvDto.getHighlights().stream().map(h -> HighlightDTO.builder()
+                        .id(h.getId())
+                        .title(h.getTitle())
+                        .description(h.getDescription())
+                        .mediaId(h.getMediaId())
+                        .thumbnailUrl(h.getThumbnailUrl())
+                        .externalUrl(h.getExternalUrl() != null ? h.getExternalUrl() : h.getStorageUrl())
+                        .videoUrl(h.getStorageUrl())
+                        .build()).toList();
 
         return PdfCvDTO.builder()
                 .playerCvId(cv != null ? cv.getId() : null)
@@ -123,16 +138,29 @@ public class PdfGenerationService {
                 .summary(cvDto.getSummary())
                 .stats(cvDto.getStats())
                 .teams(cvDto.getTeams())
-                .highlights(highlights.stream().map(h -> HighlightDTO.builder()
-                        .id(h.getId())
-                        .title(h.getTitle())
-                        .description(h.getDescription())
-                        .thumbnailUrl(h.getThumbnailUrl())
-                        .externalUrl(h.getExternalUrl())
-                        .build()).toList())
+                .highlights(highlights)
                 .publicUrl(publicUrl)
                 .shareToken(shareToken.toString())
                 .build();
+    }
+
+    private String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private String safeHttpUrl(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            java.net.URI uri = java.net.URI.create(value.trim());
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null || uri.getUserInfo() != null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) return null;
+            return uri.toASCIIString();
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     private String generateHtmlTemplate(PdfCvDTO cv) {
@@ -174,8 +202,8 @@ public class PdfGenerationService {
         html.append("<div class='header'>")
                 .append("<div class='profile-photo'>").append(cv.getPlayerName() != null ? cv.getPlayerName().charAt(0) : "?").append("</div>")
                 .append("<div class='player-info'>")
-                .append("<h1>").append(cv.getPlayerName() != null ? cv.getPlayerName() : "Nome Giocatore").append("</h1>")
-                .append("<p>").append(cv.getPlayerEmail() != null ? cv.getPlayerEmail() : "").append("</p>")
+                .append("<h1>").append(escapeHtml(cv.getPlayerName() != null ? cv.getPlayerName() : "Nome Giocatore")).append("</h1>")
+                .append("<p>").append(escapeHtml(cv.getPlayerEmail() != null ? cv.getPlayerEmail() : "")).append("</p>")
                 .append("</div>")
                 .append("</div>");
 
@@ -184,10 +212,10 @@ public class PdfGenerationService {
             html.append("<div class='section'>")
                     .append("<h2>Profilo</h2>");
             if (cv.getHeadline() != null) {
-                html.append("<p><strong>").append(cv.getHeadline()).append("</strong></p>");
+                html.append("<p><strong>").append(escapeHtml(cv.getHeadline())).append("</strong></p>");
             }
             if (cv.getSummary() != null) {
-                html.append("<p>").append(cv.getSummary()).append("</p>");
+                html.append("<p>").append(escapeHtml(cv.getSummary())).append("</p>");
             }
             html.append("</div>");
         }
@@ -216,7 +244,7 @@ public class PdfGenerationService {
             for (PlayerCvTeamDTO team : cv.getTeams()) {
                 html.append("<tr>")
                         .append("<td>").append(formatYearRange(team.getStartYear(), team.getEndYear())).append("</td>")
-                        .append("<td>").append(team.getTeamName() != null ? team.getTeamName() : "-").append("</td>")
+                        .append("<td>").append(escapeHtml(team.getTeamName() != null ? team.getTeamName() : "-")).append("</td>")
                         .append("<td>").append(team.getCategoryId() != null ? team.getCategoryId().toString() : "-").append("</td>")
                         .append("<td>").append(team.getPositionId() != null ? team.getPositionId().toString() : "-").append("</td>")
                         .append("</tr>");
@@ -233,9 +261,10 @@ public class PdfGenerationService {
                 html.append("<div class='highlight-card'>")
                         .append("<div class='highlight-thumbnail'>🎬</div>")
                         .append("<div class='highlight-info'>")
-                        .append("<div class='highlight-title'>").append(highlight.getTitle() != null ? highlight.getTitle() : "Highlight").append("</div>");
-                if (highlight.getExternalUrl() != null) {
-                    html.append("<a class='highlight-link' href='").append(highlight.getExternalUrl()).append("'>Guarda Video</a>");
+                        .append("<div class='highlight-title'>").append(escapeHtml(highlight.getTitle() != null ? highlight.getTitle() : "Highlight")).append("</div>");
+                String highlightUrl = safeHttpUrl(highlight.getExternalUrl());
+                if (highlightUrl != null) {
+                    html.append("<a class='highlight-link' href='").append(escapeHtml(highlightUrl)).append("' rel='noopener noreferrer'>Guarda Video</a>");
                 }
                 html.append("</div></div>");
             }
@@ -252,7 +281,7 @@ public class PdfGenerationService {
                 .append("<img class='qr-code' src='data:image/png;base64,").append(qrCodeBase64).append("' alt='QR Code'>")
                 .append("<div class='qr-text'>")
                 .append("<p>Scansiona per vedere il CV completo</p>")
-                .append("<p>").append(cv.getPublicUrl()).append("</p>")
+                .append("<p>").append(escapeHtml(cv.getPublicUrl())).append("</p>")
                 .append("</div>")
                 .append("</div>")
                 .append("</div>");
