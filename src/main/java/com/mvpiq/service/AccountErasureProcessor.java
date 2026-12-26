@@ -1,0 +1,191 @@
+package com.mvpiq.service;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.NoResultException;
+import jakarta.transaction.Transactional;
+import org.jboss.logging.Logger;
+import java.util.UUID;
+
+@ApplicationScoped
+public class AccountErasureProcessor {
+    private static final Logger LOG = Logger.getLogger(AccountErasureProcessor.class);
+    @Inject EntityManager entityManager;
+
+    @Transactional
+    public void process(UUID requestId) {
+        Object[] request;
+        try {
+            request = (Object[]) entityManager.createNativeQuery(
+                    "SELECT user_id, legal_hold FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                    .setParameter("id", requestId).getSingleResult();
+        } catch (NoResultException missing) {
+            return;
+        }
+        UUID userId = (UUID) request[0];
+        boolean legalHold = Boolean.TRUE.equals(request[1]);
+
+        if (legalHold) {
+            entityManager.createNativeQuery(
+                    "UPDATE data_erasure_requests SET status = 'REVIEW_REQUIRED', " +
+                    "review_reason_code = 'LEGAL_HOLD_ACTIVE', updated_at = now() WHERE id = :id")
+                    .setParameter("id", requestId).executeUpdate();
+            return;
+        }
+
+        // Queue object deletion before clearing any database reference. The
+        // outbox row and metadata scrubbing are committed atomically.
+        entityManager.createNativeQuery(
+                "INSERT INTO storage_deletion_outbox " +
+                "(id, idempotency_key, erasure_request_id, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
+                "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
+                "SELECT gen_random_uuid(), 'ERASURE:' || :requestId::text || ':MEDIA:' || m.id::text, " +
+                ":requestId, :userId, 'ACCOUNT_ERASURE', m.id, 'SUPABASE', COALESCE(m.storage_bucket, 'private-videos'), " +
+                "m.storage_path, 'PENDING', 0, 12, now(), now(), now() " +
+                "FROM media_assets m WHERE m.owner_id = :userId AND upper(COALESCE(m.storage_provider, '')) = 'SUPABASE' " +
+                "AND m.storage_path IS NOT NULL AND length(trim(m.storage_path)) > 0 " +
+                "ON CONFLICT (idempotency_key) DO NOTHING")
+                .setParameter("requestId", requestId)
+                .setParameter("userId", userId)
+                .executeUpdate();
+
+        long unsupportedMedia = count(
+                "SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId " +
+                "AND storage_path IS NOT NULL AND upper(COALESCE(storage_provider, '')) <> 'SUPABASE'", userId);
+        long shotClips = count(
+                "SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
+                "WHERE ts.player_id = :userId AND se.video_clip_path IS NOT NULL", userId);
+
+        entityManager.createNativeQuery(
+                "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
+                "visibility = 'PRIVATE', storage_url = '', thumbnail_url = NULL, storage_path = NULL, external_url = NULL " +
+                "WHERE owner_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+
+        // Remove account-owned operational/profile data. Shared competition,
+        // conversation, consent and audit records are deliberately preserved.
+        delete("DELETE FROM trainer_athlete_assignments WHERE trainer_user_id = :userId", userId);
+        delete("DELETE FROM training_program_assignments WHERE athlete_user_id = :userId OR trainer_user_id = :userId", userId);
+        delete("DELETE FROM training_program_interest_requests WHERE athlete_user_id = :userId OR trainer_user_id = :userId", userId);
+        delete("DELETE FROM team_memberships WHERE user_id = :userId", userId);
+        delete("DELETE FROM organization_memberships WHERE user_id = :userId", userId);
+        delete("DELETE FROM trainer_feedbacks WHERE player_id = :userId OR trainer_id = :userId", userId);
+        delete("DELETE FROM trainer_follows WHERE player_id = :userId OR trainer_id = :userId", userId);
+        delete("DELETE FROM user_friendships WHERE requester_id = :userId OR recipient_id = :userId OR user_high_id = :userId OR user_low_id = :userId", userId);
+        delete("DELETE FROM user_blocks WHERE blocker_id = :userId OR blocked_id = :userId", userId);
+        delete("DELETE FROM conversation_participants WHERE user_id = :userId", userId);
+        delete("DELETE FROM event_participants WHERE user_id = :userId", userId);
+        delete("DELETE FROM journal_entries WHERE player_id = :userId", userId);
+        delete("DELETE FROM athlete_goals WHERE player_id = :userId", userId);
+        delete("DELETE FROM athlete_badges WHERE player_id = :userId", userId);
+        delete("DELETE FROM athlete_points WHERE player_id = :userId", userId);
+        delete("DELETE FROM rankings WHERE player_id = :userId", userId);
+        delete("DELETE FROM player_cv WHERE player_id = :userId", userId);
+        delete("DELETE FROM scout_saved_filters WHERE scout_id = :userId", userId);
+        delete("DELETE FROM creator_certifications WHERE user_id = :userId", userId);
+        delete("DELETE FROM scout_profiles WHERE user_id = :userId", userId);
+        delete("DELETE FROM trainer_profiles WHERE user_id = :userId", userId);
+        delete("DELETE FROM creator_profiles WHERE user_id = :userId", userId);
+        delete("DELETE FROM athlete_profiles WHERE user_id = :userId", userId);
+        delete("DELETE FROM user_roles WHERE user_id = :userId", userId);
+        delete("DELETE FROM notifications WHERE user_id = :userId", userId);
+        delete("DELETE FROM device_tokens WHERE user_id = :userId", userId);
+        delete("DELETE FROM email_action_tokens WHERE user_id = :userId", userId);
+        delete("DELETE FROM auth_revoked_tokens WHERE user_id = :userId", userId);
+        delete("DELETE FROM user_activity_logs WHERE user_id = :userId", userId);
+
+        if (shotClips == 0) {
+            delete("DELETE FROM shot_events WHERE workout_session_id IN (SELECT id FROM training_sessions WHERE player_id = :userId)", userId);
+            delete("DELETE FROM training_sessions WHERE player_id = :userId", userId);
+        } else {
+            // The schema does not record a bucket for these legacy clip paths.
+            // Keep the source rows and require operator mapping rather than guess.
+        }
+
+        entityManager.createNativeQuery("UPDATE exercises SET owner_id = NULL WHERE owner_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE training_programs SET owner_id = NULL WHERE owner_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE organizations SET created_by = NULL WHERE created_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE event_locations SET created_by = NULL WHERE created_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE messages SET sender_id = NULL WHERE sender_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE users SET verified_by = NULL WHERE verified_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+
+        entityManager.createNativeQuery(
+                "UPDATE users SET username = 'deleted_' || replace(id::text, '-', ''), " +
+                "email = 'deleted+' || id::text || '@invalid.mvpiq', password_hash = NULL, " +
+                "display_name = 'Deleted account', avatar_url = NULL, verified = FALSE, verified_by = NULL, " +
+                "verified_at = NULL, public_profile = FALSE, bio = NULL, deleted_at = COALESCE(deleted_at, now()), " +
+                "status = 'SUSPENDED', updated_at = now() WHERE id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+
+        long sharedRecords = count(
+                "SELECT " +
+                "(SELECT COUNT(*) FROM guardian_relationships WHERE athlete_user_id = :userId OR guardian_user_id = :userId) + " +
+                "(SELECT COUNT(*) FROM messages WHERE sender_id IS NULL AND 1 = 0) + " +
+                "(SELECT COUNT(*) FROM events WHERE creator_id = :userId) + " +
+                "(SELECT COUNT(*) FROM official_feed_items WHERE author_id = :userId) + " +
+                "(SELECT COUNT(*) FROM team_matches WHERE created_by = :userId) + " +
+                "(SELECT COUNT(*) FROM team_match_reports WHERE created_by = :userId OR submitted_by = :userId OR confirmed_by = :userId) + " +
+                "(SELECT COUNT(*) FROM team_match_callups WHERE created_by = :userId OR published_by = :userId) + " +
+                "(SELECT COUNT(*) FROM team_match_callup_audits WHERE actor_id = :userId) + " +
+                "(SELECT COUNT(*) FROM team_match_report_events WHERE actor_id = :userId) + " +
+                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId)", userId);
+
+        String reviewReason = null;
+        if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_PROVIDER";
+        else if (shotClips > 0) reviewReason = "UNMAPPED_SHOT_CLIP_BUCKET";
+        else if (sharedRecords > 0) reviewReason = "SHARED_OR_LEGAL_RECORDS_RETAINED";
+
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests SET inventory_completed_at = now(), tombstoned_at = now(), " +
+                "review_reason_code = :reason, status = CASE WHEN :reason IS NULL THEN 'PROCESSING' ELSE 'REVIEW_REQUIRED' END, " +
+                "updated_at = now() WHERE id = :id")
+                .setParameter("reason", reviewReason)
+                .setParameter("id", requestId)
+                .executeUpdate();
+
+        if (reviewReason == null) completeIfStorageFinished(requestId);
+        LOG.infof("Account erasure inventory completed for request %s; status=%s",
+                requestId, reviewReason == null ? "PROCESSING" : "REVIEW_REQUIRED");
+    }
+
+    @Transactional
+    public void reconcile() {
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests r SET status = 'REVIEW_REQUIRED', " +
+                "review_reason_code = 'STORAGE_DELETION_DEAD_LETTER', updated_at = now() " +
+                "WHERE r.status = 'PROCESSING' AND EXISTS (" +
+                "SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id AND o.status = 'DEAD_LETTER')")
+                .executeUpdate();
+
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests r SET status = 'COMPLETED', completed_at = now(), updated_at = now() " +
+                "WHERE r.status = 'PROCESSING' AND r.inventory_completed_at IS NOT NULL " +
+                "AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
+                "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
+                .executeUpdate();
+    }
+
+    private void completeIfStorageFinished(UUID requestId) {
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests r SET status = 'COMPLETED', completed_at = now(), updated_at = now() " +
+                "WHERE r.id = :id AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
+                "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
+                .setParameter("id", requestId).executeUpdate();
+    }
+
+    private void delete(String sql, UUID userId) {
+        entityManager.createNativeQuery(sql).setParameter("userId", userId).executeUpdate();
+    }
+
+    private long count(String sql, UUID userId) {
+        return ((Number) entityManager.createNativeQuery(sql)
+                .setParameter("userId", userId).getSingleResult()).longValue();
+    }
+}

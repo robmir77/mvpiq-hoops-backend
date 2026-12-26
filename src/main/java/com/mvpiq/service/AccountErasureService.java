@@ -1,0 +1,68 @@
+package com.mvpiq.service;
+
+import com.mvpiq.model.User;
+import com.mvpiq.repositories.UserRepository;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.NoResultException;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
+import java.util.UUID;
+
+@ApplicationScoped
+public class AccountErasureService {
+    @Inject EntityManager entityManager;
+    @Inject UserRepository users;
+
+    /**
+     * Starts an account-erasure request for the authenticated account only.
+     * Access is suspended in the same transaction so already-issued JWTs are
+     * rejected by UserRoleIdentityAugmentor on their next request.
+     */
+    @Transactional
+    public UUID requestOwnAccountErasure(UUID userId) {
+        if (userId == null) throw new ForbiddenException("Authenticated account is required");
+        User user = users.findById(userId);
+        if (user == null) throw new NotFoundException("Account not found");
+
+        boolean admin = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
+                "WHERE ur.user_id = :userId AND upper(r.code) = 'ADMIN'")
+                .setParameter("userId", userId).getSingleResult()).longValue() > 0;
+        if (admin) {
+            long activeAdmins = ((Number) entityManager.createNativeQuery(
+                    "SELECT COUNT(DISTINCT u.id) FROM users u " +
+                    "JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id " +
+                    "WHERE upper(r.code) = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL")
+                    .getSingleResult()).longValue();
+            if (activeAdmins <= 1) {
+                throw new ForbiddenException("The last active administrator cannot close their account.");
+            }
+        }
+
+        UUID requestId;
+        try {
+            requestId = (UUID) entityManager.createNativeQuery(
+                    "INSERT INTO data_erasure_requests " +
+                    "(id, user_id, request_type, status, pseudonym_id, requested_at, next_attempt_at, created_at, updated_at) " +
+                    "VALUES (gen_random_uuid(), :userId, 'ACCOUNT', 'PENDING', gen_random_uuid(), now(), now(), now(), now()) " +
+                    "ON CONFLICT (user_id) WHERE request_type = 'ACCOUNT' " +
+                    "AND status IN ('PENDING','PROCESSING','RETRY') DO NOTHING RETURNING id")
+                    .setParameter("userId", userId).getSingleResult();
+        } catch (NoResultException existingRequest) {
+            requestId = (UUID) entityManager.createNativeQuery(
+                    "SELECT id FROM data_erasure_requests WHERE user_id = :userId AND request_type = 'ACCOUNT' " +
+                    "AND status IN ('PENDING','PROCESSING','RETRY','REVIEW_REQUIRED') " +
+                    "ORDER BY requested_at DESC LIMIT 1")
+                    .setParameter("userId", userId).getSingleResult();
+        }
+
+        entityManager.createNativeQuery(
+                "UPDATE users SET status = 'SUSPENDED', deleted_at = COALESCE(deleted_at, now()), updated_at = now() " +
+                "WHERE id = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        return requestId;
+    }
+}
