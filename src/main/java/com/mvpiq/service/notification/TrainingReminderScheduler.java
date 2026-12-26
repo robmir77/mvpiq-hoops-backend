@@ -99,7 +99,7 @@ public class TrainingReminderScheduler {
     }
 
     private void dispatchIfDue(TrainingProgram program, OffsetDateTime now) {
-        if (scheduledSessionRepository.countForProgram(program.getId()) > 0) return;
+        if (scheduledSessionRepository != null && scheduledSessionRepository.countForProgram(program.getId()) > 0) return;
         if (program.getOwner() == null || program.getOwner().getId() == null || program.getId() == null) return;
         if (program.getAiGenerationParameters() == null) return;
 
