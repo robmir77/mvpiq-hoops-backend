@@ -26,13 +26,11 @@ public class StorageReconciliationWorker {
     String reportsBucket;
     @ConfigProperty(name = "supabase.bucket.profile-images")
     String profileImagesBucket;
-    @ConfigProperty(name = "supabase.bucket.frames")
-    String framesBucket;
-
     @Scheduled(cron = "0 30 4 ? * SUN", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void reconcileStorageAndDatabase() {
         if (!enabled) return;
-        Set<String> buckets = new LinkedHashSet<>(List.of(videosBucket, privateVideosBucket, reportsBucket, profileImagesBucket, framesBucket));
+        // Frames are deliberately excluded until a persisted DB reference/bucket mapping exists.
+        Set<String> buckets = new LinkedHashSet<>(List.of(videosBucket, privateVideosBucket, reportsBucket, profileImagesBucket));
         for (String bucket : buckets) {
             try {
                 List<String> objects = storage.listBucketObjects(bucket);
