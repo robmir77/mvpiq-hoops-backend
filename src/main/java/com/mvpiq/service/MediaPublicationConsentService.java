@@ -68,7 +68,7 @@ public class MediaPublicationConsentService {
 
     @Transactional
     public ConsentRecord revoke(UUID mediaId, UUID actorId) {
-        MediaAsset media = requireMedia(mediaId);
+        MediaAsset media = requireMediaForUpdate(mediaId);
         User subject = userRepository.findById(media.getOwnerId());
         User actor = userRepository.findById(actorId);
         if (subject == null || actor == null) throw new NotFoundException("Media owner not found");
@@ -100,7 +100,7 @@ public class MediaPublicationConsentService {
      */
     @Transactional
     public void revokeIfGranted(UUID mediaId, UUID actorId) {
-        MediaAsset media = requireMedia(mediaId);
+        MediaAsset media = requireMediaForUpdate(mediaId);
         User subject = userRepository.findById(media.getOwnerId());
         if (subject == null) throw new NotFoundException("Media owner not found");
         ConsentRecord latest = consentRepository.findLatestForEvidence(
