@@ -73,6 +73,10 @@ public class StorageReconciliationService {
                 "FROM creator_certifications WHERE cert_doc_url ~* ('/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/') " +
                 "UNION SELECT split_part(regexp_replace(thumbnail_url, '^.*?/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/', ''), '?', 1) " +
                 "FROM media_assets WHERE thumbnail_url ~* ('/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/') " +
+                "UNION SELECT split_part(regexp_replace(thumbnail_url, '^.*?/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM player_cv_highlights WHERE thumbnail_url ~* ('/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/') " +
+                "UNION SELECT split_part(regexp_replace(icon_url, '^.*?/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM badges WHERE icon_url ~* ('/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/') " +
                 "UNION SELECT split_part(regexp_replace(storage_url, '^.*?/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/', ''), '?', 1) " +
                 "FROM media_assets WHERE storage_url ~* ('/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/') " +
                 "UNION SELECT object_path FROM storage_deletion_outbox WHERE bucket = :bucket " +
