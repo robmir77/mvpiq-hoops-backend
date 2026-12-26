@@ -161,6 +161,41 @@ class PlayerCvServiceTest {
     }
 
     @Test
+    void publicCvHidesLegacyPrivateMediaUrlsWithoutConsent() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        Player player = new Player();
+        player.setId(playerId);
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
+                .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
+        MediaAsset legacyPrivateMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
+                .storageProvider("LEGACY").storageUrl("https://legacy-storage.example/private.mp4")
+                .visibility("PRIVATE").build();
+        PlayerCvHighlight highlight = PlayerCvHighlight.builder().id(UUID.randomUUID())
+                .cv(cv).media(legacyPrivateMedia).title("Legacy private").build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        MediaPublicationConsentService consent = mock(MediaPublicationConsentService.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+        service.publicationConsentService = consent;
+        service.storageService = mock(SupabaseStorageService.class);
+        service.cvTokenValidityDays = 30;
+
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of(highlight));
+
+        PlayerCvDTO result = service.getPublicCv(token);
+
+        assertTrue(result.getHighlights().isEmpty());
+    }
+
+    @Test
     void publicCvReturnsOnlyConsentGrantedMediaWithShortLivedSignedUrls() {
         UUID playerId = UUID.randomUUID();
         UUID cvId = UUID.randomUUID();
