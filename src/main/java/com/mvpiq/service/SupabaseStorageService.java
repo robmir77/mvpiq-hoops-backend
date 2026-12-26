@@ -169,12 +169,29 @@ public class SupabaseStorageService {
                     .DELETE()
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200 && response.statusCode() != 204 && response.statusCode() != 404) {
+            if (response.statusCode() == 404) return; // already absent: idempotent success
+            if (response.statusCode() == 400 && isMissingObjectResponse(response.body())) {
+                return; // Supabase may encode a missing object as HTTP 400
+            }
+            if (response.statusCode() != 200 && response.statusCode() != 204) {
                 throw new RuntimeException("Storage delete failed: HTTP " + response.statusCode());
             }
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private boolean isMissingObjectResponse(String body) {
+        if (body == null || body.isBlank()) return false;
+        String normalized = body.toLowerCase(java.util.Locale.ROOT);
+        if (normalized.contains("bucket not found") || normalized.contains("bucket does not exist")) {
+            return false;
+        }
+        return normalized.contains("object not found")
+                || normalized.contains("no such key")
+                || normalized.contains("object does not exist")
+                || normalized.contains("not_found")
+                || (normalized.contains("not found") && !normalized.contains("bucket"));
     }
 
     public record StorageObjectLocation(String bucket, String objectPath) {}
