@@ -177,7 +177,7 @@ public class SupabaseStorageService {
             if (!java.util.Objects.equals(base.getHost(), candidate.getHost())
                     || !java.util.Objects.equals(base.getScheme(), candidate.getScheme())
                     || effectivePort(base) != effectivePort(candidate)) return Optional.empty();
-            Matcher matcher = Pattern.compile("^/storage/v1/object/(?:public/|sign/)?([^/]+)/(.+)$")
+            Matcher matcher = Pattern.compile("^/storage/v1/object/(?:public/|sign/|authenticated/)?([^/]+)/(.+)$")
                     .matcher(candidate.getPath());
             if (!matcher.matches()) return Optional.empty();
             String bucketName = matcher.group(1);
