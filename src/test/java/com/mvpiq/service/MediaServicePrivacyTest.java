@@ -90,6 +90,10 @@ class MediaServicePrivacyTest {
         service.updateMedia(ownerId, mediaId, "title", "description", "PRIVATE");
 
         verify(consentService).revokeIfGranted(mediaId, ownerId);
+        org.mockito.InOrder order = inOrder(entityManager, mediaRepository, consentService);
+        order.verify(entityManager).createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE");
+        order.verify(mediaRepository).findById(mediaId);
+        order.verify(consentService).revokeIfGranted(mediaId, ownerId);
         assertEquals("PRIVATE", asset.getVisibility());
     }
 
@@ -165,8 +169,13 @@ class MediaServicePrivacyTest {
 
         verify(consentService).revokeIfGranted(mediaId, ownerId);
         verify(outboxService).enqueueMediaDeletion(ownerId, mediaId, "private-videos", path);
+        org.mockito.InOrder order = inOrder(entityManager, mediaRepository, consentService, outboxService);
+        order.verify(entityManager).createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE");
+        order.verify(mediaRepository).findById(mediaId);
+        order.verify(consentService).revokeIfGranted(mediaId, ownerId);
+        order.verify(outboxService).enqueueMediaDeletion(ownerId, mediaId, "private-videos", path);
+        order.verify(mediaRepository).delete(asset);
         verifyNoInteractions(storageService);
-        verify(mediaRepository).delete(asset);
     }
 
     private static MediaAsset asset(UUID id, UUID ownerId, String bucket, String visibility) {
