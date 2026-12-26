@@ -153,6 +153,9 @@ public class MediaService {
                     media.getStorageBucket() != null ? media.getStorageBucket() : "videos",
                     media.getStoragePath());
         }
+        storageService.parseStorageObjectLocation(media.getThumbnailUrl()).ifPresent(location ->
+                storageDeletionOutboxService.enqueueThumbnailDeletion(
+                        userId, mediaId, location.bucket(), location.objectPath()));
         // The DB deletion and durable Storage intent share this transaction.
         // Storage is deleted asynchronously with retry; never lose the deletion intent on provider outage.
         mediaRepo.delete(media);

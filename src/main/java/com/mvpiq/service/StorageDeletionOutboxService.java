@@ -18,17 +18,29 @@ public class StorageDeletionOutboxService {
 
     @Transactional
     public void enqueueMediaDeletion(UUID ownerId, UUID mediaId, String bucket, String objectPath) {
-        if (objectPath == null || objectPath.isBlank()) return;
-        String idempotencyKey = "MEDIA:" + mediaId;
+        enqueueObjectDeletion(ownerId, "MEDIA:" + mediaId, "MEDIA_ASSET", mediaId, bucket, objectPath);
+    }
+
+    @Transactional
+    public void enqueueThumbnailDeletion(UUID ownerId, UUID mediaId, String bucket, String objectPath) {
+        enqueueObjectDeletion(ownerId, "MEDIA_THUMBNAIL:" + mediaId, "MEDIA_THUMBNAIL", mediaId, bucket, objectPath);
+    }
+
+    @Transactional
+    public void enqueueObjectDeletion(UUID ownerId, String idempotencyKey, String sourceType,
+                                      UUID sourceId, String bucket, String objectPath) {
+        if (objectPath == null || objectPath.isBlank() || objectPath.matches("(?i)^https?://.*")) return;
+        if (bucket == null || bucket.isBlank()) throw new IllegalArgumentException("Storage bucket is required");
         entityManager.createNativeQuery(
                 "INSERT INTO storage_deletion_outbox " +
                 "(id, idempotency_key, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
                 "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
-                "VALUES (gen_random_uuid(), :key, :owner, 'MEDIA_ASSET', :source, 'SUPABASE', :bucket, :path, " +
+                "VALUES (gen_random_uuid(), :key, :owner, :sourceType, :source, 'SUPABASE', :bucket, :path, " +
                 "'PENDING', 0, 12, now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING")
                 .setParameter("key", idempotencyKey)
                 .setParameter("owner", ownerId)
-                .setParameter("source", mediaId)
+                .setParameter("sourceType", sourceType)
+                .setParameter("source", sourceId)
                 .setParameter("bucket", bucket)
                 .setParameter("path", objectPath)
                 .executeUpdate();

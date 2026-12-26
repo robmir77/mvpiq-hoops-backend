@@ -7,6 +7,11 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.Optional;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -158,6 +163,38 @@ public class SupabaseStorageService {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public record StorageObjectLocation(String bucket, String objectPath) {}
+
+    /**
+     * Resolve a stored Supabase Storage URL back to its bucket/path so derivatives
+     * can share the source asset's deletion lifecycle. External URLs are ignored.
+     */
+    public Optional<StorageObjectLocation> parseStorageObjectLocation(String value) {
+        if (value == null || value.isBlank()) return Optional.empty();
+        try {
+            URI base = URI.create(supabaseUrl);
+            URI candidate = value.startsWith("/") ? base.resolve(value) : URI.create(value);
+            if (!java.util.Objects.equals(base.getHost(), candidate.getHost())
+                    || !java.util.Objects.equals(base.getScheme(), candidate.getScheme())
+                    || effectivePort(base) != effectivePort(candidate)) return Optional.empty();
+            Matcher matcher = Pattern.compile("^/storage/v1/object/(?:public/|sign/)?([^/]+)/(.+)$")
+                    .matcher(candidate.getPath());
+            if (!matcher.matches()) return Optional.empty();
+            String bucketName = matcher.group(1);
+            String objectPath = URLDecoder.decode(matcher.group(2), StandardCharsets.UTF_8);
+            if (bucketName.isBlank() || objectPath.isBlank() || objectPath.startsWith("/")
+                    || objectPath.contains("..") || objectPath.matches("(?i)^https?://.*")) return Optional.empty();
+            return Optional.of(new StorageObjectLocation(bucketName, objectPath));
+        } catch (RuntimeException invalidUrl) {
+            return Optional.empty();
+        }
+    }
+
+    private int effectivePort(URI uri) {
+        if (uri.getPort() >= 0) return uri.getPort();
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     /** A private object must not be retrievable without an authenticated Storage request. */
