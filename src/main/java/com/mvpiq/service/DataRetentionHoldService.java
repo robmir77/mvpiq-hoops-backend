@@ -52,20 +52,21 @@ public class DataRetentionHoldService {
         Object[] row;
         try {
             row = (Object[]) entityManager.createNativeQuery(
-                    "SELECT user_id, hold_code, expires_at FROM data_retention_holds WHERE id = :id FOR UPDATE")
+                    "SELECT user_id, hold_code, (expires_at IS NULL OR expires_at > now()) " +
+                    "FROM data_retention_holds WHERE id = :id FOR UPDATE")
                     .setParameter("id", holdId).getSingleResult();
         } catch (jakarta.persistence.NoResultException missing) {
             throw new NotFoundException("Retention hold not found.");
         }
         UUID userId = (UUID) row[0];
         String code = (String) row[1];
-        OffsetDateTime expiresAt = (OffsetDateTime) row[2];
-        if (expiresAt == null || expiresAt.isAfter(OffsetDateTime.now())) {
+        boolean active = Boolean.TRUE.equals(row[2]);
+        if (active) {
             entityManager.createNativeQuery(
                     "UPDATE data_retention_holds SET expires_at = now() WHERE id = :id")
                     .setParameter("id", holdId).executeUpdate();
             audit(adminUserId, userId, "DATA_RETENTION_HOLD_RELEASED",
-                    expiresAt == null ? "INDEFINITE" : "ACTIVE", "RELEASED", code);
+                    "ACTIVE", "RELEASED", code);
         }
     }
 
