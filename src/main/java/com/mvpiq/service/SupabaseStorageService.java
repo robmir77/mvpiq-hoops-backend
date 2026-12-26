@@ -3,9 +3,6 @@ package com.mvpiq.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.event.Observes;
-import io.quarkus.runtime.StartupEvent;
-import org.jboss.logging.Logger;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
@@ -18,18 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
 
 @ApplicationScoped
 public class SupabaseStorageService {
 
-    private static final Logger LOG = Logger.getLogger(SupabaseStorageService.class);
-
     @ConfigProperty(name = "supabase.bucket.videos")
     String bucket;
-
-    @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
-    String privateVideosBucket;
 
     @ConfigProperty(name = "supabase.url")
     String supabaseUrl;
@@ -146,73 +137,6 @@ public class SupabaseStorageService {
         }
     }
 
-
-    void hardenVideoBucketsAtStartup(@Observes StartupEvent event) {
-        // Do not block Quarkus readiness on an external Storage API call.
-        // Uploads independently repeat and require the full verification synchronously.
-        CompletableFuture.runAsync(() -> {
-            try {
-                secureVideoBuckets(privateVideosBucket);
-            } catch (RuntimeException exception) {
-                LOG.error("Video Storage hardening could not be verified at startup; video uploads remain blocked.", exception);
-            }
-        });
-    }
-
-    /**
-     * Enforces the media bucket security baseline before any video upload:
-     * private access, 10 MB maximum, and only the video containers inspected by the API.
-     * The legacy public bucket is also made private; current inventory has been checked
-     * and contains no video objects.
-     */
-    public void secureVideoBuckets(String privateBucket) {
-        secureVideoBucket(privateBucket);
-        if (bucket != null && !bucket.equals(privateBucket)) secureVideoBucket(bucket);
-    }
-
-    private void secureVideoBucket(String targetBucket) {
-        try {
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-            String bucketUrl = supabaseUrl + "/storage/v1/bucket/" + targetBucket;
-            HttpRequest lookup = authorizedRequest(bucketUrl).timeout(Duration.ofSeconds(10)).GET().build();
-            HttpResponse<String> found = client.send(lookup, HttpResponse.BodyHandlers.ofString());
-            if (found.statusCode() != 200) {
-                throw new IllegalStateException("Unable to inspect video bucket " + targetBucket
-                        + ": HTTP " + found.statusCode());
-            }
-            String body = new ObjectMapper().writeValueAsString(Map.of(
-                    "public", false,
-                    "file_size_limit", 10L * 1024L * 1024L,
-                    "allowed_mime_types", List.of(
-                            "video/mp4", "video/quicktime", "video/webm", "video/x-msvideo")));
-            HttpRequest update = authorizedRequest(bucketUrl)
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(10))
-                    .PUT(HttpRequest.BodyPublishers.ofString(body)).build();
-            HttpResponse<String> updated = client.send(update, HttpResponse.BodyHandlers.ofString());
-            if (updated.statusCode() != 200) {
-                throw new IllegalStateException("Unable to secure video bucket " + targetBucket
-                        + ": HTTP " + updated.statusCode());
-            }
-            HttpResponse<String> verified = client.send(lookup, HttpResponse.BodyHandlers.ofString());
-            if (verified.statusCode() != 200) {
-                throw new IllegalStateException("Unable to verify secured video bucket " + targetBucket
-                        + ": HTTP " + verified.statusCode());
-            }
-            JsonNode config = new ObjectMapper().readTree(verified.body());
-            Set<String> mimeTypes = new java.util.HashSet<>();
-            JsonNode allowed = config.path("allowed_mime_types");
-            if (allowed.isArray()) allowed.forEach(value -> mimeTypes.add(value.asText()));
-            if (config.path("public").asBoolean(true)
-                    || config.path("file_size_limit").asLong(-1L) != 10L * 1024L * 1024L
-                    || !mimeTypes.equals(Set.of("video/mp4", "video/quicktime", "video/webm", "video/x-msvideo"))) {
-                throw new IllegalStateException("Video bucket " + targetBucket
-                        + " does not satisfy the private/MIME/size security baseline.");
-            }
-        } catch (Exception e) {
-            throw new IllegalStateException("Unable to enforce private video bucket configuration.", e);
-        }
-    }
 
     /** Uploads a private match report document. The bucket is provisioned lazily and is never public. */
     public String uploadMatchReport(File file, String path, String contentType) {

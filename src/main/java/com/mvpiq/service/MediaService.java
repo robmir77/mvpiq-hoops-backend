@@ -80,7 +80,6 @@ public class MediaService {
             throw new ForbiddenException("I nuovi video vengono salvati privatamente. La pubblicazione richiede il flusso di consenso dedicato.");
         }
         String targetBucket = privateVideosBucket;
-        storageService.secureVideoBuckets(privateVideosBucket);
         String path = userId + "/" + UUID.randomUUID() + extension;
         String privateUrl = storageService.uploadVideo(file, path, mime, targetBucket, false);
         MediaAsset entity = MediaAsset.builder()
