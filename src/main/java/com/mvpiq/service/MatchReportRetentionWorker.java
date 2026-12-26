@@ -9,8 +9,9 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
- * Removes only report attachments whose explicit retention_until was set to
- * the season-end + 24-month deadline. A null deadline is deliberately retained.
+ * Removes report attachments only after an administrator records the actual
+ * season end; the retention deadline is season_end_at + 24 months. A null
+ * season end is deliberately retained.
  */
 @ApplicationScoped
 public class MatchReportRetentionWorker {
