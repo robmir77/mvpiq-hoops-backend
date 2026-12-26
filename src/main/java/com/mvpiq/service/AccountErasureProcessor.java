@@ -51,15 +51,26 @@ public class AccountErasureProcessor {
                 .executeUpdate();
 
         long unsupportedMedia = count(
-                "SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId " +
-                "AND storage_path IS NOT NULL AND upper(COALESCE(storage_provider, '')) <> 'SUPABASE'", userId);
+                "SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId AND (" +
+                "(storage_path IS NOT NULL AND (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' OR storage_path ~* '^https?://')) " +
+                "OR (upper(COALESCE(storage_provider, '')) = 'SUPABASE' AND storage_path IS NULL AND COALESCE(storage_url, '') <> '') " +
+                "OR thumbnail_url IS NOT NULL)", userId);
         long shotClips = count(
                 "SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
                 "WHERE ts.player_id = :userId AND se.video_clip_path IS NOT NULL", userId);
+        long messagesToReview = count("SELECT COUNT(*) FROM messages WHERE sender_id = :userId", userId);
+        long organizationsToReview = count("SELECT COUNT(*) FROM organizations WHERE created_by = :userId", userId);
 
+        // Only clear a Storage path after its exact object coordinates have been
+        // durably enqueued. Unknown providers, URL-shaped paths and thumbnails
+        // remain visible to the manual-review queue instead of being orphaned.
         entityManager.createNativeQuery(
                 "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
-                "visibility = 'PRIVATE', storage_url = '', thumbnail_url = NULL, storage_path = NULL, external_url = NULL " +
+                "visibility = 'PRIVATE', external_url = NULL, " +
+                "storage_url = CASE WHEN upper(COALESCE(storage_provider, '')) = 'SUPABASE' " +
+                "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' THEN '' ELSE storage_url END, " +
+                "storage_path = CASE WHEN upper(COALESCE(storage_provider, '')) = 'SUPABASE' " +
+                "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' THEN NULL ELSE storage_path END " +
                 "WHERE owner_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
 
@@ -88,6 +99,7 @@ public class AccountErasureProcessor {
         delete("DELETE FROM trainer_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM creator_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM athlete_profiles WHERE user_id = :userId", userId);
+        delete("DELETE FROM players WHERE id = :userId", userId);
         delete("DELETE FROM user_roles WHERE user_id = :userId", userId);
         delete("DELETE FROM notifications WHERE user_id = :userId", userId);
         delete("DELETE FROM device_tokens WHERE user_id = :userId", userId);
@@ -127,7 +139,6 @@ public class AccountErasureProcessor {
         long sharedRecords = count(
                 "SELECT " +
                 "(SELECT COUNT(*) FROM guardian_relationships WHERE athlete_user_id = :userId OR guardian_user_id = :userId) + " +
-                "(SELECT COUNT(*) FROM messages WHERE sender_id IS NULL AND 1 = 0) + " +
                 "(SELECT COUNT(*) FROM events WHERE creator_id = :userId) + " +
                 "(SELECT COUNT(*) FROM official_feed_items WHERE author_id = :userId) + " +
                 "(SELECT COUNT(*) FROM team_matches WHERE created_by = :userId) + " +
@@ -135,7 +146,8 @@ public class AccountErasureProcessor {
                 "(SELECT COUNT(*) FROM team_match_callups WHERE created_by = :userId OR published_by = :userId) + " +
                 "(SELECT COUNT(*) FROM team_match_callup_audits WHERE actor_id = :userId) + " +
                 "(SELECT COUNT(*) FROM team_match_report_events WHERE actor_id = :userId) + " +
-                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId)", userId);
+                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId) + " +
+                "(SELECT COUNT(*) FROM messages WHERE sender_id IS NULL AND 1 = 0)", userId) + messagesToReview + organizationsToReview;
 
         String reviewReason = null;
         if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_PROVIDER";

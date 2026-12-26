@@ -26,6 +26,17 @@ public class AccountErasureService {
         if (userId == null) throw new ForbiddenException("Authenticated account is required");
         User user = users.findById(userId);
         if (user == null) throw new NotFoundException("Account not found");
+        try {
+            UUID existing = (UUID) entityManager.createNativeQuery(
+                    "SELECT id FROM data_erasure_requests WHERE user_id = :userId AND request_type = 'ACCOUNT' " +
+                    "ORDER BY requested_at DESC LIMIT 1")
+                    .setParameter("userId", userId).getSingleResult();
+            return existing;
+        } catch (NoResultException noExistingRequest) {
+            if (user.getDeletedAt() != null || !"ACTIVE".equals(user.getStatus())) {
+                throw new ForbiddenException("Account is already inactive and has no recoverable erasure request.");
+            }
+        }
 
         boolean admin = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
