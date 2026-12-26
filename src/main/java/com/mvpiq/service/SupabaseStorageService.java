@@ -34,6 +34,52 @@ public class SupabaseStorageService {
     @ConfigProperty(name = "supabase.bucket.match-reports", defaultValue = "match-reports")
     String matchReportsBucket;
 
+    private volatile long privateVideoBucketVerifiedUntil;
+    private volatile String privateVideoBucketVerifiedName;
+
+    /**
+     * Fail closed if the configured video bucket has drifted from the private,
+     * size-limited, video-only baseline. Successful checks are cached for 30s.
+     */
+    public void verifyPrivateVideoBucket(String targetBucket) {
+        long now = System.currentTimeMillis();
+        if (targetBucket != null && targetBucket.equals(privateVideoBucketVerifiedName)
+                && now < privateVideoBucketVerifiedUntil) return;
+        synchronized (this) {
+            now = System.currentTimeMillis();
+            if (targetBucket != null && targetBucket.equals(privateVideoBucketVerifiedName)
+                    && now < privateVideoBucketVerifiedUntil) return;
+            try {
+                HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+                HttpRequest request = authorizedRequest(supabaseUrl + "/storage/v1/bucket/" + targetBucket)
+                        .timeout(Duration.ofSeconds(10)).GET().build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) {
+                    throw new IllegalStateException("Unable to verify private video bucket: HTTP " + response.statusCode());
+                }
+                JsonNode info = new ObjectMapper().readTree(response.body());
+                if (info.path("public").asBoolean(true)
+                        || info.path("file_size_limit").asLong(-1L) != 10L * 1024L * 1024L) {
+                    throw new IllegalStateException("Video bucket must be private and enforce a 10 MiB limit.");
+                }
+                Set<String> allowed = new java.util.HashSet<>();
+                JsonNode mimeTypes = info.path("allowed_mime_types");
+                if (mimeTypes.isArray()) mimeTypes.forEach(value -> allowed.add(value.asText()));
+                if (!allowed.equals(Set.of("video/mp4", "video/quicktime", "video/webm", "video/x-msvideo"))) {
+                    throw new IllegalStateException("Video bucket MIME allow-list does not match the approved policy.");
+                }
+                privateVideoBucketVerifiedName = targetBucket;
+                privateVideoBucketVerifiedUntil = now + 30_000L;
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Private video bucket verification was interrupted.", exception);
+            } catch (Exception exception) {
+                if (exception instanceof IllegalStateException illegal) throw illegal;
+                throw new IllegalStateException("Unable to verify private video bucket configuration.", exception);
+            }
+        }
+    }
+
     public String uploadVideo(File file, String path) {
         return uploadVideo(file, path, "video/mp4", bucket, true);
     }

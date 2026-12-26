@@ -27,6 +27,7 @@ class SupabaseStorageServiceIntegrationTest {
     @BeforeEach
     void startStorageApiContractServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/storage/v1/bucket/private-videos", this::handleBucket);
         server.createContext("/storage/v1/object/private-videos/", this::handleObject);
         server.createContext("/storage/v1/object/sign/private-videos/", this::handleSignedUrl);
         server.start();
@@ -48,6 +49,7 @@ class SupabaseStorageServiceIntegrationTest {
             Files.write(video, new byte[]{0, 0, 0, 24, 102, 116, 121, 112});
             String path = "test-user/test-video.mp4";
 
+            service.verifyPrivateVideoBucket("private-videos");
             String uploadedUrl = service.uploadVideo(video.toFile(), path, "video/mp4", "private-videos", false);
             assertEquals(service.supabaseUrl + "/storage/v1/object/private-videos/" + path, uploadedUrl);
             assertFalse(uploadedUrl.contains("/public/"));
@@ -59,7 +61,7 @@ class SupabaseStorageServiceIntegrationTest {
 
             service.deleteVideo(path, "private-videos");
 
-            assertEquals(List.of("PUT", "POST", "DELETE"), methods);
+            assertEquals(List.of("GET", "PUT", "POST", "DELETE"), methods);
             assertEquals(3, paths.size());
             assertTrue(paths.get(0).contains("/object/private-videos/" + path));
             assertTrue(paths.get(1).contains("/object/sign/private-videos/" + path));
@@ -67,6 +69,20 @@ class SupabaseStorageServiceIntegrationTest {
         } finally {
             Files.deleteIfExists(video);
         }
+    }
+
+    private void handleBucket(HttpExchange exchange) throws IOException {
+        methods.add(exchange.getRequestMethod());
+        paths.add(exchange.getRequestURI().getPath());
+        assertEquals("GET", exchange.getRequestMethod());
+        assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
+        byte[] response = ("{\"id\":\"private-videos\",\"public\":false,\"file_size_limit\":10485760,"
+                + "\"allowed_mime_types\":[\"video/mp4\",\"video/quicktime\",\"video/webm\",\"video/x-msvideo\"]}")
+                .getBytes();
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, response.length);
+        exchange.getResponseBody().write(response);
+        exchange.close();
     }
 
     private void handleObject(HttpExchange exchange) throws IOException {

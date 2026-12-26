@@ -98,6 +98,7 @@ public class MediaService {
         }
         String targetBucket = privateVideosBucket;
         String path = userId + "/" + UUID.randomUUID() + extension;
+        storageService.verifyPrivateVideoBucket(targetBucket);
         String privateUrl = storageService.uploadVideo(file, path, mime, targetBucket, false);
         MediaAsset entity = MediaAsset.builder()
                 .ownerId(userId).title(title).description(description).storageUrl(privateUrl)
@@ -159,6 +160,7 @@ public class MediaService {
             boolean consentedPublic = "PUBLIC".equalsIgnoreCase(m.getVisibility())
                     && publicationConsentService.hasActiveConsent(m);
             if (m.getStoragePath() != null && isPrivateBucket && (owner || consentedPublic)) {
+                storageService.verifyPrivateVideoBucket(bucketName);
                 resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 60, bucketName);
             }
         }
