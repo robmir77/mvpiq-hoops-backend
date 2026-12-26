@@ -25,19 +25,46 @@ public class AccountErasureService {
      */
     public record ErasureReviewItem(UUID requestId, UUID userId, String reasonCode,
                                     String requestedAt, int attempts, boolean legalHold,
-                                    boolean manualReviewRequired) {}
+                                    boolean manualReviewRequired, long unresolvedPrivateAssets,
+                                    long retainedSharedRecords, long authoredMessages,
+                                    long createdOrganizations) {}
 
     @Transactional
     public List<ErasureReviewItem> listReviewRequired() {
         List<?> rows = entityManager.createNativeQuery(
-                "SELECT id, user_id, review_reason_code, requested_at::text, attempt_count, legal_hold, manual_review_required " +
-                "FROM data_erasure_requests WHERE status = 'REVIEW_REQUIRED' ORDER BY requested_at")
+                "SELECT r.id, r.user_id, r.review_reason_code, r.requested_at::text, r.attempt_count, " +
+                "r.legal_hold, r.manual_review_required, " +
+                "((SELECT COUNT(*) FROM media_assets m WHERE m.owner_id = r.user_id) + " +
+                "(SELECT COUNT(*) FROM users u WHERE u.id = r.user_id AND COALESCE(u.avatar_url, '') <> '') + " +
+                "(SELECT COUNT(*) FROM creator_certifications c WHERE c.user_id = r.user_id AND COALESCE(c.cert_doc_url, '') <> '') + " +
+                "(SELECT COUNT(*) FROM player_cv_highlights h JOIN player_cv cv ON cv.id = h.cv_id " +
+                " WHERE cv.player_id = r.user_id AND COALESCE(h.thumbnail_url, '') <> '') + " +
+                "(SELECT COUNT(*) FROM shot_events se JOIN workout_sessions ws ON ws.id = se.workout_session_id " +
+                " WHERE ws.player_id = r.user_id AND se.video_clip_path IS NOT NULL) + " +
+                "(SELECT COUNT(*) FROM team_match_reports mr WHERE " +
+                " (mr.created_by = r.user_id OR mr.submitted_by = r.user_id OR mr.confirmed_by = r.user_id) " +
+                " AND (COALESCE(mr.official_report_path, '') <> '' OR COALESCE(mr.official_report_url, '') <> ''))) AS unresolved_assets, " +
+                "((SELECT COUNT(*) FROM guardian_relationships gr WHERE gr.athlete_user_id = r.user_id OR gr.guardian_user_id = r.user_id) + " +
+                "(SELECT COUNT(*) FROM events e WHERE e.creator_id = r.user_id) + " +
+                "(SELECT COUNT(*) FROM official_feed_items fi WHERE fi.author_id = r.user_id) + " +
+                "(SELECT COUNT(*) FROM team_matches tm WHERE tm.created_by = r.user_id) + " +
+                "(SELECT COUNT(*) FROM team_match_reports mr WHERE mr.created_by = r.user_id OR mr.submitted_by = r.user_id OR mr.confirmed_by = r.user_id) + " +
+                "(SELECT COUNT(*) FROM team_match_callups tc WHERE tc.created_by = r.user_id OR tc.published_by = r.user_id) + " +
+                "(SELECT COUNT(*) FROM team_match_callup_audits ta WHERE ta.actor_id = r.user_id) + " +
+                "(SELECT COUNT(*) FROM team_match_report_events tre WHERE tre.actor_id = r.user_id) + " +
+                "(SELECT COUNT(*) FROM creator_revenue_share crs WHERE crs.creator_id = r.user_id)) AS retained_shared_records, " +
+                "(SELECT COUNT(*) FROM messages msg WHERE msg.sender_id = r.user_id) AS authored_messages, " +
+                "(SELECT COUNT(*) FROM organizations org WHERE org.created_by = r.user_id) AS created_organizations " +
+                "FROM data_erasure_requests r WHERE r.status = 'REVIEW_REQUIRED' ORDER BY r.requested_at")
                 .getResultList();
         List<ErasureReviewItem> result = new ArrayList<>();
         for (Object raw : rows) {
             Object[] row = (Object[]) raw;
             result.add(new ErasureReviewItem((UUID) row[0], (UUID) row[1], (String) row[2],
-                    (String) row[3], ((Number) row[4]).intValue(), Boolean.TRUE.equals(row[5]), Boolean.TRUE.equals(row[6])));
+                    (String) row[3], ((Number) row[4]).intValue(), Boolean.TRUE.equals(row[5]),
+                    Boolean.TRUE.equals(row[6]), ((Number) row[7]).longValue(),
+                    ((Number) row[8]).longValue(), ((Number) row[9]).longValue(),
+                    ((Number) row[10]).longValue()));
         }
         return result;
     }
