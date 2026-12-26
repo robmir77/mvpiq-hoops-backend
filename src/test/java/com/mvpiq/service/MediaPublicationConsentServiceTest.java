@@ -11,6 +11,8 @@ import com.mvpiq.repositories.GuardianRelationshipRepository;
 import com.mvpiq.repositories.MediaAssetRepository;
 import com.mvpiq.repositories.UserRepository;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MediaPublicationConsentServiceTest {
+    private EntityManager entityManager;
     private MediaAssetRepository mediaRepository;
     private ConsentRecordRepository consentRepository;
     private GuardianRelationshipRepository guardianRepository;
@@ -29,11 +32,18 @@ class MediaPublicationConsentServiceTest {
 
     @BeforeEach
     void setUp() {
+        entityManager = mock(EntityManager.class);
+        Query lockQuery = mock(Query.class);
+        when(entityManager.createNativeQuery(contains("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE")))
+                .thenReturn(lockQuery);
+        when(lockQuery.setParameter(eq("mediaId"), any())).thenReturn(lockQuery);
+        when(lockQuery.getSingleResult()).thenReturn(UUID.randomUUID());
         mediaRepository = mock(MediaAssetRepository.class);
         consentRepository = mock(ConsentRecordRepository.class);
         guardianRepository = mock(GuardianRelationshipRepository.class);
         userRepository = mock(UserRepository.class);
         service = new MediaPublicationConsentService();
+        service.entityManager = entityManager;
         service.mediaRepository = mediaRepository;
         service.consentRepository = consentRepository;
         service.guardianRepository = guardianRepository;
@@ -61,6 +71,25 @@ class MediaPublicationConsentServiceTest {
         assertSame(owner, result.getEventBy());
         assertEquals("PUBLIC", media.getVisibility());
         verify(consentRepository).persist(result);
+    }
+
+    @Test
+    void grantLocksMediaBeforeReadingExistingConsentLedger() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Player owner = activePlayer(ownerId, LocalDate.now().minusYears(25));
+        when(mediaRepository.findById(mediaId)).thenReturn(privateAsset(mediaId, ownerId));
+        when(userRepository.findById(ownerId)).thenReturn(owner);
+        when(consentRepository.findLatestForEvidence(ownerId, "MEDIA_PUBLICATION", "media-asset:" + mediaId))
+                .thenReturn(null);
+
+        service.grant(mediaId, ownerId, "media-publication-v1", null);
+
+        org.mockito.InOrder order = inOrder(entityManager, mediaRepository, consentRepository);
+        order.verify(entityManager).createNativeQuery(contains("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE"));
+        order.verify(mediaRepository).findById(mediaId);
+        order.verify(consentRepository).findLatestForEvidence(ownerId, "MEDIA_PUBLICATION", "media-asset:" + mediaId);
+        order.verify(consentRepository).persist(any(ConsentRecord.class));
     }
 
     @Test
