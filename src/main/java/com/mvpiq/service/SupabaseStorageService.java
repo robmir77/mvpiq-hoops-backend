@@ -160,6 +160,48 @@ public class SupabaseStorageService {
         }
     }
 
+    /** A private object must not be retrievable without an authenticated Storage request. */
+    public void verifyAnonymousObjectAccessDenied(String path, String targetBucket) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
+                    .timeout(Duration.ofSeconds(10))
+                    .GET().build();
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 401 && response.statusCode() != 403 && response.statusCode() != 404) {
+                throw new IllegalStateException("Private Storage object is unexpectedly accessible without authorization: HTTP "
+                        + response.statusCode());
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Anonymous Storage access verification was interrupted.", exception);
+        } catch (Exception exception) {
+            if (exception instanceof IllegalStateException illegal) throw illegal;
+            throw new IllegalStateException("Unable to verify anonymous Storage access.", exception);
+        }
+    }
+
+    /** Confirms cleanup through the Storage API, never by deleting Storage metadata in SQL. */
+    public void verifyObjectNotFound(String path, String targetBucket) {
+        try {
+            HttpRequest request = authorizedRequest(
+                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path)
+                    .timeout(Duration.ofSeconds(10)).GET().build();
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 404) {
+                throw new IllegalStateException("Storage object cleanup was not confirmed: HTTP " + response.statusCode());
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Storage cleanup verification was interrupted.", exception);
+        } catch (Exception exception) {
+            if (exception instanceof IllegalStateException illegal) throw illegal;
+            throw new IllegalStateException("Unable to verify Storage object cleanup.", exception);
+        }
+    }
+
     public String uploadProfileImage(File file, String path, String contentType) {
         try {
             HttpClient client = HttpClient.newHttpClient();
