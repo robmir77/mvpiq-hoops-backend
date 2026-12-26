@@ -24,21 +24,54 @@ public class AccountErasureService {
      * rejected by UserRoleIdentityAugmentor on their next request.
      */
     public record ErasureReviewItem(UUID requestId, UUID userId, String reasonCode,
-                                    String requestedAt, int attempts, boolean legalHold) {}
+                                    String requestedAt, int attempts, boolean legalHold,
+                                    boolean manualReviewRequired) {}
 
     @Transactional
     public List<ErasureReviewItem> listReviewRequired() {
         List<?> rows = entityManager.createNativeQuery(
-                "SELECT id, user_id, review_reason_code, requested_at::text, attempt_count, legal_hold " +
+                "SELECT id, user_id, review_reason_code, requested_at::text, attempt_count, legal_hold, manual_review_required " +
                 "FROM data_erasure_requests WHERE status = 'REVIEW_REQUIRED' ORDER BY requested_at")
                 .getResultList();
         List<ErasureReviewItem> result = new ArrayList<>();
         for (Object raw : rows) {
             Object[] row = (Object[]) raw;
             result.add(new ErasureReviewItem((UUID) row[0], (UUID) row[1], (String) row[2],
-                    (String) row[3], ((Number) row[4]).intValue(), Boolean.TRUE.equals(row[5])));
+                    (String) row[3], ((Number) row[4]).intValue(), Boolean.TRUE.equals(row[5]), Boolean.TRUE.equals(row[6])));
         }
         return result;
+    }
+
+    @Transactional
+    public void retryDeadLetterStorage(UUID requestId, UUID adminUserId) {
+        if (requestId == null || adminUserId == null) {
+            throw new jakarta.ws.rs.BadRequestException("Request and administrator are required.");
+        }
+        long admins = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
+                "JOIN users u ON u.id = ur.user_id WHERE ur.user_id = :adminId " +
+                "AND upper(r.code) = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL")
+                .setParameter("adminId", adminUserId).getSingleResult()).longValue();
+        if (admins == 0) throw new ForbiddenException("An active administrator is required.");
+
+        Object[] request = (Object[]) entityManager.createNativeQuery(
+                "SELECT status, legal_hold, manual_review_required FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                .setParameter("id", requestId).getSingleResult();
+        if (!"REVIEW_REQUIRED".equals(request[0]) || Boolean.TRUE.equals(request[1])) {
+            throw new jakarta.ws.rs.WebApplicationException("Request is not eligible for Storage retry.", 409);
+        }
+        int reset = entityManager.createNativeQuery(
+                "UPDATE storage_deletion_outbox SET status = 'RETRY', attempt_count = 0, " +
+                "next_attempt_at = now(), locked_at = NULL, last_error_code = NULL, updated_at = now() " +
+                "WHERE erasure_request_id = :id AND status = 'DEAD_LETTER'")
+                .setParameter("id", requestId).executeUpdate();
+        if (reset == 0) throw new jakarta.ws.rs.WebApplicationException("No dead-letter Storage task exists.", 409);
+
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests SET status = 'PROCESSING', next_attempt_at = now(), " +
+                "review_reason_code = CASE WHEN manual_review_required THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE NULL END, " +
+                "updated_at = now() WHERE id = :id")
+                .setParameter("id", requestId).executeUpdate();
     }
 
     @Transactional
@@ -55,10 +88,10 @@ public class AccountErasureService {
         if (admins == 0) throw new ForbiddenException("An active administrator is required.");
 
         Object[] request = (Object[]) entityManager.createNativeQuery(
-                "SELECT status, legal_hold, user_id FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                "SELECT status, legal_hold, user_id, manual_review_required FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                 .setParameter("id", requestId).getSingleResult();
-        if (!"REVIEW_REQUIRED".equals(request[0])) {
-            throw new jakarta.ws.rs.WebApplicationException("Erasure request is not awaiting review.", 409);
+        if (!"REVIEW_REQUIRED".equals(request[0]) || !Boolean.TRUE.equals(request[3])) {
+            throw new jakarta.ws.rs.WebApplicationException("Erasure request is not awaiting manual data review.", 409);
         }
         UUID targetUserId = (UUID) request[2];
         long activeHolds = ((Number) entityManager.createNativeQuery(
