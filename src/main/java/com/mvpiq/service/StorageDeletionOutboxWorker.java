@@ -36,7 +36,16 @@ public class StorageDeletionOutboxWorker {
             }
         }
 
-        private String safeErrorCode(RuntimeException failure) {
+        // Dead letters remain durable and visible; emit an operational alert without
+        // logging object paths, owner IDs, signed URLs or provider response bodies.
+        long deadLetters = outbox.countDeadLetters();
+        if (deadLetters > 0 && deadLetters != lastReportedDeadLetterCount) {
+            LOG.errorf("Storage deletion outbox has %d dead-letter task(s); operator reconciliation is required", deadLetters);
+        }
+        lastReportedDeadLetterCount = deadLetters;
+    }
+
+    private String safeErrorCode(RuntimeException failure) {
         Throwable current = failure;
         while (current != null) {
             String message = current.getMessage();
@@ -53,14 +62,5 @@ public class StorageDeletionOutboxWorker {
             current = current.getCause();
         }
         return failure.getClass().getSimpleName();
-    }
-
-    // Dead letters remain durable and visible; emit an operational alert without
-        // logging object paths, owner IDs, signed URLs or provider response bodies.
-        long deadLetters = outbox.countDeadLetters();
-        if (deadLetters > 0 && deadLetters != lastReportedDeadLetterCount) {
-            LOG.errorf("Storage deletion outbox has %d dead-letter task(s); operator reconciliation is required", deadLetters);
-        }
-        lastReportedDeadLetterCount = deadLetters;
     }
 }
