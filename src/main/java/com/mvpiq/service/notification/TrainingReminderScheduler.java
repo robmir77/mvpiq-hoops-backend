@@ -77,7 +77,7 @@ public class TrainingReminderScheduler {
 
     private void dispatchDueSessionReminders(OffsetDateTime now) {
         List<AiTrainingScheduledSession> due = scheduledSessionRepository.findDueBetween(
-                now.minusMinutes(2), now.plusNanos(1));
+                now.minusMinutes(5), now.plusNanos(1));
         for (AiTrainingScheduledSession session : due) {
             try {
                 TrainingProgram program = session.getTrainingProgram();
