@@ -154,7 +154,7 @@ public class AccountErasureProcessor {
         entityManager.createNativeQuery(
                 "UPDATE users SET username = 'deleted_' || replace(id::text, '-', ''), " +
                 "email = 'deleted+' || id::text || '@invalid.mvpiq', password_hash = NULL, " +
-                "display_name = 'Deleted account', avatar_url = NULL, verified = FALSE, verified_by = NULL, " +
+                "display_name = 'Deleted account', verified = FALSE, verified_by = NULL, " +
                 "verified_at = NULL, public_profile = FALSE, bio = NULL, " +
                 "avatar_url = CASE WHEN COALESCE(avatar_url, '') = '' THEN NULL ELSE avatar_url END, " +
                 "deleted_at = COALESCE(deleted_at, now()), " +
