@@ -63,7 +63,10 @@ public class DataRetentionHoldService {
                 "(SELECT COUNT(*) FROM storage_deletion_outbox o " +
                 "JOIN team_match_reports mr ON (o.idempotency_key = 'MATCH_REPORT:' || CAST(mr.id AS text) OR (o.source_type = 'TEAM_MATCH_REPORT_ATTACHMENT' AND o.source_id = mr.id)) " +
                 "WHERE (mr.created_by = :userId OR mr.submitted_by = :userId OR mr.confirmed_by = :userId) " +
-                "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER','COMPLETED'))")
+                "AND ((o.idempotency_key = 'MATCH_REPORT:' || CAST(mr.id AS text) " +
+                "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER','COMPLETED')) " +
+                "OR (o.source_type = 'TEAM_MATCH_REPORT_ATTACHMENT' " +
+                "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))))")
                 .setParameter("userId", userId).getSingleResult()).longValue();
         if (destructiveStorageWork > 0) {
             throw new jakarta.ws.rs.WebApplicationException(
