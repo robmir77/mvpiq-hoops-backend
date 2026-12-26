@@ -105,6 +105,33 @@ public class AccountErasureProcessor {
                 "AND COALESCE(h.thumbnail_url, '') <> ''",
                 "player_cv_highlights", "thumbnail_url", "CV_THUMBNAIL", "CV_HIGHLIGHT_THUMBNAIL");
 
+        // Legacy media rows may store a Supabase object URL without the newer
+        // storage_bucket/storage_path coordinates. Parse and enqueue those exact
+        // objects before clearing metadata; unknown external/CDN URLs remain for
+        // manual review and are never deleted through the Supabase provider.
+        List<?> legacyMediaUrlRows = entityManager.createNativeQuery(
+                "SELECT id, storage_url FROM media_assets WHERE owner_id = :userId " +
+                "AND (storage_path IS NULL OR length(trim(storage_path)) = 0) " +
+                "AND COALESCE(storage_url, '') <> ''")
+                .setParameter("userId", userId).getResultList();
+        for (Object raw : legacyMediaUrlRows) {
+            Object[] row = (Object[]) raw;
+            UUID mediaId = (UUID) row[0];
+            String storageUrl = (String) row[1];
+            Optional<StorageObjectLocation> location = storageService.parseStorageObjectLocation(storageUrl);
+            if (location.isPresent()) {
+                StorageObjectLocation object = location.get();
+                deletionOutbox.enqueueErasureObjectDeletion(requestId, userId,
+                        "ERASURE:" + requestId + ":MEDIA:" + mediaId,
+                        "MEDIA_ASSET", mediaId, object.bucket(), object.objectPath());
+                entityManager.createNativeQuery(
+                        "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
+                        "visibility = 'PRIVATE', storage_url = '', storage_path = NULL, external_url = NULL " +
+                        "WHERE id = :id")
+                        .setParameter("id", mediaId).executeUpdate();
+            }
+        }
+
         // Resolve and enqueue Supabase media-asset thumbnail derivatives before
         // clearing their references. External URLs are detached; unknown
         // Storage URLs remain for manual review instead of being orphaned.
