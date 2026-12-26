@@ -283,6 +283,34 @@ class PlayerCvServiceTest {
     }
 
     @Test
+    void publicCvShareLinkDoesNotExpireByDefault() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        Player player = new Player();
+        player.setId(playerId);
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
+                .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now().minusYears(5)).build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+        service.cvTokenValidityDays = 0;
+
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of());
+
+        PlayerCvDTO result = service.getPublicCv(token);
+
+        assertNotNull(result);
+        assertTrue(result.getHighlights().isEmpty());
+    }
+
+    @Test
     void rejectsExpiredPublicCvShareTokens() {
         UUID token = UUID.randomUUID();
         PlayerCv expired = PlayerCv.builder()
