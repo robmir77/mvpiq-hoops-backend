@@ -110,7 +110,7 @@ class AccountErasureServiceTest {
         Object[] row = new Object[]{requestId, targetUserId, "SHARED_OR_LEGAL_RECORDS_RETAINED",
                 "2026-12-26T10:00:00Z", 2, false, true, 3L, 7L, 4L, 1L};
         when(entityManager.createNativeQuery(contains("AS unresolved_assets"))).thenReturn(listQuery);
-        when(listQuery.getResultList()).thenReturn(java.util.List.of(row));
+        when(listQuery.getResultList()).thenReturn(java.util.Collections.singletonList(row));
 
         java.util.List<AccountErasureService.ErasureReviewItem> result = service.listReviewRequired();
 
