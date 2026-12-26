@@ -28,8 +28,12 @@ public class AccountErasureResource {
         UUID userId = security.getCurrentUserId();
         if (userId == null) throw new NotAuthorizedException("Authenticated account is required");
         UUID requestId = erasure.requestOwnAccountErasure(userId);
+        String status = erasure.getRequestStatus(requestId);
+        String message = "COMPLETED".equals(status)
+                ? "The account erasure request has already been completed."
+                : "Account access has been suspended; erasure processing is queued or awaiting review.";
         return Response.accepted(new ErasureRequestResponse(
-                requestId, "PENDING", "Account access has been suspended; erasure processing has been queued."))
+                requestId, status, message))
                 .build();
     }
 }
