@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 
 @ApplicationScoped
 public class SupabaseStorageService {
@@ -146,12 +148,15 @@ public class SupabaseStorageService {
 
 
     void hardenVideoBucketsAtStartup(@Observes StartupEvent event) {
-        try {
-            secureVideoBuckets(privateVideosBucket);
-        } catch (RuntimeException exception) {
-            // Fail closed: uploads also re-run the check and will be rejected if Storage is unavailable.
-            LOG.error("Video Storage hardening could not be verified at startup; video uploads remain blocked.", exception);
-        }
+        // Do not block Quarkus readiness on an external Storage API call.
+        // Uploads independently repeat and require the full verification synchronously.
+        CompletableFuture.runAsync(() -> {
+            try {
+                secureVideoBuckets(privateVideosBucket);
+            } catch (RuntimeException exception) {
+                LOG.error("Video Storage hardening could not be verified at startup; video uploads remain blocked.", exception);
+            }
+        });
     }
 
     /**
@@ -167,9 +172,9 @@ public class SupabaseStorageService {
 
     private void secureVideoBucket(String targetBucket) {
         try {
-            HttpClient client = HttpClient.newHttpClient();
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
             String bucketUrl = supabaseUrl + "/storage/v1/bucket/" + targetBucket;
-            HttpRequest lookup = authorizedRequest(bucketUrl).GET().build();
+            HttpRequest lookup = authorizedRequest(bucketUrl).timeout(Duration.ofSeconds(10)).GET().build();
             HttpResponse<String> found = client.send(lookup, HttpResponse.BodyHandlers.ofString());
             if (found.statusCode() != 200) {
                 throw new IllegalStateException("Unable to inspect video bucket " + targetBucket
@@ -182,6 +187,7 @@ public class SupabaseStorageService {
                             "video/mp4", "video/quicktime", "video/webm", "video/x-msvideo")));
             HttpRequest update = authorizedRequest(bucketUrl)
                     .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(10))
                     .PUT(HttpRequest.BodyPublishers.ofString(body)).build();
             HttpResponse<String> updated = client.send(update, HttpResponse.BodyHandlers.ofString());
             if (updated.statusCode() != 200) {
