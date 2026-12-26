@@ -131,6 +131,31 @@ class AiTrainingResourceTest {
     }
 
     @Test
+    void rejectsDuplicateTrainingDaysForWeeklySchedule() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        AiTrainingService service = mock(AiTrainingService.class);
+        AiTrainingResource resource = new AiTrainingResource();
+        resource.securityService = security;
+        resource.aiTrainingService = service;
+        when(security.getCurrentUserId()).thenReturn(UUID.randomUUID());
+
+        TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
+                .goal("Improve shooting")
+                .skillFocus("SHOOTING")
+                .skillLevel("INTERMEDIATE")
+                .sessionsPerWeek(3)
+                .trainingDaysOfWeek(java.util.List.of(1, 1, 3))
+                .preferredTrainingTime("18:30")
+                .timeZoneId("Europe/Rome")
+                .sessionDurationMinutes(60)
+                .weeks(4)
+                .build();
+
+        assertThrows(BadRequestException.class, () -> resource.generateTrainingProgram(request));
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void rejectsUnsupportedBasketballSkillFocus() {
         RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
         AiTrainingService service = mock(AiTrainingService.class);
