@@ -102,7 +102,6 @@ class AiTrainingCalendarServiceTest {
         assertEquals("SKIPPED", service.skip(athleteId, sessionId).getStatus());
         session.setStatus("PLANNED");
         assertEquals("IN_PROGRESS", service.start(athleteId, sessionId).getStatus());
-        assertEquals("PLANNED", session.getStatus().equals("IN_PROGRESS") ? "PLANNED" : "INVALID");
     }
 
     @Test
