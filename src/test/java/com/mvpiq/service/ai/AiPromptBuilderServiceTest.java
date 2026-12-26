@@ -2,6 +2,7 @@ package com.mvpiq.service.ai;
 
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.Exercise;
+import com.mvpiq.model.AiTrainingScheduledSession;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.PositionMetadata;
 import com.mvpiq.repositories.ExerciseRepository;
@@ -14,6 +15,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class AiPromptBuilderServiceTest {
+
+    @Test
+    void adaptsThePlanUsingRecentCompletedSessionFeedback() {
+        ExerciseRepository exercises = mock(ExerciseRepository.class);
+        Exercise shooting = Exercise.builder().id(UUID.randomUUID()).title("Tiro piazzato").category("SHOOTING").build();
+        when(exercises.findPublicExercises()).thenReturn(List.of(shooting));
+        AiTrainingScheduledSession recent = AiTrainingScheduledSession.builder()
+                .title("Tiro e meccanica")
+                .actualDurationMinutes(35)
+                .perceivedEffort((short) 8)
+                .completedExerciseIds(List.of("exercise-1"))
+                .athleteNotes("Molto faticoso, mantenere la qualità del gesto")
+                .build();
+        AiPromptBuilderService service = new AiPromptBuilderService();
+        service.exerciseRepository = exercises;
+        TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
+                .goal("Migliorare il tiro").skillFocus("SHOOTING")
+                .sessionsPerWeek(1).trainingDaysOfWeek(List.of(2))
+                .preferredTrainingTime("18:00").timeZoneId("Europe/Rome")
+                .sessionDurationMinutes(45).weeks(1).build();
+
+        String prompt = service.buildPrompt(request, new Player(), null, List.of(recent));
+
+        assertTrue(prompt.contains("Recent training feedback"));
+        assertTrue(prompt.contains("perceived effort: 8"));
+        assertTrue(prompt.contains("completed minutes: 35"));
+        assertTrue(prompt.contains("Molto faticoso"));
+        assertTrue(prompt.contains("reduce volume or complexity"));
+        assertTrue(prompt.contains("Do not infer injuries"));
+    }
+
     @Test
     void includesOnlyExercisesReturnedByThePublicCatalog() {
         ExerciseRepository exercises = mock(ExerciseRepository.class);
