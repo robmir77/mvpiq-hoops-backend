@@ -2,6 +2,7 @@ package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
+import com.mvpiq.dto.ai.AiTrainingSessionUpdateDTO;
 import com.mvpiq.dto.ai.TrainingProgramDTO;
 import com.mvpiq.enums.GenerationStatus;
 import com.mvpiq.model.AiTrainingScheduledSession;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -82,6 +84,70 @@ class AiTrainingCalendarServiceTest {
         service.materialize(program);
 
         verify(repository, never()).persist(any(AiTrainingScheduledSession.class));
+    }
+
+
+    @Test
+    void allowsOnlyPlannedSessionsToBeSkippedAndStarted() {
+        UUID athleteId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(User.builder().id(athleteId).build())
+                .status("PLANNED").rescheduleCount(0).build();
+        AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
+        when(repository.findOwned(sessionId, athleteId)).thenReturn(java.util.Optional.of(session));
+        AiTrainingCalendarService service = new AiTrainingCalendarService();
+        service.sessions = repository;
+
+        assertEquals("SKIPPED", service.skip(athleteId, sessionId).getStatus());
+        session.setStatus("PLANNED");
+        assertEquals("IN_PROGRESS", service.start(athleteId, sessionId).getStatus());
+        assertEquals("PLANNED", session.getStatus().equals("IN_PROGRESS") ? "PLANNED" : "INVALID");
+    }
+
+    @Test
+    void reschedulesWithTheOffsetForTheSelectedIanaTimezone() {
+        UUID athleteId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(User.builder().id(athleteId).build())
+                .status("PLANNED").rescheduleCount(0).build();
+        AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
+        when(repository.findOwned(sessionId, athleteId)).thenReturn(java.util.Optional.of(session));
+        AiTrainingCalendarService service = new AiTrainingCalendarService();
+        service.sessions = repository;
+        OffsetDateTime requested = OffsetDateTime.now().plusDays(3).withOffsetSameInstant(java.time.ZoneOffset.UTC);
+
+        AiTrainingScheduledSession updated = service.reschedule(athleteId, sessionId, requested, "Europe/Rome");
+
+        assertEquals("Europe/Rome", updated.getTimeZoneId());
+        assertEquals(1, updated.getRescheduleCount());
+        assertEquals(ZoneId.of("Europe/Rome").getRules().getOffset(requested.toInstant()),
+                updated.getScheduledAt().getOffset());
+    }
+
+    @Test
+    void completesAnInProgressSessionWithValidatedFeedback() {
+        UUID athleteId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(User.builder().id(athleteId).build())
+                .status("IN_PROGRESS").build();
+        AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
+        when(repository.findOwned(sessionId, athleteId)).thenReturn(java.util.Optional.of(session));
+        AiTrainingCalendarService service = new AiTrainingCalendarService();
+        service.sessions = repository;
+        AiTrainingSessionUpdateDTO update = new AiTrainingSessionUpdateDTO();
+        update.setActualDurationMinutes(45);
+        update.setPerceivedEffort((short) 7);
+        update.setAthleteNotes("Buona qualità tecnica");
+
+        AiTrainingScheduledSession completed = service.complete(athleteId, sessionId, update);
+
+        assertEquals("COMPLETED", completed.getStatus());
+        assertEquals(45, completed.getActualDurationMinutes());
+        assertEquals(Short.valueOf((short) 7), completed.getPerceivedEffort());
+        assertEquals("Buona qualità tecnica", completed.getAthleteNotes());
     }
 
     private TrainingProgramDTO.TrainingWeekDTO week(int number) {
