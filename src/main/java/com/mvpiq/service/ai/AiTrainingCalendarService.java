@@ -28,6 +28,7 @@ public class AiTrainingCalendarService {
         if (program == null || !Boolean.TRUE.equals(program.getGeneratedByAi())
                 || program.getGenerationStatus() != com.mvpiq.enums.GenerationStatus.COMPLETED
                 || program.getOwner() == null || program.getId() == null || program.getProgramJson() == null) return;
+        if (sessions.countForProgram(program.getId()) > 0) return;
         TrainingGenerationRequestDTO schedule = objectMapper.convertValue(
                 program.getAiGenerationParameters(), TrainingGenerationRequestDTO.class);
         TrainingProgramDTO content = objectMapper.convertValue(program.getProgramJson(), TrainingProgramDTO.class);
