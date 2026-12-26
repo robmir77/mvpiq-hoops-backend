@@ -213,20 +213,34 @@ public class MediaService {
 
     private MediaAssetDTO toDto(MediaAsset m, UUID requesterId) {
         String resolvedUrl = m.getStorageUrl();
+        String resolvedThumbnailUrl = null;
         String bucketName = m.getStorageBucket() != null ? m.getStorageBucket() : "videos";
         boolean isPrivateBucket = privateVideosBucket.equals(bucketName);
+        boolean owner = requesterId != null && requesterId.equals(m.getOwnerId());
+        boolean consentedPublic = "PUBLIC".equalsIgnoreCase(m.getVisibility())
+                && publicationConsentService.hasActiveConsent(m);
+        boolean mayViewAsset = owner || consentedPublic;
         if ("SUPABASE".equalsIgnoreCase(m.getStorageProvider())) {
             // Legacy public-bucket URLs are never returned by the API.
             resolvedUrl = null;
-            boolean owner = requesterId != null && requesterId.equals(m.getOwnerId());
-            boolean consentedPublic = "PUBLIC".equalsIgnoreCase(m.getVisibility())
-                    && publicationConsentService.hasActiveConsent(m);
-            if (m.getStoragePath() != null && isPrivateBucket && (owner || consentedPublic)) {
+            if (m.getStoragePath() != null && isPrivateBucket && mayViewAsset) {
                 storageService.verifyPrivateVideoBucket(bucketName);
                 resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 60, bucketName);
             }
         }
 
+        // A thumbnail is part of the same private asset boundary as its original.
+        // Never leak a raw Supabase object URL to a guardian or other non-owner;
+        // authorized viewers receive a fresh short-lived URL instead.
+        if (mayViewAsset && m.getThumbnailUrl() != null && !m.getThumbnailUrl().isBlank()) {
+            var thumbnailLocation = storageService.parseStorageObjectLocation(m.getThumbnailUrl());
+            if (thumbnailLocation.isPresent()) {
+                resolvedThumbnailUrl = storageService.createSignedVideoUrl(
+                        thumbnailLocation.get().objectPath(), 60, thumbnailLocation.get().bucket());
+            } else if (!m.getThumbnailUrl().toLowerCase(java.util.Locale.ROOT).contains("/storage/v1/object/")) {
+                resolvedThumbnailUrl = m.getThumbnailUrl();
+            }
+        }
 
         return MediaAssetDTO.builder()
                 .id(m.getId())
@@ -234,7 +248,7 @@ public class MediaService {
                 .description(m.getDescription())
                 .mediaType(m.getMediaType())
                 .storageUrl(resolvedUrl)
-                .thumbnailUrl(m.getThumbnailUrl())
+                .thumbnailUrl(resolvedThumbnailUrl)
                 .durationSeconds(m.getDurationSeconds())
                 .width(m.getWidth())
                 .height(m.getHeight())
