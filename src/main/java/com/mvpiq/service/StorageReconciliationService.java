@@ -26,6 +26,7 @@ public class StorageReconciliationService {
         if (missingCheckSupported) {
             missing.addAll(references);
             missing.removeAll(objects);
+            missing.removeAll(loadPendingDeletionPaths(bucket));
         }
 
         for (String path : unreferenced) upsert(bucket, path, "UNREFERENCED_OBJECT");
@@ -57,7 +58,6 @@ public class StorageReconciliationService {
 
     private Set<String> loadKnownPaths(String bucket, String reportsBucket,
                                        String videosBucket, String privateVideosBucket) {
-        String urlPrefix = "'/storage/v1/object/(public/|sign/)?' || :bucket || '/'";
         String sql =
                 "SELECT storage_path FROM media_assets WHERE COALESCE(storage_bucket, 'videos') = :bucket " +
                 "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' " +
@@ -77,8 +77,6 @@ public class StorageReconciliationService {
                 "FROM media_assets WHERE storage_url ~* ('/storage/v1/object/(public/|sign/)?' || :bucket || '/') " +
                 "UNION SELECT object_path FROM storage_deletion_outbox WHERE bucket = :bucket " +
                 "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')";
-        @SuppressWarnings("unused")
-        String ignored = urlPrefix;
         List<?> rows = entityManager.createNativeQuery(sql)
                 .setParameter("bucket", bucket)
                 .setParameter("reportsBucket", reportsBucket)
@@ -89,6 +87,16 @@ public class StorageReconciliationService {
         for (Object row : rows) {
             if (row instanceof String path && !path.isBlank() && !path.contains("..")) paths.add(path);
         }
+        return paths;
+    }
+
+    private Set<String> loadPendingDeletionPaths(String bucket) {
+        List<?> rows = entityManager.createNativeQuery(
+                "SELECT object_path FROM storage_deletion_outbox WHERE bucket = :bucket " +
+                "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')")
+                .setParameter("bucket", bucket).getResultList();
+        Set<String> paths = new HashSet<>();
+        for (Object row : rows) if (row instanceof String path && !path.isBlank()) paths.add(path);
         return paths;
     }
 

@@ -40,17 +40,21 @@ public class AccountErasureService {
         if (!"REVIEW_REQUIRED".equals(request[0])) {
             throw new jakarta.ws.rs.WebApplicationException("Erasure request is not awaiting review.", 409);
         }
-        if (Boolean.TRUE.equals(request[1])) {
+        UUID targetUserId = (UUID) request[2];
+        long activeHolds = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
+                "AND (expires_at IS NULL OR expires_at > now())")
+                .setParameter("userId", targetUserId).getSingleResult()).longValue();
+        if (Boolean.TRUE.equals(request[1]) || activeHolds > 0) {
             throw new ForbiddenException("A legal hold must be formally lifted before completing erasure.");
         }
-        UUID targetUserId = (UUID) request[2];
         long unresolvedAssets = ((Number) entityManager.createNativeQuery(
                 "SELECT " +
                 "(SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId) + " +
                 "(SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> '') + " +
                 "(SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> '') + " +
                 "(SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
-                "WHERE ts.player_id = :userId AND se.video_clip_path IS NOT NULL)")
+                "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL)")
                 .setParameter("userId", targetUserId).getSingleResult()).longValue();
         if (unresolvedAssets > 0) {
             throw new jakarta.ws.rs.WebApplicationException(

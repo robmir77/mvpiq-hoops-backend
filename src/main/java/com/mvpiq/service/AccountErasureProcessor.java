@@ -24,7 +24,9 @@ public class AccountErasureProcessor {
             return;
         }
         UUID userId = (UUID) request[0];
-        boolean legalHold = Boolean.TRUE.equals(request[1]);
+        boolean legalHold = Boolean.TRUE.equals(request[1]) || count(
+                "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
+                "AND (expires_at IS NULL OR expires_at > now())", userId) > 0;
 
         if (legalHold) {
             entityManager.createNativeQuery(
@@ -156,7 +158,9 @@ public class AccountErasureProcessor {
                 .setParameter("userId", userId).executeUpdate();
         entityManager.createNativeQuery("UPDATE event_locations SET created_by = NULL WHERE created_by = :userId")
                 .setParameter("userId", userId).executeUpdate();
-        entityManager.createNativeQuery("UPDATE messages SET sender_id = NULL WHERE sender_id = :userId")
+        entityManager.createNativeQuery(
+                "UPDATE messages SET content = NULL, deleted_at = COALESCE(deleted_at, now()) " +
+                "WHERE sender_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
         entityManager.createNativeQuery("UPDATE users SET verified_by = NULL WHERE verified_by = :userId")
                 .setParameter("userId", userId).executeUpdate();

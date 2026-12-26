@@ -7,6 +7,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import java.util.List;
 import java.util.Set;
+import java.util.LinkedHashSet;
 
 @ApplicationScoped
 public class StorageReconciliationWorker {
@@ -29,7 +30,7 @@ public class StorageReconciliationWorker {
     @Scheduled(cron = "0 30 4 ? * SUN", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void reconcileStorageAndDatabase() {
         if (!enabled) return;
-        Set<String> buckets = Set.of(videosBucket, privateVideosBucket, reportsBucket, profileImagesBucket);
+        Set<String> buckets = new LinkedHashSet<>(List.of(videosBucket, privateVideosBucket, reportsBucket, profileImagesBucket));
         for (String bucket : buckets) {
             try {
                 List<String> objects = storage.listBucketObjects(bucket);
