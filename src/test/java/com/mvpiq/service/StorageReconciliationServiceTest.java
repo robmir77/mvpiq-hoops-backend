@@ -31,7 +31,8 @@ class StorageReconciliationServiceTest {
         when(knownPaths.getResultList()).thenReturn(List.of());
         when(pendingPaths.getResultList()).thenReturn(List.of());
         when(upsertFinding.executeUpdate()).thenReturn(1);
-        when(existingFindings.getResultList()).thenReturn(List.of());
+        when(existingFindings.getResultList()).thenReturn(List.of(new Object[]{
+                java.util.UUID.randomUUID(), "orphan/avatar.png", "UNREFERENCED_OBJECT"}));
 
         StorageReconciliationService service = new StorageReconciliationService();
         service.entityManager = entityManager;
@@ -40,7 +41,7 @@ class StorageReconciliationServiceTest {
                 "profile-images", List.of("orphan/avatar.png"),
                 "match-reports", "videos", "private-videos");
 
-        assertEquals(0, openFindings);
+        assertEquals(1, openFindings);
         verify(upsertFinding).executeUpdate();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
