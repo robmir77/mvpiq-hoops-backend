@@ -22,6 +22,45 @@ public class AccountErasureService {
      * rejected by UserRoleIdentityAugmentor on their next request.
      */
     @Transactional
+    public void completeManualReview(UUID requestId, UUID adminUserId, String reviewNotes) {
+        if (requestId == null || adminUserId == null || reviewNotes == null
+                || reviewNotes.isBlank() || reviewNotes.trim().length() > 500) {
+            throw new jakarta.ws.rs.BadRequestException("A request ID and concise review reason are required.");
+        }
+        long admins = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
+                "JOIN users u ON u.id = ur.user_id WHERE ur.user_id = :adminId " +
+                "AND upper(r.code) = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL")
+                .setParameter("adminId", adminUserId).getSingleResult()).longValue();
+        if (admins == 0) throw new ForbiddenException("An active administrator is required.");
+
+        Object[] request = (Object[]) entityManager.createNativeQuery(
+                "SELECT status, legal_hold FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                .setParameter("id", requestId).getSingleResult();
+        if (!"REVIEW_REQUIRED".equals(request[0])) {
+            throw new jakarta.ws.rs.WebApplicationException("Erasure request is not awaiting review.", 409);
+        }
+        if (Boolean.TRUE.equals(request[1])) {
+            throw new ForbiddenException("A legal hold must be formally lifted before completing erasure.");
+        }
+        long outstanding = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM storage_deletion_outbox WHERE erasure_request_id = :id " +
+                "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')")
+                .setParameter("id", requestId).getSingleResult()).longValue();
+        if (outstanding > 0) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "Storage deletion work must be reconciled before review can be completed.", 409);
+        }
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests SET status = 'COMPLETED', completed_at = now(), " +
+                "reviewed_by_user_id = :adminId, reviewed_at = now(), review_notes = :notes, " +
+                "review_reason_code = NULL, updated_at = now() WHERE id = :id")
+                .setParameter("adminId", adminUserId)
+                .setParameter("notes", reviewNotes.trim())
+                .setParameter("id", requestId).executeUpdate();
+    }
+
+    @Transactional
     public UUID requestOwnAccountErasure(UUID userId) {
         if (userId == null) throw new ForbiddenException("Authenticated account is required");
         User user = users.findById(userId);

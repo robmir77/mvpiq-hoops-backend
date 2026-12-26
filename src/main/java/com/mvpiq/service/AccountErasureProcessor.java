@@ -34,6 +34,22 @@ public class AccountErasureProcessor {
             return;
         }
 
+        // Revoke any still-active media publication grants by appending an
+        // immutable ledger event before media ownership/path metadata is scrubbed.
+        entityManager.createNativeQuery(
+                "INSERT INTO consent_records (id, subject_user_id, consent_type, policy_version, status, event_by, " +
+                "source, evidence_reference, occurred_at, created_at) " +
+                "SELECT gen_random_uuid(), m.owner_id, latest.consent_type, latest.policy_version, 'REVOKED', " +
+                "m.owner_id, 'ACCOUNT_ERASURE', latest.evidence_reference, now(), now() " +
+                "FROM media_assets m CROSS JOIN LATERAL (" +
+                " SELECT c.consent_type, c.policy_version, c.status, c.evidence_reference " +
+                " FROM consent_records c WHERE c.subject_user_id = m.owner_id " +
+                " AND c.consent_type = 'MEDIA_PUBLICATION' " +
+                " AND c.evidence_reference = 'media-asset:' || m.id::text " +
+                " ORDER BY c.occurred_at DESC, c.created_at DESC, c.id DESC LIMIT 1" +
+                ") latest WHERE m.owner_id = :userId AND latest.status = 'GRANTED'")
+                .setParameter("userId", userId).executeUpdate();
+
         // Queue object deletion before clearing any database reference. The
         // outbox row and metadata scrubbing are committed atomically.
         entityManager.createNativeQuery(

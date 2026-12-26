@@ -5,7 +5,10 @@ ALTER TABLE data_erasure_requests
     ADD COLUMN IF NOT EXISTS review_reason_code VARCHAR(80),
     ADD COLUMN IF NOT EXISTS pseudonym_id UUID,
     ADD COLUMN IF NOT EXISTS tombstoned_at TIMESTAMPTZ,
-    ADD COLUMN IF NOT EXISTS inventory_completed_at TIMESTAMPTZ;
+    ADD COLUMN IF NOT EXISTS inventory_completed_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS reviewed_by_user_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS review_notes VARCHAR(500);
 
 ALTER TABLE data_erasure_requests
     DROP CONSTRAINT IF EXISTS ck_data_erasure_request_status;
@@ -104,6 +107,11 @@ BEGIN
               FROM data_retention_holds h
               WHERE h.user_id = l.subject_user_id
                 AND (h.expires_at IS NULL OR h.expires_at > p_as_of)
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM data_erasure_requests er
+              WHERE er.user_id = l.subject_user_id AND er.legal_hold = TRUE
           )
         GROUP BY l.subject_user_id, l.consent_type, l.evidence_reference,
                  l.policy_version, l.source, l.occurred_at
