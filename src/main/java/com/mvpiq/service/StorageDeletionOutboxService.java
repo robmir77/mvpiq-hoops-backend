@@ -141,6 +141,21 @@ public class StorageDeletionOutboxService {
         item.completedAt = OffsetDateTime.now();
         item.lockedAt = null;
         item.lastErrorCode = null;
+        // A completed task no longer needs the original Storage path or ownership
+        // metadata. Keep a one-way digest for operational correlation only.
+        item.objectPath = "deleted:sha256:" + sha256(item.objectPath);
+        item.ownerUserId = null;
+        item.sourceId = null;
+    }
+
+    private String sha256(String value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable.", impossible);
+        }
     }
 
     @Transactional
