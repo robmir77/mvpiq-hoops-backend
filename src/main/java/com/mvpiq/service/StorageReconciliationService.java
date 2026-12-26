@@ -1,0 +1,109 @@
+package com.mvpiq.service;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+@ApplicationScoped
+public class StorageReconciliationService {
+    @Inject EntityManager entityManager;
+
+    @Transactional
+    public int recordBucketInventory(String bucket, List<String> listedObjects,
+                                     String reportsBucket, String videosBucket,
+                                     String privateVideosBucket) {
+        Set<String> objects = new HashSet<>(listedObjects);
+        Set<String> references = loadKnownPaths(bucket, reportsBucket, videosBucket, privateVideosBucket);
+        boolean missingCheckSupported = !bucket.equals(videosBucket) && !bucket.equals(privateVideosBucket);
+        Set<String> unreferenced = new HashSet<>(objects);
+        unreferenced.removeAll(references);
+        Set<String> missing = new HashSet<>();
+        if (missingCheckSupported) {
+            missing.addAll(references);
+            missing.removeAll(objects);
+        }
+
+        for (String path : unreferenced) upsert(bucket, path, "UNREFERENCED_OBJECT");
+        for (String path : missing) upsert(bucket, path, "MISSING_OBJECT");
+
+        List<?> existing = entityManager.createNativeQuery(
+                "SELECT id, object_path, finding_type FROM storage_reconciliation_findings " +
+                "WHERE bucket = :bucket AND status = 'REVIEW_REQUIRED'")
+                .setParameter("bucket", bucket).getResultList();
+        int open = 0;
+        for (Object raw : existing) {
+            Object[] row = (Object[]) raw;
+            UUID id = (UUID) row[0];
+            String path = (String) row[1];
+            String type = (String) row[2];
+            boolean stillOpen = "UNREFERENCED_OBJECT".equals(type)
+                    ? unreferenced.contains(path)
+                    : missingCheckSupported && missing.contains(path);
+            if (stillOpen) {
+                open++;
+            } else {
+                entityManager.createNativeQuery(
+                        "UPDATE storage_reconciliation_findings SET status = 'RESOLVED', resolved_at = now() WHERE id = :id")
+                        .setParameter("id", id).executeUpdate();
+            }
+        }
+        return open;
+    }
+
+    private Set<String> loadKnownPaths(String bucket, String reportsBucket,
+                                       String videosBucket, String privateVideosBucket) {
+        String urlPrefix = "'/storage/v1/object/(public/|sign/)?' || :bucket || '/'";
+        String sql =
+                "SELECT storage_path FROM media_assets WHERE COALESCE(storage_bucket, 'videos') = :bucket " +
+                "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' " +
+                "UNION SELECT official_report_path FROM team_match_reports WHERE :bucket = :reportsBucket " +
+                "AND official_report_path IS NOT NULL AND official_report_path !~* '^https?://' " +
+                "UNION SELECT video_clip_path FROM shot_events WHERE :bucket IN (:videosBucket, :privateVideosBucket) " +
+                "AND video_clip_path IS NOT NULL AND video_clip_path !~* '^https?://' " +
+                "UNION SELECT split_part(regexp_replace(avatar_url, '^.*?/storage/v1/object/(public/|sign/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM users WHERE avatar_url ~* ('/storage/v1/object/(public/|sign/)?' || :bucket || '/') " +
+                "UNION SELECT split_part(regexp_replace(logo_url, '^.*?/storage/v1/object/(public/|sign/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM teams WHERE logo_url ~* ('/storage/v1/object/(public/|sign/)?' || :bucket || '/') " +
+                "UNION SELECT split_part(regexp_replace(cert_doc_url, '^.*?/storage/v1/object/(public/|sign/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM creator_certifications WHERE cert_doc_url ~* ('/storage/v1/object/(public/|sign/)?' || :bucket || '/') " +
+                "UNION SELECT split_part(regexp_replace(thumbnail_url, '^.*?/storage/v1/object/(public/|sign/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM media_assets WHERE thumbnail_url ~* ('/storage/v1/object/(public/|sign/)?' || :bucket || '/') " +
+                "UNION SELECT split_part(regexp_replace(storage_url, '^.*?/storage/v1/object/(public/|sign/)?' || :bucket || '/', ''), '?', 1) " +
+                "FROM media_assets WHERE storage_url ~* ('/storage/v1/object/(public/|sign/)?' || :bucket || '/') " +
+                "UNION SELECT object_path FROM storage_deletion_outbox WHERE bucket = :bucket " +
+                "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')";
+        @SuppressWarnings("unused")
+        String ignored = urlPrefix;
+        List<?> rows = entityManager.createNativeQuery(sql)
+                .setParameter("bucket", bucket)
+                .setParameter("reportsBucket", reportsBucket)
+                .setParameter("videosBucket", videosBucket)
+                .setParameter("privateVideosBucket", privateVideosBucket)
+                .getResultList();
+        Set<String> paths = new HashSet<>();
+        for (Object row : rows) {
+            if (row instanceof String path && !path.isBlank() && !path.contains("..")) paths.add(path);
+        }
+        return paths;
+    }
+
+    private void upsert(String bucket, String path, String findingType) {
+        if (path == null || path.isBlank() || path.startsWith("/") || path.contains("..") || path.matches("(?i)^https?://.*")) return;
+        entityManager.createNativeQuery(
+                "INSERT INTO storage_reconciliation_findings " +
+                "(id, bucket, object_path, finding_type, status, first_seen_at, last_seen_at, occurrences) " +
+                "VALUES (gen_random_uuid(), :bucket, :path, :type, 'REVIEW_REQUIRED', now(), now(), 1) " +
+                "ON CONFLICT (bucket, object_path, finding_type) DO UPDATE SET " +
+                "status = 'REVIEW_REQUIRED', last_seen_at = now(), resolved_at = NULL, " +
+                "occurrences = storage_reconciliation_findings.occurrences + 1")
+                .setParameter("bucket", bucket)
+                .setParameter("path", path)
+                .setParameter("type", findingType)
+                .executeUpdate();
+    }
+}
