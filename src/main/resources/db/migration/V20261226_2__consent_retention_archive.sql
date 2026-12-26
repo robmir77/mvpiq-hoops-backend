@@ -60,7 +60,8 @@ LANGUAGE plpgsql
 AS $function$
 BEGIN
     IF TG_OP = 'DELETE'
-       AND current_setting('app.consent_retention_job', true) = 'on' THEN
+       AND current_setting('app.consent_retention_job', true) = 'on'
+       AND current_user <> session_user THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION 'consent_records is append-only; insert a new event instead';
@@ -80,8 +81,8 @@ DECLARE
     candidate RECORD;
     archived_groups INTEGER := 0;
 BEGIN
-    IF p_as_of IS NULL THEN
-        RAISE EXCEPTION 'p_as_of is required';
+    IF p_as_of IS NULL OR p_as_of > now() THEN
+        RAISE EXCEPTION 'p_as_of must be non-null and cannot be in the future';
     END IF;
 
     PERFORM set_config('app.consent_retention_job', 'on', true);
