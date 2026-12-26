@@ -47,6 +47,10 @@ public class AiTrainingCalendarService {
         OffsetDateTime generatedAt = program.getGeneratedAt() != null ? program.getGeneratedAt() : OffsetDateTime.now();
         LocalDate generatedDate = generatedAt.atZoneSameInstant(zone).toLocalDate();
         LocalDate monday = generatedDate.with(DayOfWeek.MONDAY);
+        int firstWeekday = schedule.getTrainingDaysOfWeek().stream().min(Integer::compareTo).orElse(1);
+        if (ZonedDateTime.of(monday.plusDays(firstWeekday - 1L), time, zone).toInstant().isBefore(generatedAt.toInstant())) {
+            monday = monday.plusWeeks(1);
+        }
         for (int week = 1; week <= Math.min(schedule.getWeeks(), content.getWeeks().size()); week++) {
             TrainingProgramDTO.TrainingWeekDTO weekContent = content.getWeeks().get(week - 1);
             if (weekContent.getDays() == null) continue;
@@ -56,9 +60,6 @@ public class AiTrainingCalendarService {
                 int weekday = days.get(i);
                 LocalDate date = monday.plusWeeks(week - 1L).plusDays(weekday - 1L);
                 ZonedDateTime local = ZonedDateTime.of(date, time, zone);
-                if (week == 1 && local.toInstant().isBefore(generatedAt.toInstant())) {
-                    local = local.plusWeeks(1);
-                }
                 TrainingProgramDTO.TrainingDayDTO day = weekContent.getDays().get(i);
                 int duration = day.getExercises() == null ? 0 : day.getExercises().stream()
                         .filter(e -> e != null && e.getDurationMinutes() != null)
