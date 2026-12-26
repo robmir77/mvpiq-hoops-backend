@@ -100,6 +100,33 @@ public class AiPromptBuilderService {
         prompt.append("- Time zone: ").append(request.getTimeZoneId()).append("\n");
         prompt.append("- Session duration: ").append(request.getSessionDurationMinutes() != null ? request.getSessionDurationMinutes() : 60).append(" minutes\n");
         
+        // Adaptive coaching context from this athlete's recent completed sessions.
+        if (recentSessions != null && !recentSessions.isEmpty()) {
+            prompt.append("\\nRecent training feedback (use only as coaching context):\\n");
+            prompt.append("- Review recent completed sessions and adjust progression to the athlete's demonstrated consistency and perceived effort.\\n");
+            prompt.append("- If perceived effort is repeatedly high, reduce volume or complexity and preserve recovery; if effort is manageable and sessions are consistent, progress gradually.\\n");
+            prompt.append("- Do not infer injuries or medical conditions from notes; do not prescribe medical treatment.\\n");
+            int count = 0;
+            for (AiTrainingScheduledSession session : recentSessions) {
+                if (session == null || count >= 10) continue;
+                prompt.append("- ").append(session.getTitle())
+                        .append(" | completed minutes: ").append(session.getActualDurationMinutes() == null ? "N/A" : session.getActualDurationMinutes())
+                        .append(" | perceived effort: ").append(session.getPerceivedEffort() == null ? "N/A" : session.getPerceivedEffort())
+                        .append(" | exercises checked: ");
+                Object progress = session.getCompletedExerciseIds();
+                prompt.append(progress instanceof List<?> list ? list.size() : 0)
+                        .append(" | athlete note: ");
+                String note = session.getAthleteNotes();
+                if (note == null || note.isBlank()) prompt.append("N/A");
+                else {
+                    String safeNote = note.replaceAll("[\\r\\n]+", " ");
+                    prompt.append(safeNote.substring(0, Math.min(240, safeNote.length())));
+                }
+                prompt.append("\\n");
+                count++;
+            }
+        }
+
         // Additional notes
         if (request.getAdditionalNotes() != null && !request.getAdditionalNotes().trim().isEmpty()) {
             prompt.append("\nAdditional Requirements:\n");
