@@ -50,20 +50,26 @@ public class StorageDeletionOutboxService {
         if (bucket == null || bucket.isBlank() || bucket.contains("/") || bucket.contains("..")) {
             throw new IllegalArgumentException("A valid Storage bucket is required");
         }
-        entityManager.createNativeQuery(
-                "INSERT INTO storage_deletion_outbox " +
-                "(id, idempotency_key, erasure_request_id, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
-                "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
-                "VALUES (gen_random_uuid(), :key, :requestId, :owner, :sourceType, :source, 'SUPABASE', :bucket, :path, " +
-                "'PENDING', 0, 12, now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING")
+        String insertSql = erasureRequestId == null
+                ? "INSERT INTO storage_deletion_outbox " +
+                  "(id, idempotency_key, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
+                  "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
+                  "VALUES (gen_random_uuid(), :key, :owner, :sourceType, :source, 'SUPABASE', :bucket, :path, " +
+                  "'PENDING', 0, 12, now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING"
+                : "INSERT INTO storage_deletion_outbox " +
+                  "(id, idempotency_key, erasure_request_id, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
+                  "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
+                  "VALUES (gen_random_uuid(), :key, :requestId, :owner, :sourceType, :source, 'SUPABASE', :bucket, :path, " +
+                  "'PENDING', 0, 12, now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING";
+        var query = entityManager.createNativeQuery(insertSql)
                 .setParameter("key", idempotencyKey)
-                .setParameter("requestId", erasureRequestId)
                 .setParameter("owner", ownerId)
                 .setParameter("sourceType", sourceType)
                 .setParameter("source", sourceId)
                 .setParameter("bucket", bucket)
-                .setParameter("path", objectPath)
-                .executeUpdate();
+                .setParameter("path", objectPath);
+        if (erasureRequestId != null) query.setParameter("requestId", erasureRequestId);
+        query.executeUpdate();executeUpdate();
     }
 
     /**
