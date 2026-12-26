@@ -3,6 +3,7 @@ package com.mvpiq.service.ai;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.Exercise;
 import com.mvpiq.model.Player;
+import com.mvpiq.model.PositionMetadata;
 import com.mvpiq.repositories.ExerciseRepository;
 import org.junit.jupiter.api.Test;
 
@@ -32,10 +33,27 @@ class AiPromptBuilderServiceTest {
                 .weeks(4)
                 .build();
 
-        String prompt = service.buildPrompt(request, new Player(), null);
+        Player player = new Player();
+        player.setApproximateAge(22);
+        player.setHeightCm(Short.valueOf((short) 190));
+        player.setWeightKg(Short.valueOf((short) 85));
+        player.setDominantHand("RIGHT");
+        player.setWingspanCm(Short.valueOf((short) 195));
+        player.setVerticalJumpCm(Short.valueOf((short) 70));
+        player.setPreferredPosition(PositionMetadata.builder().code("SG").label("Guardia").build());
+
+        String prompt = service.buildPrompt(request, player, null);
 
         assertTrue(prompt.contains("Tiro piazzato"));
         assertTrue(prompt.contains(publicExercise.getId().toString()));
+        assertTrue(prompt.contains("Age: 22"));
+        assertTrue(prompt.contains("Weight: 85kg"));
+        assertTrue(prompt.contains("Dominant hand: RIGHT"));
+        assertTrue(prompt.contains("Wingspan: 195cm"));
+        assertTrue(prompt.contains("Vertical jump: 70cm"));
+        assertTrue(prompt.contains("SG - Guardia"));
+        assertTrue(prompt.contains("coaching notes in Italian"));
+        assertTrue(prompt.contains("never invent or modify an exercise ID"));
         verify(exercises).findPublicExercises();
         verifyNoMoreInteractions(exercises);
     }
