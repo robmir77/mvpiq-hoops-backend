@@ -40,7 +40,9 @@ public class MediaService {
 
     public List<MediaAssetDTO> getPublicVideos() {
         return mediaRepo.findPublic().stream()
-                .filter(asset -> privateVideosBucket.equals(asset.getStorageBucket()))
+                .filter(asset -> "SUPABASE".equalsIgnoreCase(asset.getStorageProvider())
+                        && asset.getStoragePath() != null
+                        && privateVideosBucket.equals(asset.getStorageBucket()))
                 .filter(publicationConsentService::hasActiveConsent)
                 .map(asset -> toDto(asset, null)).toList();
     }
@@ -49,7 +51,9 @@ public class MediaService {
         boolean owner = requesterId != null && requesterId.equals(athleteId);
         List<MediaAsset> assets = owner ? mediaRepo.findByOwner(athleteId) : mediaRepo.findPublicByOwner(athleteId);
         return assets.stream()
-                .filter(asset -> owner || (privateVideosBucket.equals(asset.getStorageBucket())
+                .filter(asset -> owner || ("SUPABASE".equalsIgnoreCase(asset.getStorageProvider())
+                        && asset.getStoragePath() != null
+                        && privateVideosBucket.equals(asset.getStorageBucket())
                         && publicationConsentService.hasActiveConsent(asset)))
                 .map(asset -> toDto(asset, requesterId)).toList();
     }

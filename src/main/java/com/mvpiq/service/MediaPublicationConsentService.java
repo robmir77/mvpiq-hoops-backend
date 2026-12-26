@@ -98,9 +98,19 @@ public class MediaPublicationConsentService {
                 media.getOwnerId(), CONSENT_TYPE, evidenceReference(media.getId()));
         if (latest == null || !"GRANTED".equals(latest.getStatus())) return false;
         GuardianRelationship guardian = latest.getGuardianRelationship();
-        return guardian == null || ("VERIFIED".equals(guardian.getStatus())
+        User subject = latest.getSubject();
+        if (!(subject instanceof Player player) || player.getBirthDate() == null) return false;
+        boolean minor = player.getBirthDate().isAfter(LocalDate.now().minusYears(18));
+        if (minor != (guardian != null)) return false;
+        if (guardian == null) {
+            return latest.getEventBy() != null && subject.getId().equals(latest.getEventBy().getId());
+        }
+        UUID guardianId = guardian.getGuardian() == null ? null : guardian.getGuardian().getId();
+        return "VERIFIED".equals(guardian.getStatus())
                 && guardian.getVerifiedAt() != null && guardian.getVerifiedBy() != null
-                && guardian.getAcceptedAt() != null && guardian.getAcceptedBy() != null);
+                && guardian.getAcceptedAt() != null && guardian.getAcceptedBy() != null
+                && guardianId != null && latest.getEventBy() != null
+                && guardianId.equals(latest.getEventBy().getId());
     }
 
     private MediaAsset requireMedia(UUID mediaId) {

@@ -132,6 +132,34 @@ class MediaPublicationConsentServiceTest {
     }
 
     @Test
+    void minorPublicationConsentStopsBeingActiveWhenGuardianRelationshipIsRevoked() {
+        UUID ownerId = UUID.randomUUID();
+        UUID guardianId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        UUID relationshipId = UUID.randomUUID();
+        Player minor = activePlayer(ownerId, LocalDate.now().minusYears(16));
+        User guardian = activeUser(guardianId);
+        User admin = activeUser(adminId);
+        AthleteProfile profile = AthleteProfile.builder().userId(ownerId).user(minor).build();
+        var now = java.time.OffsetDateTime.now();
+        GuardianRelationship relationship = GuardianRelationship.builder()
+                .id(relationshipId).athlete(profile).guardian(guardian).status("VERIFIED")
+                .requestedBy(guardian).acceptedBy(minor).acceptedAt(now)
+                .verifiedBy(admin).verifiedAt(now).build();
+        ConsentRecord consent = ConsentRecord.builder()
+                .subject(minor).consentType("MEDIA_PUBLICATION").policyVersion("media-publication-v1")
+                .status("GRANTED").eventBy(guardian).guardianRelationship(relationship)
+                .source("MOBILE_APP").evidenceReference("media-asset:" + mediaId).build();
+        when(consentRepository.findLatestForEvidence(ownerId, "MEDIA_PUBLICATION", "media-asset:" + mediaId))
+                .thenReturn(consent);
+
+        assertTrue(service.hasActiveConsent(privateAsset(mediaId, ownerId)));
+        relationship.setStatus("REVOKED");
+        assertFalse(service.hasActiveConsent(privateAsset(mediaId, ownerId)));
+    }
+
+    @Test
     void revokedConsentIsNotActive() {
         UUID ownerId = UUID.randomUUID();
         UUID mediaId = UUID.randomUUID();
