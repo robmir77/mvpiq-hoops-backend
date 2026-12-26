@@ -22,16 +22,31 @@ public class AccountErasureProcessor {
     public void process(UUID requestId) {
         Object[] request;
         try {
+            // Lock order is request first, account second. Hold creation, Admin
+            // retry/review and reconciliation use this same order.
             request = (Object[]) entityManager.createNativeQuery(
-                    "SELECT r.user_id, r.legal_hold, u.status, u.deleted_at " +
-                    "FROM data_erasure_requests r JOIN users u ON u.id = r.user_id " +
-                    "WHERE r.id = :id FOR UPDATE OF r, u")
+                    "SELECT user_id, legal_hold FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                     .setParameter("id", requestId).getSingleResult();
         } catch (NoResultException missing) {
             return;
         }
         UUID userId = (UUID) request[0];
-        if (!"SUSPENDED".equalsIgnoreCase((String) request[2]) || request[3] == null) {
+        if (userId == null) return;
+
+        Object[] account;
+        try {
+            account = (Object[]) entityManager.createNativeQuery(
+                    "SELECT status, deleted_at FROM users WHERE id = :userId FOR UPDATE")
+                    .setParameter("userId", userId).getSingleResult();
+        } catch (NoResultException missingAccount) {
+            entityManager.createNativeQuery(
+                    "UPDATE data_erasure_requests SET status = 'CANCELLED', " +
+                    "last_error_code = 'ERASURE_TARGET_NOT_FOUND', " +
+                    "review_reason_code = 'ERASURE_TARGET_NOT_FOUND', updated_at = now() WHERE id = :id")
+                    .setParameter("id", requestId).executeUpdate();
+            return;
+        }
+        if (!"SUSPENDED".equalsIgnoreCase((String) account[0]) || account[1] == null) {
             // Only the authenticated self-service endpoint may initiate erasure;
             // it suspends access atomically with request creation. A manually
             // inserted or malformed request must never erase an active account.
