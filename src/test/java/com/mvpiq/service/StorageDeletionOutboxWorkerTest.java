@@ -26,7 +26,7 @@ class StorageDeletionOutboxWorkerTest {
     void successfulStorageDeletionCompletesOutboxTask() {
         UUID id = UUID.randomUUID();
         when(outbox.claimDue(20)).thenReturn(List.of(
-                new StorageDeletionOutboxService.Task(id, "private-videos", "owner/video.mp4", 1, 12)));
+                new StorageDeletionOutboxService.Task(id, null, "private-videos", "owner/video.mp4", 1, 12)));
 
         worker.processDueDeletions();
 
@@ -39,7 +39,7 @@ class StorageDeletionOutboxWorkerTest {
     void failedStorageDeletionSchedulesRetryOrDeadLetter() {
         UUID id = UUID.randomUUID();
         when(outbox.claimDue(20)).thenReturn(List.of(
-                new StorageDeletionOutboxService.Task(id, "private-videos", "owner/video.mp4", 3, 12)));
+                new StorageDeletionOutboxService.Task(id, null, "private-videos", "owner/video.mp4", 3, 12)));
         doThrow(new IllegalStateException("provider unavailable"))
                 .when(storage).deleteVideo("owner/video.mp4", "private-videos");
 
