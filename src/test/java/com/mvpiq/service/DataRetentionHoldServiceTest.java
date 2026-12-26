@@ -29,7 +29,7 @@ class DataRetentionHoldServiceTest {
     @InjectMocks DataRetentionHoldService service;
 
     @Test
-    void refusesHoldAfterAccountErasureStorageDeletionHasStarted() {
+    void refusesHoldAfterRetentionStorageDeletionHasStarted() {
         UUID userId = UUID.randomUUID();
         UUID adminId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
@@ -63,6 +63,8 @@ class DataRetentionHoldServiceTest {
         order.verify(entityManager).createNativeQuery(contains("SELECT id FROM data_erasure_requests WHERE id = :requestId"));
         order.verify(entityManager).createNativeQuery(contains("SELECT id FROM users WHERE id = :id AND deleted_at IS NULL FOR UPDATE"));
         order.verify(entityManager).createNativeQuery(contains("SELECT COUNT(*) FROM storage_deletion_outbox o"));
+        verify(entityManager).createNativeQuery(contains("team_match_reports"));
+        verify(entityManager).createNativeQuery(contains("MATCH_REPORT:"));
         verify(entityManager, never()).createNativeQuery(contains("INSERT INTO data_retention_holds"));
     }
 
