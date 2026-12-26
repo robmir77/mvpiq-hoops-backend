@@ -3,6 +3,9 @@ package com.mvpiq.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import io.quarkus.runtime.StartupEvent;
+import org.jboss.logging.Logger;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
@@ -18,8 +21,13 @@ import java.util.Set;
 @ApplicationScoped
 public class SupabaseStorageService {
 
+    private static final Logger LOG = Logger.getLogger(SupabaseStorageService.class);
+
     @ConfigProperty(name = "supabase.bucket.videos")
     String bucket;
+
+    @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
+    String privateVideosBucket;
 
     @ConfigProperty(name = "supabase.url")
     String supabaseUrl;
@@ -136,6 +144,15 @@ public class SupabaseStorageService {
         }
     }
 
+
+    void hardenVideoBucketsAtStartup(@Observes StartupEvent event) {
+        try {
+            secureVideoBuckets(privateVideosBucket);
+        } catch (RuntimeException exception) {
+            // Fail closed: uploads also re-run the check and will be rejected if Storage is unavailable.
+            LOG.error("Video Storage hardening could not be verified at startup; video uploads remain blocked.", exception);
+        }
+    }
 
     /**
      * Enforces the media bucket security baseline before any video upload:
