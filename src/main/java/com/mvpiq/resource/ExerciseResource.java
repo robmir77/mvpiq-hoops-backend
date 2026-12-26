@@ -73,8 +73,10 @@ public class ExerciseResource {
     @RolesAllowed({"TRAINER", "ADMIN"})
     @Path("/{id}")
     public Response deleteExercise(@PathParam("id") UUID id) {
-        requireOwnerOrAdmin(exerciseService.getExercise(id)
-                .orElseThrow(() -> new NotFoundException("Exercise not found")).getOwner().getId());
+        Exercise existing = exerciseService.getExercise(id)
+                .orElseThrow(() -> new NotFoundException("Exercise not found"));
+        if (existing.getOwner() == null) throw new NotFoundException("Exercise not found");
+        requireOwnerOrAdmin(existing.getOwner().getId());
         try {
             exerciseService.deleteExercise(id);
             return Response.ok(ApiResponse.success("Exercise deleted successfully")).build();
