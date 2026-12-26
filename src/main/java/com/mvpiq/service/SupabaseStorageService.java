@@ -123,6 +123,18 @@ public class SupabaseStorageService {
     }
 
     public String createSignedVideoUrl(String path, int expiresInSeconds, String targetBucket) {
+        if (path == null || path.isBlank() || path.startsWith("/") || path.endsWith("/")
+                || path.contains("//") || path.contains("..")
+                || java.util.Arrays.stream(path.split("/", -1))
+                        .anyMatch(segment -> segment.equals(".") || segment.equals(".."))) {
+            throw new IllegalArgumentException("A normalized Storage object path is required.");
+        }
+        if (targetBucket == null || !targetBucket.matches("[A-Za-z0-9._-]{1,100}")) {
+            throw new IllegalArgumentException("A valid Storage bucket is required.");
+        }
+        if (expiresInSeconds < 1 || expiresInSeconds > 60) {
+            throw new IllegalArgumentException("Signed Storage URLs must expire within 60 seconds.");
+        }
         try {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = authorizedRequest(
