@@ -80,6 +80,40 @@ public class AccountErasureService {
     }
 
     @Transactional
+    public void retryErasureWorker(UUID requestId, UUID adminUserId) {
+        if (requestId == null || adminUserId == null) {
+            throw new jakarta.ws.rs.BadRequestException("Request and administrator are required.");
+        }
+        long admins = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
+                "JOIN users u ON u.id = ur.user_id WHERE ur.user_id = :adminId " +
+                "AND upper(r.code) = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL")
+                .setParameter("adminId", adminUserId).getSingleResult()).longValue();
+        if (admins == 0) throw new ForbiddenException("An active administrator is required.");
+
+        Object[] request = (Object[]) entityManager.createNativeQuery(
+                "SELECT status, legal_hold, review_reason_code, manual_review_required, user_id " +
+                "FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                .setParameter("id", requestId).getSingleResult();
+        long activeHolds = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
+                "AND (expires_at IS NULL OR expires_at > now())")
+                .setParameter("userId", request[4]).getSingleResult()).longValue();
+        if (!"REVIEW_REQUIRED".equals(request[0])
+                || !"ERASURE_WORKER_MAX_ATTEMPTS".equals(request[2])
+                || Boolean.TRUE.equals(request[1]) || Boolean.TRUE.equals(request[3])
+                || activeHolds > 0) {
+            throw new jakarta.ws.rs.WebApplicationException("Request is not eligible for worker retry.", 409);
+        }
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests SET status = CASE WHEN inventory_completed_at IS NULL " +
+                "THEN 'RETRY' ELSE 'PROCESSING' END, attempt_count = 0, next_attempt_at = now(), " +
+                "started_at = NULL, last_error_code = NULL, review_reason_code = NULL, updated_at = now() " +
+                "WHERE id = :id")
+                .setParameter("id", requestId).executeUpdate();
+    }
+
+    @Transactional
     public void completeManualReview(UUID requestId, UUID adminUserId, String reviewNotes) {
         if (requestId == null || adminUserId == null || reviewNotes == null
                 || !reviewNotes.matches("^[A-Z0-9_]{3,80}$")) {
