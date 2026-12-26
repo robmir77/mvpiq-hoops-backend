@@ -52,7 +52,7 @@ public class AccountErasureService {
                 "(SELECT COUNT(*) FROM team_match_callups tc WHERE tc.created_by = r.user_id OR tc.published_by = r.user_id) + " +
                 "(SELECT COUNT(*) FROM team_match_callup_audits ta WHERE ta.actor_id = r.user_id) + " +
                 "(SELECT COUNT(*) FROM team_match_report_events tre WHERE tre.actor_id = r.user_id) + " +
-                "(SELECT COUNT(*) FROM creator_revenue_share crs WHERE crs.creator_id = r.user_id)) AS retained_shared_records, " +
+                "(SELECT COUNT(*) FROM creator_revenue_share crs WHERE crs.creator_id = r.user_id) + (SELECT COUNT(*) FROM consent_records cr WHERE cr.subject_user_id = r.user_id OR cr.trainer_user_id = r.user_id OR cr.event_by = r.user_id) + (SELECT COUNT(*) FROM data_retention_holds dh WHERE dh.user_id = r.user_id) + (SELECT COUNT(*) FROM admin_audit_log al WHERE al.actor_user_id = r.user_id OR al.target_user_id = r.user_id)) AS retained_shared_records, " +
                 "(SELECT COUNT(*) FROM messages msg WHERE msg.sender_id = r.user_id) AS authored_messages, " +
                 "(SELECT COUNT(*) FROM organizations org WHERE org.created_by = r.user_id) AS created_organizations " +
                 "FROM data_erasure_requests r WHERE r.status = 'REVIEW_REQUIRED' ORDER BY r.requested_at")
