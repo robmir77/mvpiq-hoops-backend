@@ -25,6 +25,7 @@ public class GuardianConsentService {
 
     @Inject GuardianRelationshipRepository guardianRepository;
     @Inject ConsentRecordRepository consentRepository;
+    @Inject MediaAssetRepository mediaAssetRepository;
     @Inject AthleteProfileRepository athleteRepository;
     @Inject UserRepository userRepository;
     @Inject UserRoleRepository userRoleRepository;
@@ -227,6 +228,33 @@ public class GuardianConsentService {
         java.util.Set<UUID> trainersToRevoke = new java.util.HashSet<>();
         for (ConsentRecord prior : consentRepository.findByGuardianRelationship(relationshipId)) {
             if (prior.getTrainer() != null) trainersToRevoke.add(prior.getTrainer().getId());
+        }
+        for (ConsentRecord prior : consentRepository.findByGuardianRelationship(relationshipId, MediaPublicationConsentService.CONSENT_TYPE)) {
+            String reference = prior.getEvidenceReference();
+            if (reference == null || !reference.startsWith("media-asset:")) continue;
+            ConsentRecord latest = consentRepository.findLatestForEvidence(
+                    subjectId, MediaPublicationConsentService.CONSENT_TYPE, reference);
+            if (latest == null || !"GRANTED".equals(latest.getStatus())
+                    || latest.getGuardianRelationship() == null
+                    || !relationshipId.equals(latest.getGuardianRelationship().getId())) continue;
+            try {
+                UUID mediaId = UUID.fromString(reference.substring("media-asset:".length()));
+                var media = mediaAssetRepository.findById(mediaId);
+                if (media != null) media.setVisibility("PRIVATE");
+            } catch (IllegalArgumentException ignored) {
+                // Invalid historical evidence references are not treated as consent for an asset.
+            }
+            consentRepository.persist(ConsentRecord.builder()
+                    .subject(relationship.getAthlete().getUser())
+                    .consentType(MediaPublicationConsentService.CONSENT_TYPE)
+                    .policyVersion(latest.getPolicyVersion())
+                    .status("REVOKED")
+                    .eventBy(actor)
+                    .guardianRelationship(relationship)
+                    .source("GUARDIAN_RELATIONSHIP_REVOKED")
+                    .evidenceReference(reference)
+                    .occurredAt(OffsetDateTime.now())
+                    .build());
         }
         for (UUID trainerId : trainersToRevoke) {
             ConsentRecord latest = consentRepository.findLatestForTrainer(subjectId, TRAINER_DATA_ACCESS, trainerId);
