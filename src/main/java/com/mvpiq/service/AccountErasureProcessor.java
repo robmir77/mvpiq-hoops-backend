@@ -130,7 +130,9 @@ public class AccountErasureProcessor {
                 "FROM media_assets m WHERE m.owner_id = :userId AND upper(COALESCE(m.storage_provider, '')) = 'SUPABASE' " +
                 "AND m.storage_path IS NOT NULL AND length(trim(m.storage_path)) > 0 AND m.storage_path !~* '^https?://' " +
                 "AND m.storage_path !~ '(^/|//|(^|/)\\.\\.?(/|$)|/$)' " +
-                "AND COALESCE(m.storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100} (idempotency_key) DO NOTHING")
+                "AND COALESCE(m.storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100}$' " +
+                "AND m.thumbnail_url IS NULL " +
+                "ON CONFLICT (idempotency_key) DO NOTHING")
                 .setParameter("requestId", requestId)
                 .setParameter("userId", userId)
                 .executeUpdate();
@@ -139,7 +141,8 @@ public class AccountErasureProcessor {
                 "SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId AND (" +
                 "(storage_path IS NOT NULL AND (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' OR storage_path ~* '^https?://' " +
                 "OR storage_path ~ '(^/|//|(^|/)\\.\\.?(/|$)|/$)' " +
-                "OR NOT (COALESCE(storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100}(COALESCE(storage_provider, '')) = 'SUPABASE' AND storage_path IS NULL AND COALESCE(storage_url, '') <> '') " +
+                "OR NOT (COALESCE(storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100}$'))) " +
+                "OR (upper(COALESCE(storage_provider, '')) = 'SUPABASE' AND storage_path IS NULL AND COALESCE(storage_url, '') <> '') " +
                 "OR (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' AND COALESCE(storage_url, '') <> '') " +
                 "OR thumbnail_url IS NOT NULL)", userId);
         long avatarToReview = count("SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> ''", userId);
@@ -162,7 +165,9 @@ public class AccountErasureProcessor {
                 "WHERE owner_id = :userId AND upper(COALESCE(storage_provider, '')) = 'SUPABASE' " +
                 "AND storage_path IS NOT NULL AND length(trim(storage_path)) > 0 AND storage_path !~* '^https?://' " +
                 "AND storage_path !~ '(^/|//|(^|/)\\.\\.?(/|$)|/$)' " +
-                "AND COALESCE(storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100}("userId", userId).executeUpdate();
+                "AND COALESCE(storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100}$' " +
+                "AND thumbnail_url IS NULL")
+                .setParameter("userId", userId).executeUpdate();
         entityManager.createNativeQuery(
                 "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
                 "visibility = 'PRIVATE', external_url = NULL " +
