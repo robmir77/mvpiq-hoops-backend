@@ -53,4 +53,50 @@ class ExerciseResourceTest {
         assertThrows(NotFoundException.class, () -> resource.updateExercise(exerciseId, new Exercise()));
         verify(service, never()).updateExercise(any(), any());
     }
+    @Test
+    void publicSystemCatalogExerciseCanBeReadWithoutAnOwner() {
+        UUID exerciseId = UUID.randomUUID();
+        Exercise systemExercise = Exercise.builder()
+                .id(exerciseId)
+                .title("Stationary Pound Dribble")
+                .visibility("PUBLIC")
+                .build();
+        ExerciseService service = mock(ExerciseService.class);
+        ExerciseResource resource = new ExerciseResource();
+        resource.exerciseService = service;
+        resource.securityService = mock(RoleBasedSecurityService.class);
+        when(service.getExercise(exerciseId)).thenReturn(Optional.of(systemExercise));
+
+        var response = resource.getExercise(exerciseId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(200, response.getStatus());
+        verify(service).getExercise(exerciseId);
+    }
+
+    @Test
+    void trainerCannotUpdateOwnerIndependentSystemCatalogExercise() {
+        UUID exerciseId = UUID.randomUUID();
+        Exercise systemExercise = Exercise.builder().id(exerciseId).visibility("PUBLIC").build();
+        ExerciseService service = mock(ExerciseService.class);
+        ExerciseResource resource = new ExerciseResource();
+        resource.exerciseService = service;
+        when(service.getExercise(exerciseId)).thenReturn(Optional.of(systemExercise));
+
+        assertThrows(NotFoundException.class, () -> resource.updateExercise(exerciseId, new Exercise()));
+        verify(service, never()).updateExercise(any(), any());
+    }
+
+    @Test
+    void trainerCannotDeleteOwnerIndependentSystemCatalogExercise() {
+        UUID exerciseId = UUID.randomUUID();
+        Exercise systemExercise = Exercise.builder().id(exerciseId).visibility("PUBLIC").build();
+        ExerciseService service = mock(ExerciseService.class);
+        ExerciseResource resource = new ExerciseResource();
+        resource.exerciseService = service;
+        when(service.getExercise(exerciseId)).thenReturn(Optional.of(systemExercise));
+
+        assertThrows(NotFoundException.class, () -> resource.deleteExercise(exerciseId));
+        verify(service, never()).deleteExercise(any());
+    }
+
 }
