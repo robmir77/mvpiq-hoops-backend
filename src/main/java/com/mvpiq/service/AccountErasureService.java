@@ -135,7 +135,8 @@ public class AccountErasureService {
         }
 
         entityManager.createNativeQuery(
-                "UPDATE users SET status = 'SUSPENDED', deleted_at = COALESCE(deleted_at, now()), updated_at = now() " +
+                "UPDATE users SET status = 'SUSPENDED', public_profile = FALSE, " +
+                "deleted_at = COALESCE(deleted_at, now()), updated_at = now() " +
                 "WHERE id = :userId")
                 .setParameter("userId", userId).executeUpdate();
         return requestId;

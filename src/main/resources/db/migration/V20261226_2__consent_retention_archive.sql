@@ -10,6 +10,12 @@ ALTER TABLE data_erasure_requests
     ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS review_notes VARCHAR(500);
 
+ALTER TABLE team_match_reports
+    ADD COLUMN IF NOT EXISTS retention_until TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_team_match_reports_retention_due
+    ON team_match_reports (retention_until)
+    WHERE retention_until IS NOT NULL AND official_report_path IS NOT NULL;
+
 ALTER TABLE data_erasure_requests
     DROP CONSTRAINT IF EXISTS ck_data_erasure_request_status;
 ALTER TABLE data_erasure_requests
