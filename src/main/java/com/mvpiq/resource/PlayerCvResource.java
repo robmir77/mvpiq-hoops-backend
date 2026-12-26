@@ -32,7 +32,7 @@ public class PlayerCvResource {
     @RolesAllowed({"PLAYER", "TRAINER", "SCOUT", "ADMIN"})
     public PlayerCvDTO get(@PathParam("playerId") UUID playerId) {
         requireReadAccess(playerId);
-        return service.getCv(playerId);
+        return service.getCv(playerId, securityService.isOwner(playerId) || securityService.hasRole(UserRole.ADMIN));
     }
 
     @GET
@@ -41,7 +41,8 @@ public class PlayerCvResource {
     @Produces("application/pdf")
     public Response downloadPdf(@PathParam("playerId") UUID playerId) {
         requireReadAccess(playerId);
-        byte[] pdfBytes = pdfService.generatePdf(playerId);
+        boolean ownerView = securityService.isOwner(playerId) || securityService.hasRole(UserRole.ADMIN);
+        byte[] pdfBytes = pdfService.generatePdf(playerId, ownerView);
         return Response.ok(pdfBytes)
                 .header("Content-Disposition", "attachment; filename=\"cv-" + playerId + ".pdf\"")
                 .build();
@@ -75,7 +76,7 @@ public class PlayerCvResource {
     @RolesAllowed({"PLAYER", "TRAINER", "SCOUT", "ADMIN"})
     public List<PlayerCvHighlightDTO> getHighlights(@PathParam("playerId") UUID playerId) {
         requireReadAccess(playerId);
-        return service.getHighlights(playerId);
+        return service.getHighlights(playerId, securityService.isOwner(playerId) || securityService.hasRole(UserRole.ADMIN));
     }
 
     @POST
