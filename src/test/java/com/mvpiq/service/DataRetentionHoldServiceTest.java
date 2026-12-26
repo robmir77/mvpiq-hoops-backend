@@ -65,7 +65,8 @@ class DataRetentionHoldServiceTest {
         order.verify(entityManager).createNativeQuery(contains("SELECT id FROM users WHERE id = :id AND deleted_at IS NULL FOR UPDATE"));
         order.verify(entityManager).createNativeQuery(contains("SELECT COUNT(*) FROM storage_deletion_outbox o"));
         verify(entityManager).createNativeQuery(argThat(sql ->
-                sql.contains("team_match_reports") && sql.contains("MATCH_REPORT:")));
+                sql.startsWith("SELECT (SELECT COUNT(*)")
+                        && sql.contains("team_match_reports") && sql.contains("MATCH_REPORT:")));
         verify(entityManager, never()).createNativeQuery(contains("INSERT INTO data_retention_holds"));
     }
 
