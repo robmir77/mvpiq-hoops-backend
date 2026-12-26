@@ -76,8 +76,10 @@ public class AiTrainingService {
                         .orElse(null);
             }
             
-            // Build prompt
-            String prompt = promptBuilderService.buildPrompt(request, athlete, goal);
+            // Build an adaptive prompt from this athlete's recent completed sessions only.
+            List<com.mvpiq.model.AiTrainingScheduledSession> recentSessions = calendarService.recentCompletedForAthlete(request.getAthleteId());
+            String prompt = promptBuilderService.buildPrompt(request, athlete, goal,
+                    recentSessions == null ? List.of() : recentSessions);
             
             // Create training program record with PENDING status
             TrainingProgram program = TrainingProgram.builder()
