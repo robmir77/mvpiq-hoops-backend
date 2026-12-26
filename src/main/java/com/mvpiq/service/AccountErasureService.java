@@ -55,7 +55,7 @@ public class AccountErasureService {
         if (admins == 0) throw new ForbiddenException("An active administrator is required.");
 
         Object[] request = (Object[]) entityManager.createNativeQuery(
-                "SELECT status, legal_hold, manual_review_required FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                "SELECT status, legal_hold, manual_review_required, user_id FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                 .setParameter("id", requestId).getSingleResult();
         long activeHolds = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = " +
@@ -77,6 +77,8 @@ public class AccountErasureService {
                 "review_reason_code = CASE WHEN manual_review_required THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE NULL END, " +
                 "updated_at = now() WHERE id = :id")
                 .setParameter("id", requestId).executeUpdate();
+        recordAdminAction(adminUserId, (UUID) request[3], "ACCOUNT_ERASURE_STORAGE_RETRY",
+                "REVIEW_REQUIRED", "PROCESSING", "STORAGE_DEAD_LETTER_RETRY");
     }
 
     @Transactional
@@ -111,6 +113,8 @@ public class AccountErasureService {
                 "started_at = NULL, last_error_code = NULL, review_reason_code = NULL, updated_at = now() " +
                 "WHERE id = :id")
                 .setParameter("id", requestId).executeUpdate();
+        recordAdminAction(adminUserId, (UUID) request[4], "ACCOUNT_ERASURE_WORKER_RETRY",
+                "REVIEW_REQUIRED", "RETRY_OR_PROCESSING", "ERASURE_WORKER_MAX_ATTEMPTS");
     }
 
     @Transactional
@@ -186,6 +190,23 @@ public class AccountErasureService {
                 .setParameter("adminId", adminUserId)
                 .setParameter("notes", reviewNotes)
                 .setParameter("id", requestId).executeUpdate();
+        recordAdminAction(adminUserId, targetUserId, "ACCOUNT_ERASURE_MANUAL_REVIEW_COMPLETED",
+                "REVIEW_REQUIRED", "COMPLETED", reviewNotes);
+    }
+
+    private void recordAdminAction(UUID adminUserId, UUID targetUserId, String actionCode,
+                                   String previousValue, String newValue, String reason) {
+        entityManager.createNativeQuery(
+                "INSERT INTO admin_audit_log " +
+                "(actor_user_id, target_user_id, action_code, role_code, previous_value, new_value, reason, created_at) " +
+                "VALUES (:actor, :target, :action, 'ADMIN', :previous, :next, :reason, now())")
+                .setParameter("actor", adminUserId)
+                .setParameter("target", targetUserId)
+                .setParameter("action", actionCode)
+                .setParameter("previous", previousValue)
+                .setParameter("next", newValue)
+                .setParameter("reason", reason)
+                .executeUpdate();
     }
 
     @Transactional
