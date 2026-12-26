@@ -150,16 +150,27 @@ public class MediaService {
         if (media == null) throw new NotFoundException("Media not found");
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only delete your own media");
         publicationConsentService.revokeIfGranted(mediaId, userId);
-        if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider()) && media.getStoragePath() != null) {
+        if (media.getStoragePath() != null && !media.getStoragePath().isBlank()) {
+            if (!"SUPABASE".equalsIgnoreCase(media.getStorageProvider())
+                    || media.getStoragePath().matches("(?i)^https?://.*")) {
+                throw new BadRequestException("Unmapped media storage must be resolved before deletion.");
+            }
             storageDeletionOutboxService.enqueueMediaDeletion(
                     userId,
                     mediaId,
                     media.getStorageBucket() != null ? media.getStorageBucket() : "videos",
                     media.getStoragePath());
         }
-        storageService.parseStorageObjectLocation(media.getThumbnailUrl()).ifPresent(location ->
+        if (media.getThumbnailUrl() != null && !media.getThumbnailUrl().isBlank()) {
+            var thumbnailLocation = storageService.parseStorageObjectLocation(media.getThumbnailUrl());
+            if (thumbnailLocation.isPresent()) {
                 storageDeletionOutboxService.enqueueThumbnailDeletion(
-                        userId, mediaId, location.bucket(), location.objectPath()));
+                        userId, mediaId, thumbnailLocation.get().bucket(), thumbnailLocation.get().objectPath());
+            } else if (!media.getThumbnailUrl().matches("(?i)^https?://.*")
+                    || media.getThumbnailUrl().toLowerCase().contains("/storage/v1/object/")) {
+                throw new BadRequestException("Unmapped media thumbnail storage must be resolved before deletion.");
+            }
+        }
 
         List<?> cvThumbnailRows = entityManager.createNativeQuery(
                 "SELECT id, thumbnail_url FROM player_cv_highlights WHERE media_id = :mediaId " +
