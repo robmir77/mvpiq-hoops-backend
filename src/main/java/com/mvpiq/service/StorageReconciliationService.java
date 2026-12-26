@@ -19,10 +19,13 @@ public class StorageReconciliationService {
                                      String privateVideosBucket) {
         Set<String> objects = new HashSet<>(listedObjects);
         Set<String> references = loadKnownPaths(bucket, reportsBucket);
-        Set<String> allReferences = new HashSet<>(references);
-        allReferences.addAll(loadLegacyClipPaths(bucket, videosBucket, privateVideosBucket));
+        // Legacy shot-event paths have no persisted bucket. Exclude them from
+        // orphan findings until their bucket can be established; do not pretend
+        // the same path is referenced in both buckets or report false missing objects.
+        Set<String> ambiguousLegacyPaths = loadLegacyClipPaths(bucket, videosBucket, privateVideosBucket);
         Set<String> unreferenced = new HashSet<>(objects);
-        unreferenced.removeAll(allReferences);
+        unreferenced.removeAll(references);
+        unreferenced.removeAll(ambiguousLegacyPaths);
         Set<String> missing = new HashSet<>(references);
         missing.removeAll(objects);
         missing.removeAll(loadPendingDeletionPaths(bucket));
@@ -100,7 +103,7 @@ public class StorageReconciliationService {
     private Set<String> loadPendingDeletionPaths(String bucket) {
         List<?> rows = entityManager.createNativeQuery(
                 "SELECT object_path FROM storage_deletion_outbox WHERE bucket = :bucket " +
-                "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')")
+                "AND status IN ('PENDING','PROCESSING','RETRY')")
                 .setParameter("bucket", bucket).getResultList();
         Set<String> paths = new HashSet<>();
         for (Object row : rows) if (row instanceof String path && !path.isBlank()) paths.add(path);
