@@ -86,6 +86,10 @@ public class AiTrainingCalendarService {
         return sessions.findForAthlete(athleteId, from, to);
     }
 
+    public List<AiTrainingScheduledSession> recentCompletedForAthlete(UUID athleteId) {
+        return sessions.findRecentCompletedForAthlete(athleteId, 10);
+    }
+
     @Transactional
     public AiTrainingScheduledSession reschedule(UUID athleteId, UUID sessionId, OffsetDateTime scheduledAt, String timeZoneId) {
         AiTrainingScheduledSession session = owned(athleteId, sessionId);
