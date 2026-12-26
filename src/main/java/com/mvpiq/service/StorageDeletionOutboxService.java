@@ -21,28 +21,29 @@ public class StorageDeletionOutboxService {
     public void enqueueMediaDeletion(UUID ownerId, UUID mediaId, String bucket, String objectPath) {
         if (objectPath == null || objectPath.isBlank()) return;
         String idempotencyKey = "MEDIA:" + mediaId;
-        Number existing = (Number) entityManager.createNativeQuery(
-                "SELECT count(*) FROM storage_deletion_outbox WHERE idempotency_key = :key")
-                .setParameter("key", idempotencyKey).getSingleResult();
-        if (existing.longValue() > 0) return;
-
-        StorageDeletionOutbox item = new StorageDeletionOutbox();
-        item.idempotencyKey = idempotencyKey;
-        item.ownerUserId = ownerId;
-        item.sourceType = "MEDIA_ASSET";
-        item.sourceId = mediaId;
-        item.provider = "SUPABASE";
-        item.bucket = bucket;
-        item.objectPath = objectPath;
-        item.status = "PENDING";
-        item.attemptCount = 0;
-        item.maxAttempts = 12;
-        item.nextAttemptAt = OffsetDateTime.now();
-        entityManager.persist(item);
+        entityManager.createNativeQuery(
+                "INSERT INTO storage_deletion_outbox " +
+                "(id, idempotency_key, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
+                "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
+                "VALUES (gen_random_uuid(), :key, :owner, 'MEDIA_ASSET', :source, 'SUPABASE', :bucket, :path, " +
+                "'PENDING', 0, 12, now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING")
+                .setParameter("key", idempotencyKey)
+                .setParameter("owner", ownerId)
+                .setParameter("source", mediaId)
+                .setParameter("bucket", bucket)
+                .setParameter("path", objectPath)
+                .executeUpdate();
     }
 
     @Transactional
     public List<Task> claimDue(int limit) {
+        // Recover leases left behind by a crashed process. The provider delete is idempotent.
+        entityManager.createNativeQuery(
+                "UPDATE storage_deletion_outbox SET status = CASE WHEN attempt_count >= max_attempts " +
+                "THEN 'DEAD_LETTER' ELSE 'RETRY' END, locked_at = NULL, " +
+                "next_attempt_at = now(), last_error_code = 'WORKER_LEASE_EXPIRED', updated_at = now() " +
+                "WHERE status = 'PROCESSING' AND locked_at < now() - interval '10 minutes'")
+                .executeUpdate();
         List<?> ids = entityManager.createNativeQuery(
                 "SELECT id FROM storage_deletion_outbox " +
                 "WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
