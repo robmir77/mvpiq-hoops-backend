@@ -17,6 +17,10 @@ public class StorageDeletionOutboxWorker {
     void processDueDeletions() {
         for (StorageDeletionOutboxService.Task task : outbox.claimDue(20)) {
             try {
+                if (outbox.isErasureOnHold(task.erasureRequestId())) {
+                    outbox.pauseForLegalHold(task.id());
+                    continue;
+                }
                 storage.deleteVideo(task.objectPath(), task.bucket());
                 outbox.markCompleted(task.id());
             } catch (RuntimeException failure) {
