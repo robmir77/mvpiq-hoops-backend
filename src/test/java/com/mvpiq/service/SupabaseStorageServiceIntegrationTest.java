@@ -38,10 +38,7 @@ class SupabaseStorageServiceIntegrationTest {
         deleteResponseBody.set("");
         deleteRequestBody.set("");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/storage/v1/bucket/private-videos", this::handleBucket);
-        server.createContext("/storage/v1/object/private-videos", this::handleDeleteBucketObjects);
-        server.createContext("/storage/v1/object/private-videos/", this::handleObject);
-        server.createContext("/storage/v1/object/sign/private-videos/", this::handleSignedUrl);
+        server.createContext("/", this::dispatchStorageRequest);
         server.start();
 
         service = new SupabaseStorageService();
@@ -133,6 +130,22 @@ class SupabaseStorageServiceIntegrationTest {
     void refusesToOperateWhenStorageBucketIsPublic() {
         bucketPublic.set(true);
         assertThrows(IllegalStateException.class, () -> service.verifyPrivateVideoBucket("private-videos"));
+    }
+
+    private void dispatchStorageRequest(HttpExchange exchange) throws IOException {
+        String path = exchange.getRequestURI().getPath();
+        if ("/storage/v1/bucket/private-videos".equals(path)) {
+            handleBucket(exchange);
+        } else if ("/storage/v1/object/private-videos".equals(path)) {
+            handleDeleteBucketObjects(exchange);
+        } else if (path.startsWith("/storage/v1/object/sign/private-videos/")) {
+            handleSignedUrl(exchange);
+        } else if (path.startsWith("/storage/v1/object/private-videos/")) {
+            handleObject(exchange);
+        } else {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        }
     }
 
     private void handleBucket(HttpExchange exchange) throws IOException {
