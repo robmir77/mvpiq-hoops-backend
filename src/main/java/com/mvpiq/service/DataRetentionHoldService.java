@@ -28,10 +28,16 @@ public class DataRetentionHoldService {
             throw new BadRequestException("A valid user, administrator, hold code and future expiry are required.");
         }
         requireActiveAdmin(adminUserId);
-        long users = ((Number) entityManager.createNativeQuery(
-                "SELECT COUNT(*) FROM users WHERE id = :id")
-                .setParameter("id", userId).getSingleResult()).longValue();
-        if (users == 0) throw new NotFoundException("Account not found.");
+        // Serialize hold creation with account-erasure processing, which locks
+        // the same users row before inspecting legal holds and mutating account data.
+        // If erasure has already tombstoned the account, a hold cannot be retroactive.
+        try {
+            entityManager.createNativeQuery(
+                    "SELECT id FROM users WHERE id = :id AND deleted_at IS NULL FOR UPDATE")
+                    .setParameter("id", userId).getSingleResult();
+        } catch (jakarta.persistence.NoResultException missingOrErased) {
+            throw new NotFoundException("Active account record not found.");
+        }
 
         String insertSql = expiresAt == null
                 ? "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
