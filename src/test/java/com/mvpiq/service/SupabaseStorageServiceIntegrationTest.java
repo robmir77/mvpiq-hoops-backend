@@ -31,11 +31,13 @@ class SupabaseStorageServiceIntegrationTest {
     private final AtomicReference<String> deleteRequestBody = new AtomicReference<>("");
     private final AtomicBoolean bucketPublic = new AtomicBoolean(false);
     private final AtomicBoolean matchReportsBucketExists = new AtomicBoolean(false);
+    private final AtomicBoolean matchReportsBucketPublic = new AtomicBoolean(false);
 
     @BeforeEach
     void startStorageApiContractServer() throws IOException {
         bucketPublic.set(false);
         matchReportsBucketExists.set(false);
+        matchReportsBucketPublic.set(false);
         deleteStatus.set(204);
         objectGetStatus.set(404);
         deleteResponseBody.set("");
@@ -107,6 +109,25 @@ class SupabaseStorageServiceIntegrationTest {
             assertTrue(paths.get(4).contains("/object/sign/match-reports/" + path));
             assertTrue(paths.get(5).endsWith("/object/match-reports"));
             assertTrue(deleteRequestBody.get().contains("\"prefixes\":[\"" + path + "\"]"));
+        } finally {
+            Files.deleteIfExists(report);
+        }
+    }
+
+    @Test
+    void refusesToUploadWhenExistingMatchReportsBucketIsPublic() throws Exception {
+        service.matchReportsBucket = "match-reports";
+        matchReportsBucketExists.set(true);
+        matchReportsBucketPublic.set(true);
+        Path report = Files.createTempFile("mvpiq-report-public-bucket-", ".pdf");
+        try {
+            Files.write(report, "%PDF-1.4".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+
+            RuntimeException failure = assertThrows(RuntimeException.class,
+                    () -> service.uploadMatchReport(report.toFile(), "data020-smoke/blocked.pdf", "application/pdf"));
+
+            assertTrue(failure.getCause().getMessage().contains("must be private"));
+            assertEquals(List.of("GET"), methods);
         } finally {
             Files.deleteIfExists(report);
         }
