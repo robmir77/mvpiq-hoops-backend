@@ -52,6 +52,7 @@ class AiTrainingServiceTest {
         when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
 
         AiTrainingService service = new AiTrainingService();
+        service.calendarService = mock(AiTrainingCalendarService.class);
         service.ollamaClient = ollama;
         service.promptBuilderService = promptBuilder;
         service.playerRepository = players;
