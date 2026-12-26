@@ -57,7 +57,7 @@ public class DataRetentionHoldService {
         // completed, a new hold cannot be applied retroactively to bytes already
         // being removed. Outbox claims take the same users-row lock first.
         long destructiveStorageWork = ((Number) entityManager.createNativeQuery(
-                "(SELECT COUNT(*) FROM storage_deletion_outbox o " +
+                "SELECT (SELECT COUNT(*) FROM storage_deletion_outbox o " +
                 "JOIN data_erasure_requests r ON r.id = o.erasure_request_id " +
                 "WHERE r.user_id = :userId AND o.status IN ('PROCESSING','COMPLETED')) + " +
                 "(SELECT COUNT(*) FROM storage_deletion_outbox o " +
