@@ -31,11 +31,12 @@ public class MatchReportRetentionWorker {
         try {
             int queued = entityManager.createNativeQuery(
                     "WITH due AS (" +
-                    " SELECT id, official_report_path FROM team_match_reports " +
-                    " WHERE retention_until IS NOT NULL AND retention_until <= now() " +
-                    " AND official_report_path IS NOT NULL AND length(trim(official_report_path)) > 0 " +
-                    " AND official_report_path !~* '^https?://' " +
-                    " ORDER BY retention_until FOR UPDATE SKIP LOCKED LIMIT 50" +
+                    " SELECT r.id, r.official_report_path FROM team_match_reports r " +
+                    " JOIN team_matches m ON m.id = r.team_match_id " +
+                    " WHERE m.season_end_at IS NOT NULL AND m.season_end_at + interval '24 months' <= now() " +
+                    " AND r.official_report_path IS NOT NULL AND length(trim(r.official_report_path)) > 0 " +
+                    " AND r.official_report_path !~* '^https?://' " +
+                    " ORDER BY m.season_end_at FOR UPDATE OF r SKIP LOCKED LIMIT 50" +
                     "), queued AS (" +
                     " INSERT INTO storage_deletion_outbox " +
                     " (id, idempotency_key, source_type, source_id, provider, bucket, object_path, status, " +
