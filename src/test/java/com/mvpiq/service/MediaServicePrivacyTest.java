@@ -5,6 +5,8 @@ import com.mvpiq.model.MediaAsset;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.MediaAssetRepository;
 import com.mvpiq.repositories.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import jakarta.ws.rs.ForbiddenException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,8 @@ class MediaServicePrivacyTest {
     private MediaService service;
     private GuardianConsentService guardianConsentService;
     private StorageDeletionOutboxService outboxService;
+    private EntityManager entityManager;
+    private Query nativeQuery;
 
     @BeforeEach
     void setUp() {
@@ -32,6 +36,11 @@ class MediaServicePrivacyTest {
         consentService = mock(MediaPublicationConsentService.class);
         guardianConsentService = mock(GuardianConsentService.class);
         outboxService = mock(StorageDeletionOutboxService.class);
+        entityManager = mock(EntityManager.class);
+        nativeQuery = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(nativeQuery);
+        when(nativeQuery.setParameter(anyString(), any())).thenReturn(nativeQuery);
+        when(nativeQuery.getResultList()).thenReturn(List.of());
         service = new MediaService();
         service.mediaRepo = mediaRepository;
         service.storageService = storageService;
@@ -39,6 +48,7 @@ class MediaServicePrivacyTest {
         service.publicationConsentService = consentService;
         service.guardianConsentService = guardianConsentService;
         service.storageDeletionOutboxService = outboxService;
+        service.entityManager = entityManager;
         service.privateVideosBucket = "private-videos";
     }
 
