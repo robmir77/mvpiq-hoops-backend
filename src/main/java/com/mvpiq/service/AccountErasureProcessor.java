@@ -106,7 +106,9 @@ public class AccountErasureProcessor {
             Optional<StorageObjectLocation> location = storageService.parseStorageObjectLocation(thumbnailUrl);
             if (location.isPresent()) {
                 StorageObjectLocation object = location.get();
-                deletionOutbox.enqueueThumbnailDeletion(userId, mediaId, object.bucket(), object.objectPath());
+                deletionOutbox.enqueueErasureObjectDeletion(requestId, userId,
+                        "ERASURE:" + requestId + ":MEDIA_THUMBNAIL:" + mediaId,
+                        "MEDIA_THUMBNAIL", mediaId, object.bucket(), object.objectPath());
                 entityManager.createNativeQuery("UPDATE media_assets SET thumbnail_url = NULL WHERE id = :id")
                         .setParameter("id", mediaId).executeUpdate();
             } else if (thumbnailUrl.matches("(?i)^https?://.*")
@@ -314,7 +316,7 @@ public class AccountErasureProcessor {
             Optional<StorageObjectLocation> location = storageService.parseStorageObjectLocation(url);
             if (location.isPresent()) {
                 StorageObjectLocation object = location.get();
-                deletionOutbox.enqueueObjectDeletion(ownerId,
+                deletionOutbox.enqueueErasureObjectDeletion(requestId, ownerId,
                         "ERASURE:" + requestId + ":" + keyType + ":" + assetId,
                         sourceType, assetId, object.bucket(), object.objectPath());
                 entityManager.createNativeQuery("UPDATE " + table + " SET " + column + " = NULL WHERE id = :id")

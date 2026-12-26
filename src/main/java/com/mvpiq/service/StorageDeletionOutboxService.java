@@ -29,6 +29,18 @@ public class StorageDeletionOutboxService {
     @Transactional
     public void enqueueObjectDeletion(UUID ownerId, String idempotencyKey, String sourceType,
                                       UUID sourceId, String bucket, String objectPath) {
+        enqueueObjectDeletion(null, ownerId, idempotencyKey, sourceType, sourceId, bucket, objectPath);
+    }
+
+    @Transactional
+    public void enqueueErasureObjectDeletion(UUID erasureRequestId, UUID ownerId, String idempotencyKey,
+                                             String sourceType, UUID sourceId, String bucket, String objectPath) {
+        if (erasureRequestId == null) throw new IllegalArgumentException("Erasure request ID is required");
+        enqueueObjectDeletion(erasureRequestId, ownerId, idempotencyKey, sourceType, sourceId, bucket, objectPath);
+    }
+
+    private void enqueueObjectDeletion(UUID erasureRequestId, UUID ownerId, String idempotencyKey,
+                                       String sourceType, UUID sourceId, String bucket, String objectPath) {
         if (objectPath == null || objectPath.isBlank() || objectPath.matches("(?i)^https?://.*")
                 || objectPath.startsWith("/")
                 || java.util.Arrays.stream(objectPath.split("/", -1))
@@ -40,11 +52,12 @@ public class StorageDeletionOutboxService {
         }
         entityManager.createNativeQuery(
                 "INSERT INTO storage_deletion_outbox " +
-                "(id, idempotency_key, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
+                "(id, idempotency_key, erasure_request_id, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
                 "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
-                "VALUES (gen_random_uuid(), :key, :owner, :sourceType, :source, 'SUPABASE', :bucket, :path, " +
+                "VALUES (gen_random_uuid(), :key, :requestId, :owner, :sourceType, :source, 'SUPABASE', :bucket, :path, " +
                 "'PENDING', 0, 12, now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING")
                 .setParameter("key", idempotencyKey)
+                .setParameter("requestId", erasureRequestId)
                 .setParameter("owner", ownerId)
                 .setParameter("sourceType", sourceType)
                 .setParameter("source", sourceId)
