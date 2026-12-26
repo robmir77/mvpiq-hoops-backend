@@ -42,12 +42,12 @@ public class StorageDeletionOutboxService {
     private void enqueueObjectDeletion(UUID erasureRequestId, UUID ownerId, String idempotencyKey,
                                        String sourceType, UUID sourceId, String bucket, String objectPath) {
         if (objectPath == null || objectPath.isBlank() || objectPath.matches("(?i)^https?://.*")
-                || objectPath.startsWith("/")
+                || objectPath.startsWith("/") || objectPath.endsWith("/") || objectPath.contains("//")
                 || java.util.Arrays.stream(objectPath.split("/", -1))
                         .anyMatch(segment -> segment.equals(".") || segment.equals(".."))) {
             throw new IllegalArgumentException("A normalized Storage object path is required");
         }
-        if (bucket == null || bucket.isBlank() || bucket.contains("/") || bucket.contains("..")) {
+        if (bucket == null || !bucket.matches("[A-Za-z0-9._-]{1,100}")) {
             throw new IllegalArgumentException("A valid Storage bucket is required");
         }
         String insertSql = erasureRequestId == null
