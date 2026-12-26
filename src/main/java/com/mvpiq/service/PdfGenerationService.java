@@ -112,7 +112,7 @@ public class PdfGenerationService {
                 .build();
     }
 
-    private PdfCvDTO buildPublicPdfCvDTO(UUID shareToken) {
+    PdfCvDTO buildPublicPdfCvDTO(UUID shareToken) {
         var cvDto = playerCvService.getPublicCv(shareToken);
         var cv = playerCvService.cvRepository.findByShareToken(shareToken).orElse(null);
         String publicUrl = cv != null ? "https://app.mvpiq-hoops.com/public/cv/" + shareToken : "";
