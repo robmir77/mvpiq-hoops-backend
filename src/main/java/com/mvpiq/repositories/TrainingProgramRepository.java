@@ -1,6 +1,7 @@
 package com.mvpiq.repositories;
 
 import com.mvpiq.model.TrainingProgram;
+import com.mvpiq.enums.GenerationStatus;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -28,5 +29,10 @@ public class TrainingProgramRepository implements PanacheRepositoryBase<Training
     
     public List<TrainingProgram> findByGenerationStatus(String status) {
         return list("generationStatus = ?1", status);
+    }
+
+    public List<TrainingProgram> findCompletedAiProgramsForReminders() {
+        return list("generatedByAi = true AND generationStatus = ?1 AND owner.deletedAt IS NULL AND owner.status = 'ACTIVE'",
+                GenerationStatus.COMPLETED);
     }
 }

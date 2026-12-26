@@ -192,6 +192,31 @@ public class NotificationService {
     }
 
     @Transactional
+    public void sendScheduledTrainingReminderNotification(UUID userId, UUID programId,
+                                                           String programTitle, String skillFocus,
+                                                           String scheduledAt, String scheduleKey) {
+        if (!firebaseService.isInitialized()) {
+            log.warn("Skipping scheduled training push because Firebase is not initialized");
+            return;
+        }
+        Map<String, String> data = Map.of(
+                "type", "TRAINING_REMINDER",
+                "action", "OPEN_TRAINING_SESSION",
+                "programId", programId.toString(),
+                "skillFocus", skillFocus == null ? "GENERAL" : skillFocus,
+                "scheduledAt", scheduledAt,
+                "scheduleKey", scheduleKey
+        );
+        createNotification(
+                userId,
+                "È ora di allenarti",
+                "È il momento della sessione del tuo programma: " + programTitle,
+                NotificationType.TRAINING_REMINDER,
+                data
+        );
+    }
+
+    @Transactional
     public void sendTrainingReminderNotification(UUID userId, String sessionTitle) {
         Map<String, String> data = Map.of(
                 "type", "TRAINING_REMINDER",
