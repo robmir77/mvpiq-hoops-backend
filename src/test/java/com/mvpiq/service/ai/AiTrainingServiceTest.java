@@ -1,0 +1,81 @@
+package com.mvpiq.service.ai;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mvpiq.client.OllamaClient;
+import com.mvpiq.dto.ai.OllamaResponseDTO;
+import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
+import com.mvpiq.dto.ai.TrainingProgramDTO;
+import com.mvpiq.model.Exercise;
+import com.mvpiq.model.Player;
+import com.mvpiq.repositories.AthleteGoalsRepository;
+import com.mvpiq.repositories.ExerciseRepository;
+import com.mvpiq.repositories.PlayerRepository;
+import com.mvpiq.repositories.TrainingProgramRepository;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class AiTrainingServiceTest {
+    @Test
+    void replacesAnInvalidAiExerciseWithARealPublicCatalogFallback() {
+        UUID playerId = UUID.randomUUID();
+        Player player = new Player();
+        player.setId(playerId);
+
+        Exercise publicExercise = Exercise.builder()
+                .id(UUID.randomUUID())
+                .title("Tiro piazzato")
+                .description("Tiro da posizione ravvicinata")
+                .build();
+
+        OllamaClient ollama = mock(OllamaClient.class);
+        AiPromptBuilderService promptBuilder = mock(AiPromptBuilderService.class);
+        PlayerRepository players = mock(PlayerRepository.class);
+        AthleteGoalsRepository goals = mock(AthleteGoalsRepository.class);
+        TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
+        ExerciseRepository exercises = mock(ExerciseRepository.class);
+
+        when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
+        when(goals.findByPlayerId(playerId)).thenReturn(List.of());
+        when(promptBuilder.buildPrompt(any(), eq(player), isNull())).thenReturn("prompt");
+        when(ollama.generate(any())).thenReturn(OllamaResponseDTO.builder().response(
+                "{\"title\":\"Test\",\"weeks\":[{\"week\":1,\"days\":[{\"day\":1,\"title\":\"Sessione\",\"exercises\":[{\"exerciseId\":\"fake-id\",\"name\":\"Esercizio inventato\",\"durationMinutes\":20}]}]}]}"
+        ).build());
+        when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
+
+        AiTrainingService service = new AiTrainingService();
+        service.ollamaClient = ollama;
+        service.promptBuilderService = promptBuilder;
+        service.playerRepository = players;
+        service.athleteGoalsRepository = goals;
+        service.trainingProgramRepository = programs;
+        service.exerciseRepository = exercises;
+        service.objectMapper = new ObjectMapper();
+
+        TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
+                .athleteId(playerId)
+                .goal("Migliorare il tiro")
+                .skillLevel("INTERMEDIATE")
+                .sessionsPerWeek(1)
+                .sessionDurationMinutes(60)
+                .weeks(1)
+                .build();
+
+        var result = service.generateTrainingProgram(request);
+
+        assertEquals("FALLBACK", result.getAiModel());
+        assertTrue(result.getAiPrompt().contains("failed validation"));
+        TrainingProgramDTO program = (TrainingProgramDTO) result.getProgramJson();
+        assertEquals(publicExercise.getId().toString(),
+                program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getExerciseId());
+        assertEquals("Tiro piazzato",
+                program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getName());
+    }
+}
