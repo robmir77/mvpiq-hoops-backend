@@ -35,7 +35,7 @@ public class DataRetentionHoldService {
 
         UUID holdId = (UUID) entityManager.createNativeQuery(
                 "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
-                "VALUES (gen_random_uuid(), :userId, :code, now(), :expiresAt) RETURNING id")
+                "VALUES (gen_random_uuid(), :userId, :code, now(), CAST(:expiresAt AS timestamptz)) RETURNING id")
                 .setParameter("userId", userId)
                 .setParameter("code", holdCode)
                 .setParameter("expiresAt", expiresAt)
