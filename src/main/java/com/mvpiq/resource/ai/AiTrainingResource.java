@@ -35,6 +35,7 @@ public class AiTrainingResource {
     public Response generateTrainingProgram(TrainingGenerationRequestDTO request) {
         UUID userId = requireCurrentUser();
         if (request == null) throw new BadRequestException("Training request is required");
+        validateGenerationRequest(request);
         try {
             log.info("Generating training program for authenticated athlete: {}", userId);
             request.setAthleteId(userId);
@@ -158,6 +159,29 @@ public class AiTrainingResource {
 
     }
 
+    private void validateGenerationRequest(TrainingGenerationRequestDTO request) {
+        if (request.getGoal() == null || request.getGoal().isBlank() || request.getGoal().length() > 160) {
+            throw new BadRequestException("Goal must contain between 1 and 160 characters");
+        }
+        if (!java.util.Set.of("BEGINNER", "INTERMEDIATE", "ADVANCED").contains(request.getSkillLevel())) {
+            throw new BadRequestException("Skill level must be BEGINNER, INTERMEDIATE or ADVANCED");
+        }
+        if (request.getSessionsPerWeek() == null || request.getSessionsPerWeek() < 1 || request.getSessionsPerWeek() > 7) {
+            throw new BadRequestException("Sessions per week must be between 1 and 7");
+        }
+        if (request.getSessionDurationMinutes() == null || request.getSessionDurationMinutes() < 20 || request.getSessionDurationMinutes() > 180) {
+            throw new BadRequestException("Session duration must be between 20 and 180 minutes");
+        }
+        if (request.getWeeks() == null || request.getWeeks() < 1 || request.getWeeks() > 12) {
+            throw new BadRequestException("Program duration must be between 1 and 12 weeks");
+        }
+        if (request.getAdditionalNotes() != null && request.getAdditionalNotes().length() > 500) {
+            throw new BadRequestException("Additional notes cannot exceed 500 characters");
+        }
+        if (request.getPosition() != null && request.getPosition().length() > 30) {
+            throw new BadRequestException("Position cannot exceed 30 characters");
+        }
+    }
     private UUID requireCurrentUser() {
         UUID currentUserId = securityService.getCurrentUserId();
         if (currentUserId == null) throw new NotAuthorizedException("Authentication required");
