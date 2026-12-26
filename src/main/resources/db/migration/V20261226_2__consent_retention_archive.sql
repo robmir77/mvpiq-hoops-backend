@@ -170,7 +170,7 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.archive_expired_consent_records(TIMESTAMPTZ, INTEGER) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.archive_expired_consent_records(TIMESTAMPTZ, INTEGER) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION public.archive_expired_consent_records(TIMESTAMPTZ, INTEGER) TO mvpiq_backend_app;
 
 COMMENT ON TABLE consent_evidence_archive IS
     'Minimized, non-linkable evidence retained after the 24-month post-revocation period; excludes user IDs, guardian IDs and evidence references.';
