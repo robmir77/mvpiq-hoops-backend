@@ -20,6 +20,10 @@ class AiPromptBuilderServiceTest {
         Exercise publicExercise = Exercise.builder()
                 .id(UUID.randomUUID())
                 .title("Tiro piazzato")
+                .category("SHOOTING")
+                .difficulty("BEGINNER")
+                .durationSeconds(60)
+                .instructions("Mantieni equilibrio")
                 .build();
         when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
 
@@ -46,6 +50,9 @@ class AiPromptBuilderServiceTest {
 
         assertTrue(prompt.contains("Tiro piazzato"));
         assertTrue(prompt.contains(publicExercise.getId().toString()));
+        assertTrue(prompt.contains("Category: SHOOTING"));
+        assertTrue(prompt.contains("Difficulty: BEGINNER"));
+        assertTrue(prompt.contains("Instructions: Mantieni equilibrio"));
         assertTrue(prompt.contains("Age: 22"));
         assertTrue(prompt.contains("Weight: 85kg"));
         assertTrue(prompt.contains("Dominant hand: RIGHT"));
