@@ -13,6 +13,28 @@ import java.util.UUID;
 public class StorageReconciliationService {
     @Inject EntityManager entityManager;
 
+
+    public record FindingItem(UUID id, String bucket, String objectPath, String findingType,
+                              String firstSeenAt, String lastSeenAt, int occurrences) {}
+
+    @Transactional
+    public List<FindingItem> listOpenFindings(int requestedLimit) {
+        int limit = Math.max(1, Math.min(requestedLimit, 500));
+        List<?> rows = entityManager.createNativeQuery(
+                "SELECT id, bucket, object_path, finding_type, first_seen_at::text, " +
+                "last_seen_at::text, occurrences FROM storage_reconciliation_findings " +
+                "WHERE status = 'REVIEW_REQUIRED' ORDER BY last_seen_at DESC LIMIT :limit")
+                .setParameter("limit", limit).getResultList();
+        List<FindingItem> findings = new java.util.ArrayList<>();
+        for (Object raw : rows) {
+            Object[] row = (Object[]) raw;
+            findings.add(new FindingItem((UUID) row[0], (String) row[1], (String) row[2],
+                    (String) row[3], (String) row[4], (String) row[5],
+                    ((Number) row[6]).intValue()));
+        }
+        return findings;
+    }
+
     @Transactional
     public int recordBucketInventory(String bucket, List<String> listedObjects,
                                      String reportsBucket, String videosBucket,
