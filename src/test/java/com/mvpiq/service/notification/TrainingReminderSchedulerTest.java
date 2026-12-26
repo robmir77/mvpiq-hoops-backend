@@ -95,6 +95,61 @@ class TrainingReminderSchedulerTest {
     }
 
     @Test
+    void schedulesOnlyTheNewestRegeneratedProgramInAParentChildChain() {
+        UUID userId = UUID.randomUUID();
+        TrainingProgram oldProgram = TrainingProgram.builder()
+                .id(UUID.randomUUID())
+                .owner(User.builder().id(userId).build())
+                .title("Vecchio programma")
+                .generatedByAi(true)
+                .generationStatus(GenerationStatus.COMPLETED)
+                .generatedAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
+                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
+                        .skillFocus("SHOOTING")
+                        .trainingDaysOfWeek(List.of(1, 3, 5))
+                        .preferredTrainingTime("18:30")
+                        .timeZoneId("Europe/Rome")
+                        .weeks(4)
+                        .build())
+                .build();
+        TrainingProgram newProgram = TrainingProgram.builder()
+                .id(UUID.randomUUID())
+                .owner(User.builder().id(userId).build())
+                .title("Nuovo programma")
+                .generatedByAi(true)
+                .generationStatus(GenerationStatus.COMPLETED)
+                .generatedAt(OffsetDateTime.parse("2026-12-27T10:00:00Z"))
+                .parentProgram(oldProgram)
+                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
+                        .skillFocus("SHOOTING")
+                        .trainingDaysOfWeek(List.of(1, 3, 5))
+                        .preferredTrainingTime("18:30")
+                        .timeZoneId("Europe/Rome")
+                        .weeks(4)
+                        .build())
+                .build();
+
+        TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
+        NotificationRepository notifications = mock(NotificationRepository.class);
+        NotificationService service = mock(NotificationService.class);
+        when(programs.findCompletedAiProgramsForReminders()).thenReturn(List.of(oldProgram, newProgram));
+        when(notifications.tryAcquireTrainingReminderLock(anyString())).thenReturn(true);
+        when(notifications.existsTrainingReminder(eq(userId), anyString())).thenReturn(false);
+
+        TrainingReminderScheduler scheduler = new TrainingReminderScheduler();
+        scheduler.trainingProgramRepository = programs;
+        scheduler.notificationRepository = notifications;
+        scheduler.notificationService = service;
+        scheduler.objectMapper = new ObjectMapper();
+
+        scheduler.dispatchDueTrainingRemindersAt(OffsetDateTime.parse("2026-12-28T17:30:30Z"));
+
+        verify(service, times(1)).sendScheduledTrainingReminderNotification(
+                eq(userId), eq(newProgram.getId()), eq("Nuovo programma"), eq("SHOOTING"),
+                eq("2026-12-28T18:30+01:00"), anyString());
+    }
+
+    @Test
     void doesNotSendDuplicateReminderForTheSameProgramAndOccurrence() {
         UUID userId = UUID.randomUUID();
         TrainingProgram program = TrainingProgram.builder()

@@ -20,7 +20,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 @Slf4j
@@ -50,7 +52,13 @@ public class TrainingReminderScheduler {
 
     void dispatchDueTrainingRemindersAt(OffsetDateTime now) {
         List<TrainingProgram> programs = trainingProgramRepository.findCompletedAiProgramsForReminders();
+        Set<UUID> supersededProgramIds = programs.stream()
+                .map(TrainingProgram::getParentProgram)
+                .filter(parent -> parent != null && parent.getId() != null)
+                .map(TrainingProgram::getId)
+                .collect(Collectors.toSet());
         for (TrainingProgram program : programs) {
+            if (supersededProgramIds.contains(program.getId())) continue;
             try {
                 dispatchIfDue(program, now);
             } catch (Exception e) {
