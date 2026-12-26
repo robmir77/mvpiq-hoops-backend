@@ -181,10 +181,13 @@ class MediaPublicationConsentServiceTest {
 
         service.revokeIfGranted(mediaId, ownerId);
 
-        verify(consentRepository).persist(argThat(event ->
-                "REVOKED".equals(event.getStatus())
-                        && ownerId.equals(event.getEventBy().getId())
-                        && ("media-asset:" + mediaId).equals(event.getEvidenceReference())));
+        org.mockito.ArgumentCaptor<ConsentRecord> eventCaptor =
+                org.mockito.ArgumentCaptor.forClass(ConsentRecord.class);
+        verify(consentRepository).persist(eventCaptor.capture());
+        ConsentRecord revocation = eventCaptor.getValue();
+        assertEquals("REVOKED", revocation.getStatus());
+        assertEquals(ownerId, revocation.getEventBy().getId());
+        assertEquals("media-asset:" + mediaId, revocation.getEvidenceReference());
         assertEquals("PRIVATE", media.getVisibility());
     }
 
