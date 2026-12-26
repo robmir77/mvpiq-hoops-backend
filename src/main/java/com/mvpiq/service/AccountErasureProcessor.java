@@ -257,9 +257,7 @@ public class AccountErasureProcessor {
         entityManager.createNativeQuery("UPDATE users SET verified_by = NULL WHERE verified_by = :userId")
                 .setParameter("userId", userId).executeUpdate();
         entityManager.createNativeQuery(
-                "UPDATE storage_deletion_outbox SET owner_user_id = NULL " +
-                "WHERE erasure_request_id = :requestId AND owner_user_id = :userId")
-                .setParameter("requestId", requestId)
+                "UPDATE storage_deletion_outbox SET owner_user_id = NULL WHERE owner_user_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
 
         entityManager.createNativeQuery(
