@@ -111,7 +111,9 @@ public class StorageReconciliationService {
     }
 
     private void upsert(String bucket, String path, String findingType) {
-        if (path == null || path.isBlank() || path.startsWith("/") || path.contains("..") || path.matches("(?i)^https?://.*")) return;
+        if (path == null || path.isBlank() || path.startsWith("/") || path.endsWith("/") || path.contains("//")
+                || path.contains("..") || path.matches("(?i)^https?://.*")
+                || bucket == null || !bucket.matches("[A-Za-z0-9._-]{1,100}")) return;
         entityManager.createNativeQuery(
                 "INSERT INTO storage_reconciliation_findings " +
                 "(id, bucket, object_path, finding_type, status, first_seen_at, last_seen_at, occurrences) " +
