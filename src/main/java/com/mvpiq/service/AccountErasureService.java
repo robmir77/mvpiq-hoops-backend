@@ -53,7 +53,7 @@ public class AccountErasureService {
                 "(SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId) + " +
                 "(SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> '') + " +
                 "(SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> '') + " +
-                "(SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
+                "(SELECT COUNT(*) FROM shot_events se JOIN workout_sessions ws ON ws.id = se.workout_session_id " +
                 "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL)")
                 .setParameter("userId", targetUserId).getSingleResult()).longValue();
         if (unresolvedAssets > 0) {
