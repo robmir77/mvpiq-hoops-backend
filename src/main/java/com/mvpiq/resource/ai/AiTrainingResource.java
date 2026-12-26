@@ -236,6 +236,9 @@ public class AiTrainingResource {
         if (request.getGoal() == null || request.getGoal().isBlank() || request.getGoal().length() > 160) {
             throw new BadRequestException("Goal must contain between 1 and 160 characters");
         }
+        if (request.getAdditionalNotes() != null && request.getAdditionalNotes().length() > 500) {
+            throw new BadRequestException("Additional notes must not exceed 500 characters");
+        }
         if (request.getSkillFocus() == null || !java.util.Set.of("DRIBBLING", "SHOOTING", "PASSING", "FINISHING", "DEFENSE", "POSITIONING", "GAME_IQ", "ATHLETICISM", "FOOTWORK").contains(request.getSkillFocus())) {
             throw new BadRequestException("Skill focus must be one of the supported basketball skills");
         }
