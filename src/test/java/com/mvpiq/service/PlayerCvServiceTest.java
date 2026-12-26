@@ -377,8 +377,12 @@ class PlayerCvServiceTest {
     @Test
     void rejectsExpiredPublicCvShareTokens() {
         UUID token = UUID.randomUUID();
+        Player active = new Player();
+        active.setId(UUID.randomUUID());
+        active.setStatus("ACTIVE");
         PlayerCv expired = PlayerCv.builder()
                 .id(UUID.randomUUID())
+                .player(active)
                 .shareToken(token)
                 .shareEnabled(true)
                 .publicUpdatedAt(java.time.OffsetDateTime.now().minusDays(31))
