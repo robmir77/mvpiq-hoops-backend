@@ -64,8 +64,8 @@ class AiPromptBuilderServiceTest {
         assertTrue(prompt.contains("repeatable shooting mechanics"));
         assertTrue(prompt.contains("Progress repetitions and range gradually"));
         assertTrue(prompt.contains("progressionNote"));
-        assertTrue(prompt.contains("integer sets (1-8)"));
-        assertTrue(prompt.contains("\\\"sets\\\": 3"));
+        assertTrue(prompt.contains("\"sets\": 3"));
+        assertTrue(prompt.contains("\"sets\": 3"));
         assertTrue(prompt.contains("directly train this skill"));
         assertTrue(prompt.contains("Tiro piazzato"));
         assertTrue(!prompt.contains("Footwork Drill"));

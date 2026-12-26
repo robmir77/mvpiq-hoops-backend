@@ -118,6 +118,7 @@ public class AiPromptBuilderService {
         prompt.append("- Structure a progressive plan: establish technique and baseline in week 1, build controlled volume or complexity in middle weeks, and consolidate or deload appropriately near the end.\n");
         prompt.append("- Each week must include a concise Italian progressionNote explaining the training emphasis and how it develops from the previous week.\n");
         prompt.append("              \"sets\": 3,\n");
+        prompt.append("- Every exercise must include realistic integer sets (1-8), repetitions (1-100), and durationMinutes; do not leave these fields null.\n");
         prompt.append("- Increase workload gradually; avoid abrupt jumps and preserve recovery.\n");
         
         // JSON Structure
