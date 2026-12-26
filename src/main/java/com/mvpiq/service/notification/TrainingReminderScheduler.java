@@ -90,7 +90,7 @@ public class TrainingReminderScheduler {
                 if (!notificationRepository.tryAcquireTrainingReminderLock(key)) continue;
                 if (notificationRepository.existsTrainingReminder(athleteId, key)) continue;
                 notificationService.sendScheduledTrainingReminderNotification(
-                        athleteId, program.getId(), session.getTitle(),
+                        athleteId, program.getId(), session.getId(), session.getTitle(),
                         parameters.getSkillFocus(), scheduledAt, key);
             } catch (Exception e) {
                 log.error("Unable to dispatch reminder for AI training session {}", session.getId(), e);
