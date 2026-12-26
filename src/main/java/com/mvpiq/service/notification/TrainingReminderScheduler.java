@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.repositories.NotificationRepository;
+import com.mvpiq.repositories.AiTrainingScheduledSessionRepository;
+import com.mvpiq.model.AiTrainingScheduledSession;
 import com.mvpiq.repositories.TrainingProgramRepository;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -35,6 +37,9 @@ public class TrainingReminderScheduler {
     NotificationRepository notificationRepository;
 
     @Inject
+    AiTrainingScheduledSessionRepository scheduledSessionRepository;
+
+    @Inject
     NotificationService notificationService;
 
     @Inject
@@ -51,6 +56,7 @@ public class TrainingReminderScheduler {
     }
 
     void dispatchDueTrainingRemindersAt(OffsetDateTime now) {
+        dispatchDueSessionReminders(now);
         List<TrainingProgram> programs = trainingProgramRepository.findCompletedAiProgramsForReminders();
         Set<UUID> supersededProgramIds = programs.stream()
                 .map(TrainingProgram::getParentProgram)
@@ -67,7 +73,33 @@ public class TrainingReminderScheduler {
         }
     }
 
+
+    private void dispatchDueSessionReminders(OffsetDateTime now) {
+        if (scheduledSessionRepository == null) return;
+        List<AiTrainingScheduledSession> due = scheduledSessionRepository.findDueBetween(
+                now.minusMinutes(2), now.plusNanos(1));
+        for (AiTrainingScheduledSession session : due) {
+            try {
+                TrainingProgram program = session.getTrainingProgram();
+                if (program == null || program.getOwner() == null || program.getOwner().getId() == null) continue;
+                TrainingGenerationRequestDTO parameters = objectMapper.convertValue(
+                        program.getAiGenerationParameters(), TrainingGenerationRequestDTO.class);
+                String scheduledAt = session.getScheduledAt().toString();
+                String key = "ai-session:" + session.getId() + ":" + scheduledAt;
+                UUID athleteId = session.getAthlete().getId();
+                if (!notificationRepository.tryAcquireTrainingReminderLock(key)) continue;
+                if (notificationRepository.existsTrainingReminder(athleteId, key)) continue;
+                notificationService.sendScheduledTrainingReminderNotification(
+                        athleteId, program.getId(), session.getTitle(),
+                        parameters.getSkillFocus(), scheduledAt, key);
+            } catch (Exception e) {
+                log.error("Unable to dispatch reminder for AI training session {}", session.getId(), e);
+            }
+        }
+    }
+
     private void dispatchIfDue(TrainingProgram program, OffsetDateTime now) {
+        if (scheduledSessionRepository.countForProgram(program.getId()) > 0) return;
         if (program.getOwner() == null || program.getOwner().getId() == null || program.getId() == null) return;
         if (program.getAiGenerationParameters() == null) return;
 
