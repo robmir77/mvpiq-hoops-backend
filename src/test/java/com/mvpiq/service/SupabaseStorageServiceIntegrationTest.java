@@ -64,10 +64,11 @@ class SupabaseStorageServiceIntegrationTest {
             service.deleteVideo(path, "private-videos");
 
             assertEquals(List.of("GET", "PUT", "POST", "DELETE"), methods);
-            assertEquals(3, paths.size());
-            assertTrue(paths.get(0).contains("/object/private-videos/" + path));
-            assertTrue(paths.get(1).contains("/object/sign/private-videos/" + path));
-            assertTrue(paths.get(2).contains("/object/private-videos/" + path));
+            assertEquals(4, paths.size());
+            assertTrue(paths.get(0).endsWith("/bucket/private-videos"));
+            assertTrue(paths.get(1).contains("/object/private-videos/" + path));
+            assertTrue(paths.get(2).contains("/object/sign/private-videos/" + path));
+            assertTrue(paths.get(3).contains("/object/private-videos/" + path));
         } finally {
             Files.deleteIfExists(video);
         }
