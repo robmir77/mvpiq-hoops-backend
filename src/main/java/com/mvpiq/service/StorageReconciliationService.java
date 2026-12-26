@@ -18,16 +18,14 @@ public class StorageReconciliationService {
                                      String reportsBucket, String videosBucket,
                                      String privateVideosBucket) {
         Set<String> objects = new HashSet<>(listedObjects);
-        Set<String> references = loadKnownPaths(bucket, reportsBucket, videosBucket, privateVideosBucket);
-        boolean missingCheckSupported = !bucket.equals(videosBucket) && !bucket.equals(privateVideosBucket);
+        Set<String> references = loadKnownPaths(bucket, reportsBucket);
+        Set<String> allReferences = new HashSet<>(references);
+        allReferences.addAll(loadLegacyClipPaths(bucket, videosBucket, privateVideosBucket));
         Set<String> unreferenced = new HashSet<>(objects);
-        unreferenced.removeAll(references);
-        Set<String> missing = new HashSet<>();
-        if (missingCheckSupported) {
-            missing.addAll(references);
-            missing.removeAll(objects);
-            missing.removeAll(loadPendingDeletionPaths(bucket));
-        }
+        unreferenced.removeAll(allReferences);
+        Set<String> missing = new HashSet<>(references);
+        missing.removeAll(objects);
+        missing.removeAll(loadPendingDeletionPaths(bucket));
 
         for (String path : unreferenced) upsert(bucket, path, "UNREFERENCED_OBJECT");
         for (String path : missing) upsert(bucket, path, "MISSING_OBJECT");
@@ -44,7 +42,7 @@ public class StorageReconciliationService {
             String type = (String) row[2];
             boolean stillOpen = "UNREFERENCED_OBJECT".equals(type)
                     ? unreferenced.contains(path)
-                    : missingCheckSupported && missing.contains(path);
+                    : missing.contains(path);
             if (stillOpen) {
                 open++;
             } else {
@@ -56,15 +54,12 @@ public class StorageReconciliationService {
         return open;
     }
 
-    private Set<String> loadKnownPaths(String bucket, String reportsBucket,
-                                       String videosBucket, String privateVideosBucket) {
+    private Set<String> loadKnownPaths(String bucket, String reportsBucket) {
         String sql =
                 "SELECT storage_path FROM media_assets WHERE COALESCE(storage_bucket, 'videos') = :bucket " +
                 "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' " +
                 "UNION SELECT official_report_path FROM team_match_reports WHERE :bucket = :reportsBucket " +
                 "AND official_report_path IS NOT NULL AND official_report_path !~* '^https?://' " +
-                "UNION SELECT video_clip_path FROM shot_events WHERE :bucket IN (:videosBucket, :privateVideosBucket) " +
-                "AND video_clip_path IS NOT NULL AND video_clip_path !~* '^https?://' " +
                 "UNION SELECT split_part(regexp_replace(avatar_url, '^.*?/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/', ''), '?', 1) " +
                 "FROM users WHERE avatar_url ~* ('/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/') " +
                 "UNION SELECT split_part(regexp_replace(logo_url, '^.*?/storage/v1/object/(public/|sign/|authenticated/)?' || :bucket || '/', ''), '?', 1) " +
@@ -84,13 +79,21 @@ public class StorageReconciliationService {
         List<?> rows = entityManager.createNativeQuery(sql)
                 .setParameter("bucket", bucket)
                 .setParameter("reportsBucket", reportsBucket)
-                .setParameter("videosBucket", videosBucket)
-                .setParameter("privateVideosBucket", privateVideosBucket)
                 .getResultList();
         Set<String> paths = new HashSet<>();
         for (Object row : rows) {
             if (row instanceof String path && !path.isBlank() && !path.contains("..")) paths.add(path);
         }
+        return paths;
+    }
+
+    private Set<String> loadLegacyClipPaths(String bucket, String videosBucket, String privateVideosBucket) {
+        if (!bucket.equals(videosBucket) && !bucket.equals(privateVideosBucket)) return Set.of();
+        List<?> rows = entityManager.createNativeQuery(
+                "SELECT video_clip_path FROM shot_events WHERE video_clip_path IS NOT NULL " +
+                "AND video_clip_path !~* '^https?://'").getResultList();
+        Set<String> paths = new HashSet<>();
+        for (Object row : rows) if (row instanceof String path && !path.isBlank()) paths.add(path);
         return paths;
     }
 
