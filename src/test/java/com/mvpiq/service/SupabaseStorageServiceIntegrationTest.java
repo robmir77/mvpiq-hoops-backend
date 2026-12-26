@@ -27,6 +27,7 @@ class SupabaseStorageServiceIntegrationTest {
     private final AtomicInteger deleteStatus = new AtomicInteger(204);
     private final AtomicInteger objectGetStatus = new AtomicInteger(404);
     private final AtomicReference<String> deleteResponseBody = new AtomicReference<>("");
+    private final AtomicReference<String> deleteRequestBody = new AtomicReference<>("");
     private final java.util.concurrent.atomic.AtomicBoolean bucketPublic = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @BeforeEach
@@ -35,8 +36,10 @@ class SupabaseStorageServiceIntegrationTest {
         deleteStatus.set(204);
         objectGetStatus.set(404);
         deleteResponseBody.set("");
+        deleteRequestBody.set("");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/storage/v1/bucket/private-videos", this::handleBucket);
+        server.createContext("/storage/v1/object/private-videos", this::handleDeleteBucketObjects);
         server.createContext("/storage/v1/object/private-videos/", this::handleObject);
         server.createContext("/storage/v1/object/sign/private-videos/", this::handleSignedUrl);
         server.start();
@@ -75,7 +78,8 @@ class SupabaseStorageServiceIntegrationTest {
             assertTrue(paths.get(0).endsWith("/bucket/private-videos"));
             assertTrue(paths.get(1).contains("/object/private-videos/" + path));
             assertTrue(paths.get(2).contains("/object/sign/private-videos/" + path));
-            assertTrue(paths.get(3).contains("/object/private-videos/" + path));
+            assertTrue(paths.get(3).endsWith("/object/private-videos"));
+            assertTrue(deleteRequestBody.get().contains("\"prefixes\":[\"" + path + "\"]"));
         } finally {
             Files.deleteIfExists(video);
         }
@@ -88,6 +92,7 @@ class SupabaseStorageServiceIntegrationTest {
 
         assertDoesNotThrow(() -> service.deleteVideo("data020-smoke/missing.mp4", "private-videos"));
         assertEquals("DELETE", methods.get(0));
+        assertEquals("/storage/v1/object/private-videos", paths.get(0));
     }
 
     @Test
@@ -108,6 +113,7 @@ class SupabaseStorageServiceIntegrationTest {
 
         assertDoesNotThrow(() -> service.deleteVideo("data020-smoke/missing.mp4", "private-videos"));
         assertEquals(List.of("DELETE", "GET", "GET"), methods);
+        assertTrue(paths.get(0).endsWith("/object/private-videos"));
         assertTrue(paths.get(1).endsWith("/bucket/private-videos"));
         assertTrue(paths.get(2).contains("/object/private-videos/data020-smoke/missing.mp4"));
     }
@@ -140,6 +146,24 @@ class SupabaseStorageServiceIntegrationTest {
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, response.length);
         exchange.getResponseBody().write(response);
+        exchange.close();
+    }
+
+    private void handleDeleteBucketObjects(HttpExchange exchange) throws IOException {
+        methods.add(exchange.getRequestMethod());
+        paths.add(exchange.getRequestURI().getPath());
+        assertEquals("DELETE", exchange.getRequestMethod());
+        assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
+        assertEquals("application/json", exchange.getRequestHeaders().getFirst("Content-Type"));
+        deleteRequestBody.set(new String(exchange.getRequestBody().readAllBytes()));
+        if (deleteStatus.get() == 204) {
+            exchange.sendResponseHeaders(204, -1);
+        } else {
+            byte[] response = deleteResponseBody.get().getBytes();
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(deleteStatus.get(), response.length);
+            exchange.getResponseBody().write(response);
+        }
         exchange.close();
     }
 
