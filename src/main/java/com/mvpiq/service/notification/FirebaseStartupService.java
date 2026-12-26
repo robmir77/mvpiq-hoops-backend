@@ -34,7 +34,7 @@ public class FirebaseStartupService {
                 }
             }
 
-            if (credentials == null || credentials.isBlank()) {
+            if (credentials == null || credentials.isBlank() || "__DISABLED__".equals(credentials)) {
                 Log.warn("Firebase push notifications are disabled: configure FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_CONFIG_PATH");
                 return;
             }
