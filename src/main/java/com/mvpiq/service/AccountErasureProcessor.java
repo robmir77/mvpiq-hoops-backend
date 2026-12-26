@@ -61,6 +61,7 @@ public class AccountErasureProcessor {
                 "m.storage_path, 'PENDING', 0, 12, now(), now(), now() " +
                 "FROM media_assets m WHERE m.owner_id = :userId AND upper(COALESCE(m.storage_provider, '')) = 'SUPABASE' " +
                 "AND m.storage_path IS NOT NULL AND length(trim(m.storage_path)) > 0 AND m.storage_path !~* '^https?://' " +
+                "AND m.thumbnail_url IS NULL " +
                 "ON CONFLICT (idempotency_key) DO NOTHING")
                 .setParameter("requestId", requestId)
                 .setParameter("userId", userId)
@@ -70,7 +71,10 @@ public class AccountErasureProcessor {
                 "SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId AND (" +
                 "(storage_path IS NOT NULL AND (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' OR storage_path ~* '^https?://')) " +
                 "OR (upper(COALESCE(storage_provider, '')) = 'SUPABASE' AND storage_path IS NULL AND COALESCE(storage_url, '') <> '') " +
+                "OR (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' AND COALESCE(storage_url, '') <> '') " +
                 "OR thumbnail_url IS NOT NULL)", userId);
+        long avatarToReview = count("SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> ''", userId);
+        long creatorCertDocs = count("SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> ''", userId);
         long shotClips = count(
                 "SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
                 "WHERE ts.player_id = :userId AND se.video_clip_path IS NOT NULL", userId);
@@ -82,12 +86,15 @@ public class AccountErasureProcessor {
         // remain visible to the manual-review queue instead of being orphaned.
         entityManager.createNativeQuery(
                 "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
-                "visibility = 'PRIVATE', external_url = NULL, " +
-                "storage_url = CASE WHEN upper(COALESCE(storage_provider, '')) = 'SUPABASE' " +
-                "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' THEN '' ELSE storage_url END, " +
-                "storage_path = CASE WHEN upper(COALESCE(storage_provider, '')) = 'SUPABASE' " +
-                "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' THEN NULL ELSE storage_path END " +
-                "WHERE owner_id = :userId")
+                "visibility = 'PRIVATE', storage_url = '', storage_path = NULL, external_url = NULL " +
+                "WHERE owner_id = :userId AND upper(COALESCE(storage_provider, '')) = 'SUPABASE' " +
+                "AND storage_path IS NOT NULL AND storage_path !~* '^https?://' AND thumbnail_url IS NULL")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery(
+                "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
+                "visibility = 'PRIVATE', external_url = NULL " +
+                "WHERE owner_id = :userId AND storage_path IS NULL AND COALESCE(storage_url, '') = '' " +
+                "AND thumbnail_url IS NULL")
                 .setParameter("userId", userId).executeUpdate();
 
         // Remove account-owned operational/profile data. Shared competition,
@@ -110,7 +117,7 @@ public class AccountErasureProcessor {
         delete("DELETE FROM rankings WHERE player_id = :userId", userId);
         delete("DELETE FROM player_cv WHERE player_id = :userId", userId);
         delete("DELETE FROM scout_saved_filters WHERE scout_id = :userId", userId);
-        delete("DELETE FROM creator_certifications WHERE user_id = :userId", userId);
+        delete("DELETE FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') = ''", userId);
         delete("DELETE FROM scout_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM trainer_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM creator_profiles WHERE user_id = :userId", userId);
@@ -148,7 +155,9 @@ public class AccountErasureProcessor {
                 "UPDATE users SET username = 'deleted_' || replace(id::text, '-', ''), " +
                 "email = 'deleted+' || id::text || '@invalid.mvpiq', password_hash = NULL, " +
                 "display_name = 'Deleted account', avatar_url = NULL, verified = FALSE, verified_by = NULL, " +
-                "verified_at = NULL, public_profile = FALSE, bio = NULL, deleted_at = COALESCE(deleted_at, now()), " +
+                "verified_at = NULL, public_profile = FALSE, bio = NULL, " +
+                "avatar_url = CASE WHEN COALESCE(avatar_url, '') = '' THEN NULL ELSE avatar_url END, " +
+                "deleted_at = COALESCE(deleted_at, now()), " +
                 "status = 'SUSPENDED', updated_at = now() WHERE id = :userId")
                 .setParameter("userId", userId).executeUpdate();
 
@@ -165,7 +174,9 @@ public class AccountErasureProcessor {
                 "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId)", userId) + messagesToReview + organizationsToReview;
 
         String reviewReason = null;
-        if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_PROVIDER";
+        if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_OR_DERIVATIVE";
+        else if (avatarToReview > 0) reviewReason = "UNMAPPED_AVATAR_STORAGE";
+        else if (creatorCertDocs > 0) reviewReason = "UNMAPPED_CERTIFICATION_DOCUMENT";
         else if (shotClips > 0) reviewReason = "UNMAPPED_SHOT_CLIP_BUCKET";
         else if (sharedRecords > 0) reviewReason = "SHARED_OR_LEGAL_RECORDS_RETAINED";
 

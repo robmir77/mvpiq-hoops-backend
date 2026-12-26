@@ -35,13 +35,26 @@ public class AccountErasureService {
         if (admins == 0) throw new ForbiddenException("An active administrator is required.");
 
         Object[] request = (Object[]) entityManager.createNativeQuery(
-                "SELECT status, legal_hold FROM data_erasure_requests WHERE id = :id FOR UPDATE")
+                "SELECT status, legal_hold, user_id FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                 .setParameter("id", requestId).getSingleResult();
         if (!"REVIEW_REQUIRED".equals(request[0])) {
             throw new jakarta.ws.rs.WebApplicationException("Erasure request is not awaiting review.", 409);
         }
         if (Boolean.TRUE.equals(request[1])) {
             throw new ForbiddenException("A legal hold must be formally lifted before completing erasure.");
+        }
+        UUID targetUserId = (UUID) request[2];
+        long unresolvedAssets = ((Number) entityManager.createNativeQuery(
+                "SELECT " +
+                "(SELECT COUNT(*) FROM media_assets WHERE owner_id = :userId) + " +
+                "(SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> '') + " +
+                "(SELECT COUNT(*) FROM creator_certifications WHERE user_id = :userId AND COALESCE(cert_doc_url, '') <> '') + " +
+                "(SELECT COUNT(*) FROM shot_events se JOIN training_sessions ts ON ts.id = se.workout_session_id " +
+                "WHERE ts.player_id = :userId AND se.video_clip_path IS NOT NULL)")
+                .setParameter("userId", targetUserId).getSingleResult()).longValue();
+        if (unresolvedAssets > 0) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "Unmapped private assets must be deleted or explicitly resolved before closure.", 409);
         }
         long outstanding = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM storage_deletion_outbox WHERE erasure_request_id = :id " +
