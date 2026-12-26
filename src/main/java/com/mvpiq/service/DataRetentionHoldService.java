@@ -28,8 +28,22 @@ public class DataRetentionHoldService {
             throw new BadRequestException("A valid user, administrator, hold code and future expiry are required.");
         }
         requireActiveAdmin(adminUserId);
-        // Serialize hold creation with account-erasure processing, which locks
-        // the same users row before inspecting legal holds and mutating account data.
+        // Lock active erasure requests before the account row. Erasure processing,
+        // Admin retry/review and reconciliation all serialize on the request first;
+        // the account row is then locked in the same order used by those paths.
+        List<?> activeErasureRequests = entityManager.createNativeQuery(
+                "SELECT id FROM data_erasure_requests WHERE user_id = :userId " +
+                "AND status IN ('PENDING','PROCESSING','RETRY','REVIEW_REQUIRED') ORDER BY id")
+                .setParameter("userId", userId).getResultList();
+        for (Object rawRequestId : activeErasureRequests) {
+            entityManager.createNativeQuery(
+                    "SELECT id FROM data_erasure_requests WHERE id = :requestId " +
+                    "AND user_id = :userId FOR UPDATE")
+                    .setParameter("requestId", rawRequestId)
+                    .setParameter("userId", userId)
+                    .getResultList();
+        }
+
         // If erasure has already tombstoned the account, a hold cannot be retroactive.
         try {
             entityManager.createNativeQuery(
