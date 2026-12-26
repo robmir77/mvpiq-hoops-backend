@@ -8,6 +8,7 @@ import com.mvpiq.repositories.UserRepository;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
@@ -25,6 +26,9 @@ public class MediaService {
 
     @Inject
     MediaAssetRepository mediaRepo;
+
+    @Inject
+    EntityManager entityManager;
 
     @Inject
     SupabaseStorageService storageService;
@@ -156,6 +160,31 @@ public class MediaService {
         storageService.parseStorageObjectLocation(media.getThumbnailUrl()).ifPresent(location ->
                 storageDeletionOutboxService.enqueueThumbnailDeletion(
                         userId, mediaId, location.bucket(), location.objectPath()));
+
+        List<?> cvThumbnailRows = entityManager.createNativeQuery(
+                "SELECT id, thumbnail_url FROM player_cv_highlights WHERE media_id = :mediaId " +
+                "AND thumbnail_url IS NOT NULL AND length(trim(thumbnail_url)) > 0")
+                .setParameter("mediaId", mediaId).getResultList();
+        for (Object raw : cvThumbnailRows) {
+            Object[] row = (Object[]) raw;
+            UUID highlightId = (UUID) row[0];
+            String thumbnailUrl = (String) row[1];
+            var location = storageService.parseStorageObjectLocation(thumbnailUrl);
+            if (location.isPresent()) {
+                storageDeletionOutboxService.enqueueObjectDeletion(
+                        userId, "CV_HIGHLIGHT_THUMBNAIL:" + highlightId,
+                        "CV_HIGHLIGHT_THUMBNAIL", highlightId,
+                        location.get().bucket(), location.get().objectPath());
+                entityManager.createNativeQuery("UPDATE player_cv_highlights SET thumbnail_url = NULL WHERE id = :id")
+                        .setParameter("id", highlightId).executeUpdate();
+            } else if (thumbnailUrl.matches("(?i)^https?://.*")
+                    && !thumbnailUrl.toLowerCase().contains("/storage/v1/object/")) {
+                entityManager.createNativeQuery("UPDATE player_cv_highlights SET thumbnail_url = NULL WHERE id = :id")
+                        .setParameter("id", highlightId).executeUpdate();
+            } else {
+                throw new BadRequestException("An unmapped CV highlight thumbnail must be resolved before deleting this media.");
+            }
+        }
         // The DB deletion and durable Storage intent share this transaction.
         // Storage is deleted asynchronously with retry; never lose the deletion intent on provider outage.
         mediaRepo.delete(media);
