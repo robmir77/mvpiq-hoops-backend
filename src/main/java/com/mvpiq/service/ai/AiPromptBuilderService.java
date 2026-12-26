@@ -26,7 +26,8 @@ public class AiPromptBuilderService {
                 .toList();
         
         StringBuilder prompt = new StringBuilder();
-        prompt.append("Create a ").append(request.getWeeks()).append("-week basketball training program.\n\n");
+        prompt.append("Create a ").append(request.getWeeks()).append("-week basketball training program.\n");
+        prompt.append("Write all session titles and coaching notes in Italian.\n\n");
         
         // Player Information
         prompt.append("Player Information:\n");
@@ -68,10 +69,12 @@ public class AiPromptBuilderService {
         
         // Output format
         prompt.append("\nRequirements:\n");
-        prompt.append("- Return valid JSON only\n");
+        prompt.append("- Return valid JSON only, without Markdown or explanations outside the JSON\n");
+        prompt.append("- Use the exact exercise IDs and names from the public catalog; never invent or modify an exercise ID\n");
+        prompt.append("- Include warm-up and cool-down only when suitable exercises exist in the public catalog\n");
         prompt.append("- Each week should have exactly ").append(request.getSessionsPerWeek()).append(" training days\n");
         prompt.append("- Each session should not exceed ").append(request.getSessionDurationMinutes()).append(" minutes\n");
-        prompt.append("- Include proper warm-up and cool-down exercises\n");
+        prompt.append("- Keep the sum of exercise durations in each session within the requested session duration\n");
         prompt.append("- Progress difficulty appropriately across weeks\n");
         
         // JSON Structure
