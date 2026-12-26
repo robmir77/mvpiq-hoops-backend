@@ -298,6 +298,14 @@ public class AccountErasureProcessor {
                 .setParameter("userId", userId).executeUpdate();
         entityManager.createNativeQuery("UPDATE users SET verified_by = NULL WHERE verified_by = :userId")
                 .setParameter("userId", userId).executeUpdate();
+        // Detach the erased account from reviewer/verifier metadata on records
+        // owned by other users; retain the records themselves for auditability.
+        entityManager.createNativeQuery(
+                "UPDATE creator_certifications SET verified_by = NULL WHERE verified_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests SET reviewed_by_user_id = NULL WHERE reviewed_by_user_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
         entityManager.createNativeQuery(
                 "UPDATE storage_deletion_outbox SET owner_user_id = NULL WHERE owner_user_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
