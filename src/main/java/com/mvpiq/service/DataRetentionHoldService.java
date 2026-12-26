@@ -39,6 +39,19 @@ public class DataRetentionHoldService {
             throw new NotFoundException("Active account record not found.");
         }
 
+        // Once an account-erasure Storage deletion is PROCESSING or has
+        // completed, a new hold cannot be applied retroactively to bytes already
+        // being removed. Outbox claims take the same users-row lock first.
+        long destructiveStorageWork = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM storage_deletion_outbox o " +
+                "JOIN data_erasure_requests r ON r.id = o.erasure_request_id " +
+                "WHERE r.user_id = :userId AND o.status IN ('PROCESSING','COMPLETED')")
+                .setParameter("userId", userId).getSingleResult()).longValue();
+        if (destructiveStorageWork > 0) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "A retention hold cannot be added after account-erasure Storage deletion has started.", 409);
+        }
+
         String insertSql = expiresAt == null
                 ? "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
                   "VALUES (gen_random_uuid(), :userId, :code, now(), NULL) RETURNING id"
