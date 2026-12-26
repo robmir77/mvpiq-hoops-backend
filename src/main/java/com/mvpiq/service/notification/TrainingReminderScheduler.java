@@ -56,7 +56,8 @@ public class TrainingReminderScheduler {
     }
 
     void dispatchDueTrainingRemindersAt(OffsetDateTime now) {
-        dispatchDueSessionReminders(now);
+        boolean sessionTableAvailable = scheduledSessionRepository != null && scheduledSessionRepository.isTableAvailable();
+        if (sessionTableAvailable) dispatchDueSessionReminders(now);
         List<TrainingProgram> programs = trainingProgramRepository.findCompletedAiProgramsForReminders();
         Set<UUID> supersededProgramIds = programs.stream()
                 .map(TrainingProgram::getParentProgram)
@@ -66,7 +67,7 @@ public class TrainingReminderScheduler {
         for (TrainingProgram program : programs) {
             if (supersededProgramIds.contains(program.getId())) continue;
             try {
-                dispatchIfDue(program, now);
+                dispatchIfDue(program, now, sessionTableAvailable);
             } catch (Exception e) {
                 log.error("Unable to process scheduled training reminder for program {}", program.getId(), e);
             }
@@ -75,7 +76,6 @@ public class TrainingReminderScheduler {
 
 
     private void dispatchDueSessionReminders(OffsetDateTime now) {
-        if (scheduledSessionRepository == null) return;
         List<AiTrainingScheduledSession> due = scheduledSessionRepository.findDueBetween(
                 now.minusMinutes(2), now.plusNanos(1));
         for (AiTrainingScheduledSession session : due) {
@@ -98,8 +98,8 @@ public class TrainingReminderScheduler {
         }
     }
 
-    private void dispatchIfDue(TrainingProgram program, OffsetDateTime now) {
-        if (scheduledSessionRepository != null && scheduledSessionRepository.countForProgram(program.getId()) > 0) return;
+    private void dispatchIfDue(TrainingProgram program, OffsetDateTime now, boolean sessionTableAvailable) {
+        if (sessionTableAvailable && scheduledSessionRepository.countForProgram(program.getId()) > 0) return;
         if (program.getOwner() == null || program.getOwner().getId() == null || program.getId() == null) return;
         if (program.getAiGenerationParameters() == null) return;
 
