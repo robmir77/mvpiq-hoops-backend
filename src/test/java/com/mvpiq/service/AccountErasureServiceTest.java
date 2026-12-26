@@ -102,6 +102,25 @@ class AccountErasureServiceTest {
         verify(entityManager, never()).createNativeQuery(startsWith("DELETE FROM players"));
     }
 
+    @Test
+    void reviewQueueReturnsOnlyAggregatedPrivacySafeInventoryCounts() {
+        UUID requestId = UUID.randomUUID();
+        UUID targetUserId = UUID.randomUUID();
+        Query listQuery = org.mockito.Mockito.mock(Query.class);
+        Object[] row = new Object[]{requestId, targetUserId, "SHARED_OR_LEGAL_RECORDS_RETAINED",
+                "2026-12-26T10:00:00Z", 2, false, true, 3L, 7L, 4L, 1L};
+        when(entityManager.createNativeQuery(contains("AS unresolved_assets"))).thenReturn(listQuery);
+        when(listQuery.getResultList()).thenReturn(java.util.List.of(row));
+
+        java.util.List<AccountErasureService.ErasureReviewItem> result = service.listReviewRequired();
+
+        assertEquals(1, result.size());
+        assertEquals(3L, result.get(0).unresolvedPrivateAssets());
+        assertEquals(7L, result.get(0).retainedSharedRecords());
+        assertEquals(4L, result.get(0).authoredMessages());
+        assertEquals(1L, result.get(0).createdOrganizations());
+    }
+
     private Query query(String parameterName, Object parameterValue, Object result, String sqlMarker) {
         Query query = org.mockito.Mockito.mock(Query.class);
         when(query.setParameter(eq(parameterName), any())).thenReturn(query);
