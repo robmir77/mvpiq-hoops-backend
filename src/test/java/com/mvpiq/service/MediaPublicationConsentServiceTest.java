@@ -160,6 +160,35 @@ class MediaPublicationConsentServiceTest {
     }
 
     @Test
+    void deletionCanAppendRevocationEvenAfterGuardianRelationshipIsNoLongerActive() {
+        UUID ownerId = UUID.randomUUID();
+        UUID guardianId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Player owner = activePlayer(ownerId, LocalDate.now().minusYears(16));
+        User guardian = activeUser(guardianId);
+        GuardianRelationship revokedRelationship = GuardianRelationship.builder()
+                .guardian(guardian).status("REVOKED").build();
+        MediaAsset media = privateAsset(mediaId, ownerId);
+        ConsentRecord latest = ConsentRecord.builder()
+                .subject(owner).consentType("MEDIA_PUBLICATION").policyVersion("media-publication-v1.0")
+                .status("GRANTED").eventBy(guardian).guardianRelationship(revokedRelationship)
+                .source("MOBILE_APP").evidenceReference("media-asset:" + mediaId).build();
+        when(mediaRepository.findById(mediaId)).thenReturn(media);
+        when(userRepository.findById(ownerId)).thenReturn(owner);
+        when(userRepository.findById(guardianId)).thenReturn(guardian);
+        when(consentRepository.findLatestForEvidence(ownerId, "MEDIA_PUBLICATION", "media-asset:" + mediaId))
+                .thenReturn(latest);
+
+        service.revokeIfGranted(mediaId, ownerId);
+
+        verify(consentRepository).persist(argThat(event ->
+                "REVOKED".equals(event.getStatus())
+                        && ownerId.equals(event.getEventBy().getId())
+                        && ("media-asset:" + mediaId).equals(event.getEvidenceReference())));
+        assertEquals("PRIVATE", media.getVisibility());
+    }
+
+    @Test
     void revokedConsentIsNotActive() {
         UUID ownerId = UUID.randomUUID();
         UUID mediaId = UUID.randomUUID();
