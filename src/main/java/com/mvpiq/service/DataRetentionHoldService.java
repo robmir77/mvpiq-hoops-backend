@@ -1,0 +1,121 @@
+package com.mvpiq.service;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@ApplicationScoped
+public class DataRetentionHoldService {
+    @Inject EntityManager entityManager;
+
+    public record HoldItem(UUID id, UUID userId, String holdCode,
+                            String createdAt, String expiresAt, boolean active) {}
+
+    @Transactional
+    public HoldItem createHold(UUID userId, String holdCode, OffsetDateTime expiresAt, UUID adminUserId) {
+        if (userId == null || adminUserId == null || holdCode == null
+                || !holdCode.matches("^[A-Z0-9_]{3,80}$")
+                || (expiresAt != null && !expiresAt.isAfter(OffsetDateTime.now()))) {
+            throw new BadRequestException("A valid user, administrator, hold code and future expiry are required.");
+        }
+        requireActiveAdmin(adminUserId);
+        long users = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM users WHERE id = :id")
+                .setParameter("id", userId).getSingleResult()).longValue();
+        if (users == 0) throw new NotFoundException("Account not found.");
+
+        UUID holdId = (UUID) entityManager.createNativeQuery(
+                "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
+                "VALUES (gen_random_uuid(), :userId, :code, now(), :expiresAt) RETURNING id")
+                .setParameter("userId", userId)
+                .setParameter("code", holdCode)
+                .setParameter("expiresAt", expiresAt)
+                .getSingleResult();
+        audit(adminUserId, userId, "DATA_RETENTION_HOLD_CREATED", "NONE",
+                expiresAt == null ? "INDEFINITE" : "UNTIL_EXPIRY", holdCode);
+        return findHold(holdId);
+    }
+
+    @Transactional
+    public void releaseHold(UUID holdId, UUID adminUserId) {
+        if (holdId == null || adminUserId == null) throw new BadRequestException("Hold and administrator are required.");
+        requireActiveAdmin(adminUserId);
+        Object[] row;
+        try {
+            row = (Object[]) entityManager.createNativeQuery(
+                    "SELECT user_id, hold_code, expires_at FROM data_retention_holds WHERE id = :id FOR UPDATE")
+                    .setParameter("id", holdId).getSingleResult();
+        } catch (jakarta.persistence.NoResultException missing) {
+            throw new NotFoundException("Retention hold not found.");
+        }
+        UUID userId = (UUID) row[0];
+        String code = (String) row[1];
+        OffsetDateTime expiresAt = (OffsetDateTime) row[2];
+        if (expiresAt == null || expiresAt.isAfter(OffsetDateTime.now())) {
+            entityManager.createNativeQuery(
+                    "UPDATE data_retention_holds SET expires_at = now() WHERE id = :id")
+                    .setParameter("id", holdId).executeUpdate();
+            audit(adminUserId, userId, "DATA_RETENTION_HOLD_RELEASED",
+                    expiresAt == null ? "INDEFINITE" : "ACTIVE", "RELEASED", code);
+        }
+    }
+
+    @Transactional
+    public List<HoldItem> listHolds(UUID userId) {
+        if (userId == null) throw new BadRequestException("User is required.");
+        List<?> rows = entityManager.createNativeQuery(
+                "SELECT id, user_id, hold_code, created_at::text, expires_at::text, " +
+                "(expires_at IS NULL OR expires_at > now()) FROM data_retention_holds " +
+                "WHERE user_id = :userId ORDER BY created_at DESC")
+                .setParameter("userId", userId).getResultList();
+        List<HoldItem> result = new ArrayList<>();
+        for (Object raw : rows) {
+            Object[] row = (Object[]) raw;
+            result.add(new HoldItem((UUID) row[0], (UUID) row[1], (String) row[2],
+                    (String) row[3], (String) row[4], Boolean.TRUE.equals(row[5])));
+        }
+        return result;
+    }
+
+    private HoldItem findHold(UUID holdId) {
+        Object[] row = (Object[]) entityManager.createNativeQuery(
+                "SELECT id, user_id, hold_code, created_at::text, expires_at::text, " +
+                "(expires_at IS NULL OR expires_at > now()) FROM data_retention_holds WHERE id = :id")
+                .setParameter("id", holdId).getSingleResult();
+        return new HoldItem((UUID) row[0], (UUID) row[1], (String) row[2],
+                (String) row[3], (String) row[4], Boolean.TRUE.equals(row[5]));
+    }
+
+    private void requireActiveAdmin(UUID adminUserId) {
+        long admins = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
+                "JOIN users u ON u.id = ur.user_id WHERE ur.user_id = :adminId " +
+                "AND upper(r.code) = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL")
+                .setParameter("adminId", adminUserId).getSingleResult()).longValue();
+        if (admins == 0) throw new ForbiddenException("An active administrator is required.");
+    }
+
+    private void audit(UUID adminUserId, UUID userId, String action, String previous,
+                       String next, String reason) {
+        entityManager.createNativeQuery(
+                "INSERT INTO admin_audit_log " +
+                "(actor_user_id, target_user_id, action_code, role_code, previous_value, new_value, reason, created_at) " +
+                "VALUES (:actor, :target, :action, 'ADMIN', :previous, :next, :reason, now())")
+                .setParameter("actor", adminUserId)
+                .setParameter("target", userId)
+                .setParameter("action", action)
+                .setParameter("previous", previous)
+                .setParameter("next", next)
+                .setParameter("reason", reason)
+                .executeUpdate();
+    }
+}
