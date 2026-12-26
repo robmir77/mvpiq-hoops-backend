@@ -3,6 +3,7 @@ package com.mvpiq.resource.ai;
 import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.dto.ai.AiTrainingSessionUpdateDTO;
+import com.mvpiq.dto.ai.AiTrainingSessionProgressDTO;
 import com.mvpiq.model.AiTrainingScheduledSession;
 import com.mvpiq.service.ai.AiTrainingCalendarService;
 import com.mvpiq.model.TrainingProgram;
@@ -210,6 +211,17 @@ public class AiTrainingResource {
         UUID athleteId = requireCurrentUser();
         return Response.ok(ApiResponse.success(calendarService.start(athleteId, sessionId),
                 "Training session started")).build();
+    }
+
+
+    @PATCH
+    @Path("/sessions/{sessionId}/progress")
+    public Response updatePersonalSessionProgress(@PathParam("sessionId") UUID sessionId, AiTrainingSessionProgressDTO request) {
+        UUID athleteId = requireCurrentUser();
+        if (request == null) throw new BadRequestException("Exercise progress is required");
+        return Response.ok(ApiResponse.success(
+                calendarService.updateProgress(athleteId, sessionId, request.getCompletedExerciseIds()),
+                "Training exercise progress saved")).build();
     }
 
     @POST
