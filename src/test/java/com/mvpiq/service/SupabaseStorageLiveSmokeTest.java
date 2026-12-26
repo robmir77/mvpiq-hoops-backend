@@ -44,6 +44,7 @@ class SupabaseStorageLiveSmokeTest {
         try {
             // Small synthetic MP4 header fragment; no athlete footage or personal data.
             Files.write(synthetic, new byte[]{0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109});
+            storage.verifyPrivateVideoBucket("videos");
             storage.verifyPrivateVideoBucket(bucket);
             storage.uploadVideo(synthetic.toFile(), path, "video/mp4", bucket, false);
             uploaded = true;
