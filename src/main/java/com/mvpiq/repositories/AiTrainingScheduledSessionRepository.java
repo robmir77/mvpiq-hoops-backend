@@ -1,0 +1,22 @@
+package com.mvpiq.repositories;
+
+import com.mvpiq.model.AiTrainingScheduledSession;
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
+import jakarta.enterprise.context.ApplicationScoped;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@ApplicationScoped
+public class AiTrainingScheduledSessionRepository implements PanacheRepositoryBase<AiTrainingScheduledSession, UUID> {
+    public List<AiTrainingScheduledSession> findForAthlete(UUID athleteId, OffsetDateTime from, OffsetDateTime to) {
+        return list("athlete.id = ?1 AND scheduledAt >= ?2 AND scheduledAt < ?3 ORDER BY scheduledAt",
+                athleteId, from, to);
+    }
+
+    public Optional<AiTrainingScheduledSession> findOwned(UUID sessionId, UUID athleteId) {
+        return find("id = ?1 AND athlete.id = ?2", sessionId, athleteId).firstResultOptional();
+    }
+}
