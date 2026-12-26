@@ -25,7 +25,9 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @ApplicationScoped
@@ -111,7 +113,7 @@ public class AiTrainingService {
                 
                 if (response != null && response.getResponse() != null) {
                     // Parse AI response
-                    TrainingProgramDTO aiProgram = parseAiResponse(response.getResponse());
+                    TrainingProgramDTO aiProgram = validateGeneratedProgram(parseAiResponse(response.getResponse()), request);
                     
                     // Update program with AI-generated content
                     program.setProgramJson(aiProgram);
@@ -124,25 +126,16 @@ public class AiTrainingService {
             } catch (Exception e) {
                 log.error("Error generating AI training program", e);
                 
-                // Check if it's a connection error and provide fallback
-                if (e.getCause() != null && e.getCause().getMessage() != null) {
-                    String causeMessage = e.getCause().getMessage().toLowerCase();
-                    if (causeMessage.contains("connection") || causeMessage.contains("network") || 
-                        causeMessage.contains("refused") || causeMessage.contains("timeout")) {
-                        
-                        log.warn("Ollama not available, generating fallback program");
-                        
-                        // Generate fallback program
-                        TrainingProgramDTO fallbackProgram = generateFallbackProgram(request);
-                        program.setProgramJson(fallbackProgram);
-                        program.setGenerationStatus(GenerationStatus.COMPLETED);
-                        program.setGeneratedAt(OffsetDateTime.now());
-                        program.setAiModel("FALLBACK");
-                        program.setAiPrompt("Fallback program - Ollama unavailable");
-                        
-                        trainingProgramRepository.persist(program);
-                        return program;
-                    }
+                if (isFallbackEligible(e)) {
+                    log.warn("AI generation unavailable or returned an invalid plan; using the public exercise catalog fallback");
+                    TrainingProgramDTO fallbackProgram = generateFallbackProgram(request);
+                    program.setProgramJson(fallbackProgram);
+                    program.setGenerationStatus(GenerationStatus.COMPLETED);
+                    program.setGeneratedAt(OffsetDateTime.now());
+                    program.setAiModel("FALLBACK");
+                    program.setAiPrompt("Fallback program - AI unavailable or response failed validation");
+                    trainingProgramRepository.persist(program);
+                    return program;
                 }
                 
                 program.setGenerationStatus(GenerationStatus.FAILED);
@@ -158,6 +151,60 @@ public class AiTrainingService {
         }
     }
     
+    private boolean isFallbackEligible(Exception exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof JsonProcessingException || cause instanceof IllegalArgumentException) return true;
+            String message = cause.getMessage();
+            if (message == null) continue;
+            String normalized = message.toLowerCase();
+            if (normalized.contains("connection") || normalized.contains("network")
+                    || normalized.contains("refused") || normalized.contains("timeout")
+                    || normalized.contains("no valid json") || normalized.contains("invalid ai response")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private TrainingProgramDTO validateGeneratedProgram(TrainingProgramDTO generated, TrainingGenerationRequestDTO request) {
+        if (generated == null || generated.getWeeks() == null || generated.getWeeks().size() != request.getWeeks()) {
+            throw new IllegalArgumentException("AI program does not contain the requested number of weeks");
+        }
+
+        Map<String, Exercise> publicCatalog = new HashMap<>();
+        for (Exercise exercise : exerciseRepository.findPublicExercises()) {
+            publicCatalog.put(exercise.getId().toString(), exercise);
+        }
+        if (publicCatalog.isEmpty()) throw new IllegalArgumentException("Public exercise catalog is empty");
+
+        for (TrainingProgramDTO.TrainingWeekDTO week : generated.getWeeks()) {
+            if (week.getDays() == null || week.getDays().size() != request.getSessionsPerWeek()) {
+                throw new IllegalArgumentException("AI week does not contain the requested number of sessions");
+            }
+            for (TrainingProgramDTO.TrainingDayDTO day : week.getDays()) {
+                if (day.getExercises() == null || day.getExercises().isEmpty()) {
+                    throw new IllegalArgumentException("AI session contains no exercises");
+                }
+                int totalDuration = 0;
+                for (TrainingProgramDTO.TrainingExerciseDTO item : day.getExercises()) {
+                    Exercise catalogExercise = publicCatalog.get(item.getExerciseId());
+                    if (catalogExercise == null) {
+                        throw new IllegalArgumentException("AI selected an exercise outside the public catalog");
+                    }
+                    if (item.getDurationMinutes() == null || item.getDurationMinutes() <= 0) {
+                        throw new IllegalArgumentException("AI exercise duration must be positive");
+                    }
+                    totalDuration += item.getDurationMinutes();
+                    item.setName(catalogExercise.getTitle());
+                }
+                if (totalDuration > request.getSessionDurationMinutes()) {
+                    throw new IllegalArgumentException("AI session exceeds the requested duration");
+                }
+            }
+        }
+        return generated;
+    }
+
     private TrainingProgramDTO parseAiResponse(String aiResponse) {
         try {
             // Extract JSON from response (in case there's extra text)
