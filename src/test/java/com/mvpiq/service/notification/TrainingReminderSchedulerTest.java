@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.enums.GenerationStatus;
 import com.mvpiq.model.TrainingProgram;
+import com.mvpiq.model.AiTrainingScheduledSession;
+import com.mvpiq.repositories.AiTrainingScheduledSessionRepository;
 import com.mvpiq.model.User;
 import com.mvpiq.repositories.NotificationRepository;
 import com.mvpiq.repositories.TrainingProgramRepository;
@@ -16,6 +18,87 @@ import java.util.UUID;
 import static org.mockito.Mockito.*;
 
 class TrainingReminderSchedulerTest {
+
+
+    @Test
+    void sendsSessionSpecificReminderWithStableOccurrenceKey() {
+        UUID userId = UUID.randomUUID();
+        UUID programId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        User athlete = User.builder().id(userId).build();
+        TrainingProgram program = TrainingProgram.builder()
+                .id(programId).owner(athlete).title("Percorso tiro")
+                .generatedByAi(true).generationStatus(GenerationStatus.COMPLETED)
+                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
+                        .skillFocus("SHOOTING").timeZoneId("Europe/Rome").build())
+                .build();
+        OffsetDateTime dueAt = OffsetDateTime.parse("2026-12-28T17:30:00Z");
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(athlete).trainingProgram(program)
+                .title("Tiro piazzato").scheduledAt(dueAt).status("PLANNED").build();
+
+        TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
+        NotificationRepository notifications = mock(NotificationRepository.class);
+        AiTrainingScheduledSessionRepository scheduled = mock(AiTrainingScheduledSessionRepository.class);
+        NotificationService service = mock(NotificationService.class);
+        when(scheduled.isTableAvailable()).thenReturn(true);
+        when(scheduled.findDueBetween(any(), any())).thenReturn(List.of(session));
+        when(programs.findCompletedAiProgramsForReminders()).thenReturn(List.of());
+        when(notifications.tryAcquireTrainingReminderLock(anyString())).thenReturn(true);
+        when(notifications.existsTrainingReminder(eq(userId), anyString())).thenReturn(false);
+
+        TrainingReminderScheduler scheduler = new TrainingReminderScheduler();
+        scheduler.trainingProgramRepository = programs;
+        scheduler.notificationRepository = notifications;
+        scheduler.scheduledSessionRepository = scheduled;
+        scheduler.notificationService = service;
+        scheduler.objectMapper = new ObjectMapper();
+
+        scheduler.dispatchDueTrainingRemindersAt(dueAt);
+
+        verify(service).sendScheduledTrainingReminderNotification(
+                eq(userId), eq(programId), eq(sessionId), eq("Tiro piazzato"),
+                eq("SHOOTING"), eq(dueAt.toString()), contains("ai-session:" + sessionId));
+        verify(scheduled).findDueBetween(eq(dueAt.minusMinutes(5)), any());
+    }
+
+    @Test
+    void doesNotSendSessionReminderWhenOccurrenceWasAlreadyNotified() {
+        UUID userId = UUID.randomUUID();
+        UUID programId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        User athlete = User.builder().id(userId).build();
+        TrainingProgram program = TrainingProgram.builder()
+                .id(programId).owner(athlete).title("Percorso tiro")
+                .generatedByAi(true).generationStatus(GenerationStatus.COMPLETED)
+                .aiGenerationParameters(TrainingGenerationRequestDTO.builder().skillFocus("SHOOTING").build())
+                .build();
+        OffsetDateTime dueAt = OffsetDateTime.parse("2026-12-28T17:30:00Z");
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(athlete).trainingProgram(program)
+                .title("Tiro piazzato").scheduledAt(dueAt).status("PLANNED").build();
+        TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
+        NotificationRepository notifications = mock(NotificationRepository.class);
+        AiTrainingScheduledSessionRepository scheduled = mock(AiTrainingScheduledSessionRepository.class);
+        NotificationService service = mock(NotificationService.class);
+        when(scheduled.isTableAvailable()).thenReturn(true);
+        when(scheduled.findDueBetween(any(), any())).thenReturn(List.of(session));
+        when(programs.findCompletedAiProgramsForReminders()).thenReturn(List.of());
+        when(notifications.tryAcquireTrainingReminderLock(anyString())).thenReturn(true);
+        when(notifications.existsTrainingReminder(eq(userId), anyString())).thenReturn(true);
+
+        TrainingReminderScheduler scheduler = new TrainingReminderScheduler();
+        scheduler.trainingProgramRepository = programs;
+        scheduler.notificationRepository = notifications;
+        scheduler.scheduledSessionRepository = scheduled;
+        scheduler.notificationService = service;
+        scheduler.objectMapper = new ObjectMapper();
+
+        scheduler.dispatchDueTrainingRemindersAt(dueAt);
+
+        verify(service, never()).sendScheduledTrainingReminderNotification(
+                any(), any(), any(), anyString(), anyString(), anyString(), anyString());
+    }
 
     @Test
     void sendsReminderWhenLocalDayAndTimeMatchTheSavedSchedule() {
