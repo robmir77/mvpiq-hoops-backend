@@ -31,6 +31,21 @@ public class AiPromptBuilderService {
         return details.toString();
     }
 
+    private String skillFocusGuidance(String skillFocus) {
+        if (skillFocus == null) return "Build a balanced basketball fundamentals plan.";
+        return switch (skillFocus) {
+            case "DRIBBLING" -> "Prioritize ball control, both hands with extra attention to the weaker hand, changes of pace and direction, and protecting the ball. Progress from controlled work to movement only when the catalog supports it.";
+            case "SHOOTING" -> "Prioritize repeatable shooting mechanics, balance, footwork, alignment and shot preparation. Progress repetitions and range gradually; include catch-and-shoot or off-dribble work only when matching catalog exercises exist.";
+            case "PASSING" -> "Prioritize passing technique, accuracy, timing, both hands, passing on the move and decision-making where supported by catalog exercises.";
+            case "FINISHING" -> "Prioritize footwork, take-off control, finishing angles and both hands. Include contact or advanced finishing only when safe, suitable catalog exercises exist.";
+            case "DEFENSE" -> "Prioritize defensive stance, lateral movement, closeout control, positioning, balance and active hands; avoid unsafe contact drills.";
+            case "POSITIONING" -> "Prioritize court spacing, offensive and defensive positioning, cuts, help positioning and movement without the ball, using only drills that exist in the catalog.";
+            case "GAME_IQ" -> "Prioritize scanning, reading space, decision-making, timing and reacting to game situations, but only through drills and instructions present in the catalog.";
+            case "ATHLETICISM" -> "Prioritize basketball-relevant acceleration, deceleration, balance, jumping and landing mechanics, and conditioning with appropriate recovery; do not prescribe unsafe loads.";
+            default -> "Build a balanced basketball fundamentals plan.";
+        };
+    }
+
     public String buildPrompt(TrainingGenerationRequestDTO request, Player athlete, AthleteGoal goal) {
         // Recupera catalogo esercizi disponibili
         List<String> availableExercises = exerciseRepository.findPublicExercises()

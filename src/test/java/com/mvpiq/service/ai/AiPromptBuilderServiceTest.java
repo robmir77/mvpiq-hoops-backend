@@ -50,6 +50,8 @@ class AiPromptBuilderServiceTest {
         String prompt = service.buildPrompt(request, player, null);
 
         assertTrue(prompt.contains("Primary skill focus: SHOOTING"));
+        assertTrue(prompt.contains("repeatable shooting mechanics"));
+        assertTrue(prompt.contains("Progress repetitions and range gradually"));
         assertTrue(prompt.contains("directly train this skill"));
         assertTrue(prompt.contains("Tiro piazzato"));
         assertTrue(prompt.contains(publicExercise.getId().toString()));
