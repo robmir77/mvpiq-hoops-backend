@@ -31,7 +31,7 @@ class StorageReconciliationServiceTest {
         when(knownPaths.getResultList()).thenReturn(List.of());
         when(pendingPaths.getResultList()).thenReturn(List.of());
         when(upsertFinding.executeUpdate()).thenReturn(1);
-        when(existingFindings.getResultList()).thenReturn(List.of(new Object[]{
+        when(existingFindings.getResultList()).thenReturn(java.util.Collections.singletonList(new Object[]{
                 java.util.UUID.randomUUID(), "orphan/avatar.png", "UNREFERENCED_OBJECT"}));
 
         StorageReconciliationService service = new StorageReconciliationService();
