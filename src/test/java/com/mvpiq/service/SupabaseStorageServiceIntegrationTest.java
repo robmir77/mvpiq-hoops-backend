@@ -23,9 +23,11 @@ class SupabaseStorageServiceIntegrationTest {
     private final List<String> methods = new ArrayList<>();
     private final List<String> paths = new ArrayList<>();
     private final AtomicInteger signedExpiry = new AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicBoolean bucketPublic = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @BeforeEach
     void startStorageApiContractServer() throws IOException {
+        bucketPublic.set(false);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/storage/v1/bucket/private-videos", this::handleBucket);
         server.createContext("/storage/v1/object/private-videos/", this::handleObject);
@@ -71,12 +73,18 @@ class SupabaseStorageServiceIntegrationTest {
         }
     }
 
+    @Test
+    void refusesToOperateWhenStorageBucketIsPublic() {
+        bucketPublic.set(true);
+        assertThrows(IllegalStateException.class, () -> service.verifyPrivateVideoBucket("private-videos"));
+    }
+
     private void handleBucket(HttpExchange exchange) throws IOException {
         methods.add(exchange.getRequestMethod());
         paths.add(exchange.getRequestURI().getPath());
         assertEquals("GET", exchange.getRequestMethod());
         assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
-        byte[] response = ("{\"id\":\"private-videos\",\"public\":false,\"file_size_limit\":10485760,"
+        byte[] response = ("{\"id\":\"private-videos\",\"public\":" + bucketPublic.get() + ",\"file_size_limit\":10485760,"
                 + "\"allowed_mime_types\":[\"video/mp4\",\"video/quicktime\",\"video/webm\",\"video/x-msvideo\"]}")
                 .getBytes();
         exchange.getResponseHeaders().add("Content-Type", "application/json");
