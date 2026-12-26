@@ -33,13 +33,16 @@ public class DataRetentionHoldService {
                 .setParameter("id", userId).getSingleResult()).longValue();
         if (users == 0) throw new NotFoundException("Account not found.");
 
-        UUID holdId = (UUID) entityManager.createNativeQuery(
-                "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
-                "VALUES (gen_random_uuid(), :userId, :code, now(), CAST(:expiresAt AS timestamptz)) RETURNING id")
+        String insertSql = expiresAt == null
+                ? "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
+                  "VALUES (gen_random_uuid(), :userId, :code, now(), NULL) RETURNING id"
+                : "INSERT INTO data_retention_holds (id, user_id, hold_code, created_at, expires_at) " +
+                  "VALUES (gen_random_uuid(), :userId, :code, now(), :expiresAt) RETURNING id";
+        var insert = entityManager.createNativeQuery(insertSql)
                 .setParameter("userId", userId)
-                .setParameter("code", holdCode)
-                .setParameter("expiresAt", expiresAt)
-                .getSingleResult();
+                .setParameter("code", holdCode);
+        if (expiresAt != null) insert.setParameter("expiresAt", expiresAt);
+        UUID holdId = (UUID) insert.getSingleResult();
         audit(adminUserId, userId, "DATA_RETENTION_HOLD_CREATED", "NONE",
                 expiresAt == null ? "INDEFINITE" : "UNTIL_EXPIRY", holdCode);
         return findHold(holdId);
