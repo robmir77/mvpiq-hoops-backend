@@ -1,0 +1,85 @@
+package com.mvpiq.service;
+
+import com.mvpiq.dto.MediaAssetDTO;
+import com.mvpiq.model.MediaAsset;
+import com.mvpiq.model.User;
+import com.mvpiq.repositories.MediaAssetRepository;
+import com.mvpiq.repositories.UserRepository;
+import jakarta.ws.rs.ForbiddenException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class MediaServicePrivacyTest {
+    private MediaAssetRepository mediaRepository;
+    private SupabaseStorageService storageService;
+    private UserRepository userRepository;
+    private MediaPublicationConsentService consentService;
+    private MediaService service;
+
+    @BeforeEach
+    void setUp() {
+        mediaRepository = mock(MediaAssetRepository.class);
+        storageService = mock(SupabaseStorageService.class);
+        userRepository = mock(UserRepository.class);
+        consentService = mock(MediaPublicationConsentService.class);
+        service = new MediaService();
+        service.mediaRepo = mediaRepository;
+        service.storageService = storageService;
+        service.userRepository = userRepository;
+        service.publicationConsentService = consentService;
+        service.privateVideosBucket = "private-videos";
+    }
+
+    @Test
+    void publicCatalogueExcludesAssetsWithoutActivePublicationConsent() {
+        MediaAsset asset = asset(UUID.randomUUID(), UUID.randomUUID(), "private-videos", "PUBLIC");
+        when(mediaRepository.findPublic()).thenReturn(List.of(asset));
+        when(consentService.hasActiveConsent(asset)).thenReturn(false);
+
+        assertTrue(service.getPublicVideos().isEmpty());
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void legacyPublicBucketUrlIsNeverReturnedByOwnerApi() {
+        UUID ownerId = UUID.randomUUID();
+        MediaAsset legacy = asset(UUID.randomUUID(), ownerId, "videos", "PRIVATE");
+        User owner = new User();
+        owner.setDisplayName("Owner");
+        when(mediaRepository.findByOwner(ownerId)).thenReturn(List.of(legacy));
+        when(userRepository.findById(ownerId)).thenReturn(owner);
+
+        List<MediaAssetDTO> result = service.getVideosByAthlete(ownerId, ownerId);
+
+        assertEquals(1, result.size());
+        assertNull(result.get(0).getStorageUrl());
+        assertEquals("PRIVATE", result.get(0).getVisibility());
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void publicVisibilityCannotBeEnabledWithoutAssetConsent() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        MediaAsset asset = asset(mediaId, ownerId, "private-videos", "PRIVATE");
+        when(mediaRepository.findById(mediaId)).thenReturn(asset);
+        when(consentService.hasActiveConsent(asset)).thenReturn(false);
+
+        assertThrows(ForbiddenException.class,
+                () -> service.updateMedia(ownerId, mediaId, "title", "description", "PUBLIC"));
+        assertEquals("PRIVATE", asset.getVisibility());
+    }
+
+    private static MediaAsset asset(UUID id, UUID ownerId, String bucket, String visibility) {
+        return MediaAsset.builder().id(id).ownerId(ownerId).title("Video")
+                .mediaType("user_upload").storageProvider("SUPABASE").storageBucket(bucket)
+                .storagePath(ownerId + "/" + id + ".mp4").storageUrl("https://public.example/video")
+                .visibility(visibility).build();
+    }
+}
