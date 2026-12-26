@@ -50,8 +50,12 @@ public class AiPromptBuilderService {
         // Recupera catalogo esercizi disponibili
         List<String> availableExercises = exerciseRepository.findPublicExercises()
                 .stream()
+                .filter(exercise -> AiSkillFocus.matches(request.getSkillFocus(), exercise))
                 .map(this::formatExerciseForPrompt)
                 .toList();
+        if (availableExercises.isEmpty()) {
+            throw new IllegalArgumentException("No public exercises are available for the selected basketball skill");
+        }
         
         StringBuilder prompt = new StringBuilder();
         prompt.append("Create a ").append(request.getWeeks()).append("-week basketball training program.\n");

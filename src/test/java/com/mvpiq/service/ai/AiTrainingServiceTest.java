@@ -32,6 +32,7 @@ class AiTrainingServiceTest {
         Exercise publicExercise = Exercise.builder()
                 .id(UUID.randomUUID())
                 .title("Tiro piazzato")
+                .category("tiro")
                 .description("Tiro da posizione ravvicinata")
                 .build();
 
@@ -62,6 +63,7 @@ class AiTrainingServiceTest {
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .athleteId(playerId)
                 .goal("Migliorare il tiro")
+                .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(1)
                 .sessionDurationMinutes(60)

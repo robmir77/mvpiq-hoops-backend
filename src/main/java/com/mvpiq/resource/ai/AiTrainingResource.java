@@ -36,6 +36,9 @@ public class AiTrainingResource {
         UUID userId = requireCurrentUser();
         if (request == null) throw new BadRequestException("Training request is required");
         validateGenerationRequest(request);
+        if (!aiTrainingService.hasPublicExercisesForSkillFocus(request.getSkillFocus())) {
+            throw new BadRequestException("No public exercises are available for the selected skill yet");
+        }
         try {
             log.info("Generating training program for authenticated athlete: {}", userId);
             request.setAthleteId(userId);
@@ -163,7 +166,7 @@ public class AiTrainingResource {
         if (request.getGoal() == null || request.getGoal().isBlank() || request.getGoal().length() > 160) {
             throw new BadRequestException("Goal must contain between 1 and 160 characters");
         }
-        if (request.getSkillFocus() == null || !java.util.Set.of("DRIBBLING", "SHOOTING", "PASSING", "FINISHING", "DEFENSE", "POSITIONING", "GAME_IQ", "ATHLETICISM").contains(request.getSkillFocus())) {
+        if (request.getSkillFocus() == null || !java.util.Set.of("DRIBBLING", "SHOOTING", "PASSING", "FINISHING", "DEFENSE", "POSITIONING", "GAME_IQ", "ATHLETICISM", "FOOTWORK").contains(request.getSkillFocus())) {
             throw new BadRequestException("Skill focus must be one of the supported basketball skills");
         }
         if (request.getSkillLevel() == null || !java.util.Set.of("BEGINNER", "INTERMEDIATE", "ADVANCED").contains(request.getSkillLevel())) {

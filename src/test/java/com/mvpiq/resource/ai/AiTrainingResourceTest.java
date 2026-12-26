@@ -27,6 +27,7 @@ class AiTrainingResourceTest {
         resource.securityService = security;
         resource.aiTrainingService = service;
         when(security.getCurrentUserId()).thenReturn(current);
+        when(service.hasPublicExercisesForSkillFocus("SHOOTING")).thenReturn(true);
 
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .athleteId(forged)
@@ -84,6 +85,7 @@ class AiTrainingResourceTest {
         resource.securityService = security;
         resource.aiTrainingService = service;
         when(security.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        when(service.hasPublicExercisesForSkillFocus("SHOOTING")).thenReturn(true);
 
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .goal("Improve shooting")

@@ -25,7 +25,12 @@ class AiPromptBuilderServiceTest {
                 .durationSeconds(60)
                 .instructions("Mantieni equilibrio")
                 .build();
-        when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
+        Exercise unrelatedExercise = Exercise.builder()
+                .id(UUID.randomUUID())
+                .title("Footwork Drill")
+                .category("footwork")
+                .build();
+        when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise, unrelatedExercise));
 
         AiPromptBuilderService service = new AiPromptBuilderService();
         service.exerciseRepository = exercises;
@@ -54,6 +59,7 @@ class AiPromptBuilderServiceTest {
         assertTrue(prompt.contains("Progress repetitions and range gradually"));
         assertTrue(prompt.contains("directly train this skill"));
         assertTrue(prompt.contains("Tiro piazzato"));
+        assertTrue(!prompt.contains("Footwork Drill"));
         assertTrue(prompt.contains(publicExercise.getId().toString()));
         assertTrue(prompt.contains("Category: SHOOTING"));
         assertTrue(prompt.contains("Difficulty: BEGINNER"));

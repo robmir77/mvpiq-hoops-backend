@@ -173,9 +173,13 @@ public class AiTrainingService {
 
         Map<String, Exercise> publicCatalog = new HashMap<>();
         for (Exercise exercise : exerciseRepository.findPublicExercises()) {
-            publicCatalog.put(exercise.getId().toString(), exercise);
+            if (AiSkillFocus.matches(request.getSkillFocus(), exercise)) {
+                publicCatalog.put(exercise.getId().toString(), exercise);
+            }
         }
-        if (publicCatalog.isEmpty()) throw new IllegalArgumentException("Public exercise catalog is empty");
+        if (publicCatalog.isEmpty()) {
+            throw new IllegalArgumentException("No public exercises are available for the selected basketball skill");
+        }
 
         for (TrainingProgramDTO.TrainingWeekDTO week : generated.getWeeks()) {
             if (week == null || week.getDays() == null || week.getDays().size() != request.getSessionsPerWeek()) {
@@ -229,6 +233,11 @@ public class AiTrainingService {
         throw new RuntimeException("No valid JSON found in AI response");
     }
     
+    public boolean hasPublicExercisesForSkillFocus(String skillFocus) {
+        return exerciseRepository.findPublicExercises().stream()
+                .anyMatch(exercise -> AiSkillFocus.matches(skillFocus, exercise));
+    }
+
     public List<TrainingProgram> getAthletePrograms(UUID athleteId) {
         return trainingProgramRepository.findByOwnerId(athleteId);
     }
@@ -238,9 +247,11 @@ public class AiTrainingService {
     }
     
     private TrainingProgramDTO generateFallbackProgram(TrainingGenerationRequestDTO request) {
-        List<Exercise> publicExercises = exerciseRepository.findPublicExercises();
+        List<Exercise> publicExercises = exerciseRepository.findPublicExercises().stream()
+                .filter(exercise -> AiSkillFocus.matches(request.getSkillFocus(), exercise))
+                .toList();
         if (publicExercises.isEmpty()) {
-            throw new IllegalStateException("No public exercises are available for a safe fallback program");
+            throw new IllegalStateException("No public exercises are available for a safe fallback program for the selected skill");
         }
 
         int sessionDuration = request.getSessionDurationMinutes();
