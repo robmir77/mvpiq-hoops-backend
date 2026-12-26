@@ -160,7 +160,11 @@ class MediaPublicationConsentServiceTest {
 
         assertEquals("REVOKED", revoked.getStatus());
         assertEquals("PRIVATE", media.getVisibility());
-        verify(consentRepository).persist(revoked);
+        org.mockito.InOrder order = inOrder(entityManager, mediaRepository, consentRepository);
+        order.verify(entityManager).createNativeQuery(contains("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE"));
+        order.verify(mediaRepository).findById(mediaId);
+        order.verify(consentRepository).findLatestForEvidence(ownerId, "MEDIA_PUBLICATION", "media-asset:" + mediaId);
+        order.verify(consentRepository).persist(revoked);
     }
 
     @Test
