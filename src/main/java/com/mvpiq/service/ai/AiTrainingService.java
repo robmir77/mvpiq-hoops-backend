@@ -52,6 +52,9 @@ public class AiTrainingService {
 
     @Inject
     ExerciseRepository exerciseRepository;
+
+    @Inject
+    AiTrainingCalendarService calendarService;
     
     @Inject
     ObjectMapper objectMapper;
@@ -135,6 +138,7 @@ public class AiTrainingService {
                     program.setAiModel("FALLBACK");
                     program.setAiPrompt("Fallback program - AI unavailable or response failed validation");
                     trainingProgramRepository.persist(program);
+                    calendarService.materialize(program);
                     return program;
                 }
                 
@@ -143,6 +147,7 @@ public class AiTrainingService {
             }
             
             trainingProgramRepository.persist(program);
+            if (program.getGenerationStatus() == GenerationStatus.COMPLETED) calendarService.materialize(program);
             return program;
             
         } catch (Exception e) {
@@ -368,6 +373,7 @@ public class AiTrainingService {
         }
         
         trainingProgramRepository.persist(newProgram);
+        if (newProgram.getGenerationStatus() == GenerationStatus.COMPLETED) calendarService.materialize(newProgram);
         return newProgram;
     }
 }
