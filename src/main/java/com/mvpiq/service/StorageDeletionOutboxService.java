@@ -87,10 +87,11 @@ public class StorageDeletionOutboxService {
                 .executeUpdate();
 
         int batchLimit = Math.max(1, Math.min(limit, 100));
-        // Acquire account locks before claiming outbox rows. Hold creation uses
-        // the same users-row lock, so either the hold commits before this claim
-        // and is visible to the following statement, or the claim wins and the
-        // hold creator sees PROCESSING and refuses a retroactive hold.
+        // Acquire account locks before claiming outbox rows. Do not SKIP LOCKED
+        // here: the following claim must never process an account whose lock was
+        // skipped because a hold creator is currently serializing against it.
+        // Hold creation uses the same users-row lock, so it either commits first
+        // and is visible to the following statement, or sees PROCESSING afterward.
         entityManager.createNativeQuery(
                 "SELECT u.id FROM users u WHERE EXISTS (" +
                 " SELECT 1 FROM storage_deletion_outbox candidate " +
@@ -102,7 +103,7 @@ public class StorageDeletionOutboxService {
                 " WHERE COALESCE(request.user_id, candidate.owner_user_id) = u.id " +
                 " AND candidate.status IN ('PENDING','RETRY') AND candidate.next_attempt_at <= now() " +
                 " ORDER BY candidate.next_attempt_at, candidate.created_at, candidate.id LIMIT 1) " +
-                " LIMIT :batch_limit FOR UPDATE SKIP LOCKED")
+                " LIMIT :batch_limit FOR UPDATE")
                 .setParameter("batch_limit", batchLimit)
                 .getResultList();
 
