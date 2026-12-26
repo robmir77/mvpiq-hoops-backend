@@ -100,7 +100,7 @@ public class SupabaseStorageService {
             HttpResponse<String> response =
                     client.send(request, HttpResponse.BodyHandlers.ofString());
 
-            if (response.statusCode() != 200) {
+            if (response.statusCode() != 200 && response.statusCode() != 201) {
                 throw new RuntimeException("Storage upload failed: HTTP " + response.statusCode());
             }
 

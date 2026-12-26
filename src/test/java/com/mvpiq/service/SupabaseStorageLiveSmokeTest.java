@@ -47,6 +47,8 @@ class SupabaseStorageLiveSmokeTest {
             storage.verifyPrivateVideoBucket(bucket);
             storage.uploadVideo(synthetic.toFile(), path, "video/mp4", bucket, false);
             uploaded = true;
+            assertTrue(storage.listBucketObjects(bucket).contains(path),
+                    "Storage inventory must return the uploaded synthetic object");
 
             storage.verifyAnonymousObjectAccessDenied(path, bucket);
             String signedUrl = storage.createSignedVideoUrl(path, 60, bucket);
@@ -57,6 +59,8 @@ class SupabaseStorageLiveSmokeTest {
 
             storage.deleteVideo(path, bucket);
             storage.verifyObjectNotFound(path, bucket);
+            assertFalse(storage.listBucketObjects(bucket).contains(path),
+                    "Storage inventory must no longer return the deleted object");
             uploaded = false;
         } finally {
             if (uploaded) {
