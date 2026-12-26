@@ -343,6 +343,8 @@ public class AccountErasureProcessor {
                 "UPDATE data_erasure_requests r SET " +
                 "status = CASE WHEN r.manual_review_required THEN 'REVIEW_REQUIRED' ELSE 'COMPLETED' END, " +
                 "completed_at = CASE WHEN r.manual_review_required THEN r.completed_at ELSE now() END, " +
+                "user_id = CASE WHEN r.manual_review_required THEN r.user_id ELSE NULL END, " +
+                "pseudonym_id = COALESCE(r.pseudonym_id, gen_random_uuid()), " +
                 "review_reason_code = CASE WHEN r.manual_review_required AND r.review_reason_code IS NULL " +
                 "THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE r.review_reason_code END, updated_at = now() " +
                 "WHERE r.status = 'PROCESSING' AND r.inventory_completed_at IS NOT NULL " +
@@ -356,6 +358,8 @@ public class AccountErasureProcessor {
                 "UPDATE data_erasure_requests r SET " +
                 "status = CASE WHEN r.manual_review_required THEN 'REVIEW_REQUIRED' ELSE 'COMPLETED' END, " +
                 "completed_at = CASE WHEN r.manual_review_required THEN r.completed_at ELSE now() END, " +
+                "user_id = CASE WHEN r.manual_review_required THEN r.user_id ELSE NULL END, " +
+                "pseudonym_id = COALESCE(r.pseudonym_id, gen_random_uuid()), " +
                 "review_reason_code = CASE WHEN r.manual_review_required AND r.review_reason_code IS NULL " +
                 "THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE r.review_reason_code END, updated_at = now() " +
                 "WHERE r.id = :id AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
