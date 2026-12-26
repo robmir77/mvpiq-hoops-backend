@@ -30,6 +30,24 @@ public class MatchReportRetentionWorker {
     void deleteExpiredReportAttachments() {
         if (!enabled) return;
         try {
+            // Match the account-erasure/legal-hold lock order: lock all report
+            // actors' user rows in stable UUID order before locking report rows.
+            // Hold creation takes the same user-row lock, so the retention
+            // decision cannot race a newly-created legal hold.
+            entityManager.createNativeQuery(
+                    "SELECT id FROM users WHERE id IN (" +
+                    " SELECT created_by FROM team_match_reports WHERE created_by IS NOT NULL " +
+                    " AND team_match_id IN (SELECT id FROM team_matches WHERE season_end_at IS NOT NULL " +
+                    " AND season_end_at + interval '24 months' <= now()) " +
+                    " UNION SELECT submitted_by FROM team_match_reports WHERE submitted_by IS NOT NULL " +
+                    " AND team_match_id IN (SELECT id FROM team_matches WHERE season_end_at IS NOT NULL " +
+                    " AND season_end_at + interval '24 months' <= now()) " +
+                    " UNION SELECT confirmed_by FROM team_match_reports WHERE confirmed_by IS NOT NULL " +
+                    " AND team_match_id IN (SELECT id FROM team_matches WHERE season_end_at IS NOT NULL " +
+                    " AND season_end_at + interval '24 months' <= now()) " +
+                    ") ORDER BY id FOR UPDATE")
+                    .getResultList();
+
             int queued = entityManager.createNativeQuery(
                     "WITH due AS (" +
                     " SELECT r.id, r.official_report_path FROM team_match_reports r " +
