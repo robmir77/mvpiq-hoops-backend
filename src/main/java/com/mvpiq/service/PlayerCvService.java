@@ -26,6 +26,11 @@ public class PlayerCvService {
     @Inject PlayerCvHighlightRepository highlightRepository;
     @Inject PositionMetadataRepository positionRepository;
     @Inject MediaAssetRepository mediaAssetRepository;
+    @Inject MediaPublicationConsentService publicationConsentService;
+    @Inject SupabaseStorageService storageService;
+
+    @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
+    String privateVideosBucket = "private-videos";
 
     @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
     String publicBaseUrl;
@@ -42,6 +47,10 @@ public class PlayerCvService {
 
     // ─── GET CV ───────────────────────────────────────────────
     public PlayerCvDTO getCv(UUID playerId) {
+        return getCv(playerId, false);
+    }
+
+    public PlayerCvDTO getCv(UUID playerId, boolean ownerView) {
         PlayerCv cv = cvRepository.findByPlayerIdNativeQuery(playerId).orElse(null);
         if (cv == null) {
             requirePlayer(playerId);
@@ -53,7 +62,7 @@ public class PlayerCvService {
         }
         List<PlayerCvTeam> teams = teamRepository.findByPlayerIdColumn(playerId);
         List<PlayerCvHighlight> highlights = highlightRepository.findByCvId(cv.getId());
-        return toDTO(cv, teams, highlights);
+        return toDTO(cv, teams, highlights, ownerView);
     }
 
     // ─── UPDATE CV ────────────────────────────────────────────
@@ -95,7 +104,7 @@ public class PlayerCvService {
             }
         }
 
-        return getCv(playerId);
+        return getCv(playerId, true);
     }
 
     // ─── ENABLE SHARE ─────────────────────────────────────────
@@ -120,13 +129,18 @@ public class PlayerCvService {
 
     // ─── GET HIGHLIGHTS ───────────────────────────────────────
     public List<PlayerCvHighlightDTO> getHighlights(UUID playerId) {
+        return getHighlights(playerId, false);
+    }
+
+    public List<PlayerCvHighlightDTO> getHighlights(UUID playerId, boolean ownerView) {
         PlayerCv cv = cvRepository.findByPlayerIdNativeQuery(playerId).orElse(null);
         if (cv == null) {
             requirePlayer(playerId);
             return List.of();
         }
-        return highlightRepository.findByCvId(cv.getId())
-                .stream().map(PlayerCvHighlightDTO::fromEntity).toList();
+        return highlightRepository.findByCvId(cv.getId()).stream()
+                .map(highlight -> toHighlightDTO(highlight, ownerView))
+                .filter(Objects::nonNull).toList();
     }
 
     // ─── ADD HIGHLIGHT (link esterno o mediaId esistente) ─────
@@ -181,7 +195,7 @@ public class PlayerCvService {
                 .build();
 
         highlightRepository.persist(highlight);
-        return PlayerCvHighlightDTO.fromEntity(highlight);
+        return toHighlightDTO(highlight, true);
     }
 
     // ─── DELETE HIGHLIGHT ─────────────────────────────────────
@@ -209,7 +223,7 @@ public class PlayerCvService {
 
         List<PlayerCvTeam>      teams      = teamRepository.findByPlayerIdColumn(cv.getPlayer().getId());
         List<PlayerCvHighlight> highlights = highlightRepository.findByCvId(cv.getId());
-        return toDTO(cv, teams, highlights);
+        return toDTO(cv, teams, highlights, false);
     }
 
     // ─── HTML PUBBLICO ────────────────────────────────────────
@@ -248,7 +262,8 @@ public class PlayerCvService {
                 .build();
     }
 
-    private PlayerCvDTO toDTO(PlayerCv cv, List<PlayerCvTeam> teams, List<PlayerCvHighlight> highlights) {
+    private PlayerCvDTO toDTO(PlayerCv cv, List<PlayerCvTeam> teams, List<PlayerCvHighlight> highlights,
+                              boolean ownerView) {
         PlayerCvDTO dto = new PlayerCvDTO();
         dto.setHeadline(cv.getHeadline());
         dto.setSummary(cv.getSummary());
@@ -268,9 +283,78 @@ public class PlayerCvService {
         }).toList());
 
         dto.setHighlights(highlights.stream()
-                .map(PlayerCvHighlightDTO::fromEntity).toList());
+                .map(highlight -> toHighlightDTO(highlight, ownerView))
+                .filter(Objects::nonNull).toList());
 
         return dto;
+    }
+
+    private PlayerCvHighlightDTO toHighlightDTO(PlayerCvHighlight highlight, boolean ownerView) {
+        String externalUrl = safeHttpUrl(highlight.getExternalUrl());
+        String storageUrl = null;
+        String thumbnailUrl = null;
+        UUID mediaId = null;
+        boolean allowStorageThumbnail = ownerView;
+
+        MediaAsset media = highlight.getMedia();
+        if (media != null) {
+            mediaId = media.getId();
+            String mediaExternalUrl = safeHttpUrl(media.getExternalUrl());
+            if (mediaExternalUrl != null) {
+                externalUrl = mediaExternalUrl;
+                allowStorageThumbnail = false;
+            } else if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider())) {
+                boolean consentedPublic = "PUBLIC".equalsIgnoreCase(media.getVisibility())
+                        && publicationConsentService != null
+                        && publicationConsentService.hasActiveConsent(media);
+                boolean allowed = ownerView || consentedPublic;
+                if (!allowed) return null;
+                allowStorageThumbnail = true;
+                if (privateVideosBucket.equals(media.getStorageBucket())
+                        && media.getStoragePath() != null && !media.getStoragePath().isBlank()) {
+                    storageUrl = storageService.createSignedVideoUrl(
+                            media.getStoragePath(), 60, privateVideosBucket);
+                } else if (!ownerView) {
+                    // Public CVs and professional readers never receive legacy/unmapped Storage URLs.
+                    return null;
+                }
+            } else {
+                externalUrl = safeHttpUrl(media.getStorageUrl());
+                allowStorageThumbnail = false;
+            }
+        }
+
+        if (highlight.getThumbnailUrl() != null && !highlight.getThumbnailUrl().isBlank()) {
+            thumbnailUrl = resolveHighlightThumbnail(highlight.getThumbnailUrl(), allowStorageThumbnail);
+        }
+        if (thumbnailUrl == null && media != null && media.getThumbnailUrl() != null
+                && !media.getThumbnailUrl().isBlank()) {
+            thumbnailUrl = resolveHighlightThumbnail(media.getThumbnailUrl(), allowStorageThumbnail);
+        }
+
+        if (!ownerView && media != null && externalUrl == null && storageUrl == null) return null;
+        return PlayerCvHighlightDTO.builder()
+                .id(highlight.getId())
+                .title(highlight.getTitle())
+                .description(highlight.getDescription())
+                .externalUrl(externalUrl)
+                .storageUrl(storageUrl)
+                .thumbnailUrl(thumbnailUrl)
+                .mediaId(mediaId)
+                .build();
+    }
+
+    private String resolveHighlightThumbnail(String value, boolean allowStorage) {
+        if (value == null || value.isBlank()) return null;
+        if (storageService != null) {
+            var location = storageService.parseStorageObjectLocation(value);
+            if (location.isPresent()) {
+                return allowStorage ? storageService.createSignedVideoUrl(
+                        location.get().objectPath(), 60, location.get().bucket()) : null;
+            }
+        }
+        if (value.toLowerCase(java.util.Locale.ROOT).contains("/storage/v1/object/")) return null;
+        return safeHttpUrl(value);
     }
 
     private void validateTeamYears(PlayerCvTeamDTO dto) {
