@@ -202,6 +202,63 @@ public class SupabaseStorageService {
         }
     }
 
+    /**
+     * Lists all objects in a bucket through the Storage API. Folder entries are
+     * traversed recursively; only object paths are returned, never URLs or metadata.
+     * This is used by a disabled-by-default reconciliation job, not by request paths.
+     */
+    public List<String> listBucketObjects(String targetBucket) {
+        java.util.Set<String> paths = new java.util.LinkedHashSet<>();
+        java.util.Set<String> visitedPrefixes = new java.util.HashSet<>();
+        listBucketObjects(targetBucket, "", paths, visitedPrefixes);
+        return List.copyOf(paths);
+    }
+
+    private void listBucketObjects(String targetBucket, String prefix,
+                                   java.util.Set<String> paths, java.util.Set<String> visitedPrefixes) {
+        if (!visitedPrefixes.add(prefix)) return;
+        try {
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            int offset = 0;
+            final int limit = 1000;
+            while (true) {
+                String body = "{\\"prefix\\":\\"" + prefix.replace("\\", "\\\\").replace("\\"", "\\\\"")
+                        + "\\",\\"limit\\":" + limit + ",\\"offset\\":" + offset
+                        + ",\\"sortBy\\":{\\"column\\":\\"name\\",\\"order\\":\\"asc\\"}}";
+                HttpRequest request = authorizedRequest(
+                        supabaseUrl + "/storage/v1/object/list/" + targetBucket)
+                        .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(20))
+                        .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) {
+                    throw new IllegalStateException("Storage object listing failed: HTTP " + response.statusCode());
+                }
+                JsonNode entries = new ObjectMapper().readTree(response.body());
+                if (!entries.isArray()) throw new IllegalStateException("Storage object listing returned an invalid payload.");
+                int count = entries.size();
+                for (JsonNode entry : entries) {
+                    String name = entry.path("name").asText("");
+                    if (name.isBlank() || name.contains("..") || name.startsWith("/")) continue;
+                    String path = prefix + name;
+                    if (entry.path("id").isMissingNode() || entry.path("id").isNull()) {
+                        listBucketObjects(targetBucket, path.endsWith("/") ? path : path + "/", paths, visitedPrefixes);
+                    } else {
+                        paths.add(path);
+                    }
+                }
+                if (count < limit) break;
+                offset += count;
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Storage object listing was interrupted.", exception);
+        } catch (Exception exception) {
+            if (exception instanceof IllegalStateException illegal) throw illegal;
+            throw new IllegalStateException("Unable to reconcile Storage object listing.", exception);
+        }
+    }
+
     public String uploadProfileImage(File file, String path, String contentType) {
         try {
             HttpClient client = HttpClient.newHttpClient();
