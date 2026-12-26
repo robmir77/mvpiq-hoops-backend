@@ -99,6 +99,28 @@ class AiTrainingResourceTest {
     }
 
     @Test
+    void rejectsUnsupportedBasketballSkillFocus() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        AiTrainingService service = mock(AiTrainingService.class);
+        AiTrainingResource resource = new AiTrainingResource();
+        resource.securityService = security;
+        resource.aiTrainingService = service;
+        when(security.getCurrentUserId()).thenReturn(UUID.randomUUID());
+
+        TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
+                .goal("Improve shooting")
+                .skillFocus("UNSUPPORTED")
+                .skillLevel("INTERMEDIATE")
+                .sessionsPerWeek(3)
+                .sessionDurationMinutes(60)
+                .weeks(4)
+                .build();
+
+        assertThrows(BadRequestException.class, () -> resource.generateTrainingProgram(request));
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void rejectsNullGenerationRequest() {
         RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
         AiTrainingResource resource = new AiTrainingResource();
