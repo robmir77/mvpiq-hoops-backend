@@ -77,6 +77,53 @@ class SupabaseStorageLiveSmokeTest {
         }
     }
 
+    @Test
+    @EnabledIfSystemProperty(named = "data020.live", matches = "true")
+    void validationPrivateMatchReportsBucketUploadAccessExpiryAndDelete() throws Exception {
+        String url = System.getenv("SUPABASE_URL");
+        String key = System.getenv("SUPABASE_SECRET_KEY");
+        assertNotNull(url, "SUPABASE_URL must be supplied for the live smoke test");
+        assertNotNull(key, "SUPABASE_SECRET_KEY must be supplied for the live smoke test");
+
+        SupabaseStorageService storage = new SupabaseStorageService();
+        storage.supabaseUrl = url.replaceAll("/+$", "");
+        storage.secretKey = Optional.of(key);
+        storage.matchReportsBucket = "match-reports";
+
+        String bucket = "match-reports";
+        String path = "data020-smoke/" + UUID.randomUUID() + ".pdf";
+        Path synthetic = Files.createTempFile("mvpiq-data020-report-", ".pdf");
+        boolean uploaded = false;
+        try {
+            // Minimal synthetic PDF header; contains no match, team or player data.
+            Files.write(synthetic, "%PDF-1.4\n% synthetic DATA-020 smoke\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            String storedPath = storage.uploadMatchReport(synthetic.toFile(), path, "application/pdf");
+            assertEquals(path, storedPath);
+            uploaded = true;
+
+            storage.verifyAnonymousObjectAccessDenied(path, bucket);
+            String signedUrl = storage.createSignedMatchReportUrl(path, 60);
+            long expiry = extractExpiry(signedUrl);
+            long now = Instant.now().getEpochSecond();
+            assertTrue(expiry > now, "Signed report URL must not already be expired");
+            assertTrue(expiry <= now + 60, "Signed report URL must expire within the 60-second policy");
+
+            storage.deleteMatchReport(path);
+            storage.verifyObjectNotFound(path, bucket);
+            uploaded = false;
+        } finally {
+            if (uploaded) {
+                try {
+                    storage.deleteMatchReport(path);
+                    storage.verifyObjectNotFound(path, bucket);
+                } catch (RuntimeException cleanupFailure) {
+                    System.err.println("DATA-020 report cleanup could not be confirmed; operator reconciliation is required.");
+                }
+            }
+            Files.deleteIfExists(synthetic);
+        }
+    }
+
     private long extractExpiry(String signedUrl) throws Exception {
         String query = URI.create(signedUrl).getRawQuery();
         assertNotNull(query, "Signed URL must contain a token");
