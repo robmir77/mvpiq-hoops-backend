@@ -173,9 +173,11 @@ public class SupabaseStorageService {
         }
         try {
             HttpClient client = HttpClient.newHttpClient();
+            String deleteBody = "{\"prefixes\":[" + jsonString(path) + "]}";
             HttpRequest request = authorizedRequest(
-                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + encodeObjectPath(path))
-                    .DELETE()
+                    supabaseUrl + "/storage/v1/object/" + targetBucket)
+                    .header("Content-Type", "application/json")
+                    .method("DELETE", HttpRequest.BodyPublishers.ofString(deleteBody))
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 404) return; // already absent: idempotent success
@@ -200,6 +202,27 @@ public class SupabaseStorageService {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private String jsonString(String value) {
+        StringBuilder escaped = new StringBuilder(value.length() + 2).append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case '"' -> escaped.append("\\\"");
+                case '\\' -> escaped.append("\\\\");
+                case '\b' -> escaped.append("\\b");
+                case '\f' -> escaped.append("\\f");
+                case '\n' -> escaped.append("\\n");
+                case '\r' -> escaped.append("\\r");
+                case '\t' -> escaped.append("\\t");
+                default -> {
+                    if (ch < 0x20) escaped.append(String.format("\\u%04x", (int) ch));
+                    else escaped.append(ch);
+                }
+            }
+        }
+        return escaped.append('"').toString();
     }
 
     private void verifyStorageBucketExists(String targetBucket) {
