@@ -2,6 +2,7 @@ package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
+import com.mvpiq.dto.ai.AiTrainingSessionUpdateDTO;
 import com.mvpiq.dto.ai.TrainingProgramDTO;
 import com.mvpiq.model.AiTrainingScheduledSession;
 import com.mvpiq.model.TrainingProgram;
