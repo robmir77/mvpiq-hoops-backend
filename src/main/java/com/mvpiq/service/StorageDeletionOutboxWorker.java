@@ -11,6 +11,8 @@ public class StorageDeletionOutboxWorker {
     @Inject StorageDeletionOutboxService outbox;
     @Inject SupabaseStorageService storage;
 
+    private volatile long lastReportedDeadLetterCount = -1;
+
     @Scheduled(every = "30s", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void processDueDeletions() {
         for (StorageDeletionOutboxService.Task task : outbox.claimDue(20)) {
@@ -23,5 +25,13 @@ public class StorageDeletionOutboxWorker {
                 LOG.warnf("Storage deletion task %s failed; retry scheduled or dead-lettered", task.id());
             }
         }
+
+        // Dead letters remain durable and visible; emit an operational alert without
+        // logging object paths, owner IDs, signed URLs or provider response bodies.
+        long deadLetters = outbox.countDeadLetters();
+        if (deadLetters > 0 && deadLetters != lastReportedDeadLetterCount) {
+            LOG.errorf("Storage deletion outbox has %d dead-letter task(s); operator reconciliation is required", deadLetters);
+        }
+        lastReportedDeadLetterCount = deadLetters;
     }
 }

@@ -4,7 +4,6 @@ import com.mvpiq.model.StorageDeletionOutbox;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -35,36 +34,46 @@ public class StorageDeletionOutboxService {
                 .executeUpdate();
     }
 
+    /**
+     * Claims work in one PostgreSQL statement. FOR UPDATE SKIP LOCKED prevents
+     * competing workers from receiving the same task; UPDATE ... RETURNING
+     * avoids a second read and closes the old select/update race.
+     */
     @Transactional
     public List<Task> claimDue(int limit) {
-        // Recover leases left behind by a crashed process. The provider delete is idempotent.
         entityManager.createNativeQuery(
                 "UPDATE storage_deletion_outbox SET status = CASE WHEN attempt_count >= max_attempts " +
                 "THEN 'DEAD_LETTER' ELSE 'RETRY' END, locked_at = NULL, " +
                 "next_attempt_at = now(), last_error_code = 'WORKER_LEASE_EXPIRED', updated_at = now() " +
                 "WHERE status = 'PROCESSING' AND locked_at < now() - interval '10 minutes'")
                 .executeUpdate();
-        List<?> ids = entityManager.createNativeQuery(
-                "SELECT id FROM storage_deletion_outbox " +
-                "WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
-                "ORDER BY next_attempt_at, created_at FOR UPDATE SKIP LOCKED")
-                .setMaxResults(Math.max(1, Math.min(limit, 100))).getResultList();
+
+        List<?> rows = entityManager.createNativeQuery(
+                "WITH due AS (" +
+                " SELECT id FROM storage_deletion_outbox " +
+                " WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
+                " ORDER BY next_attempt_at, created_at " +
+                " FOR UPDATE SKIP LOCKED LIMIT :batch_limit" +
+                ") " +
+                "UPDATE storage_deletion_outbox o " +
+                "SET status = 'PROCESSING', locked_at = now(), attempt_count = o.attempt_count + 1, updated_at = now() " +
+                "FROM due WHERE o.id = due.id " +
+                "RETURNING o.id, o.bucket, o.object_path, o.attempt_count, o.max_attempts")
+                .setParameter("batch_limit", Math.max(1, Math.min(limit, 100)))
+                .getResultList();
+
         List<Task> tasks = new ArrayList<>();
-        for (Object rawId : ids) {
-            UUID id = (UUID) rawId;
-            StorageDeletionOutbox item = entityManager.find(StorageDeletionOutbox.class, id, LockModeType.PESSIMISTIC_WRITE);
-            if (item == null || !("PENDING".equals(item.status) || "RETRY".equals(item.status))) continue;
-            item.status = "PROCESSING";
-            item.lockedAt = OffsetDateTime.now();
-            item.attemptCount++;
-            tasks.add(new Task(item.id, item.bucket, item.objectPath, item.attemptCount, item.maxAttempts));
+        for (Object raw : rows) {
+            Object[] row = (Object[]) raw;
+            tasks.add(new Task((UUID) row[0], (String) row[1], (String) row[2],
+                    ((Number) row[3]).intValue(), ((Number) row[4]).intValue()));
         }
         return tasks;
     }
 
     @Transactional
     public void markCompleted(UUID id) {
-        StorageDeletionOutbox item = entityManager.find(StorageDeletionOutbox.class, id, LockModeType.PESSIMISTIC_WRITE);
+        StorageDeletionOutbox item = entityManager.find(StorageDeletionOutbox.class, id);
         if (item == null) return;
         item.status = "COMPLETED";
         item.completedAt = OffsetDateTime.now();
@@ -74,7 +83,7 @@ public class StorageDeletionOutboxService {
 
     @Transactional
     public void markFailed(UUID id, int attemptCount, int maxAttempts, String errorCode) {
-        StorageDeletionOutbox item = entityManager.find(StorageDeletionOutbox.class, id, LockModeType.PESSIMISTIC_WRITE);
+        StorageDeletionOutbox item = entityManager.find(StorageDeletionOutbox.class, id);
         if (item == null) return;
         item.lockedAt = null;
         item.lastErrorCode = errorCode == null ? "STORAGE_DELETE_FAILED" : errorCode.substring(0, Math.min(80, errorCode.length()));
@@ -85,5 +94,12 @@ public class StorageDeletionOutboxService {
             item.status = "RETRY";
             item.nextAttemptAt = OffsetDateTime.now().plusSeconds(delaySeconds);
         }
+    }
+
+    @Transactional
+    public long countDeadLetters() {
+        return ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM storage_deletion_outbox WHERE status = 'DEAD_LETTER'")
+                .getSingleResult()).longValue();
     }
 }
