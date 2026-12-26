@@ -3,6 +3,9 @@ package com.mvpiq.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import com.mvpiq.service.SupabaseStorageService.StorageObjectLocation;
+import java.util.List;
+import java.util.Optional;
 import jakarta.persistence.NoResultException;
 import jakarta.transaction.Transactional;
 import org.jboss.logging.Logger;
@@ -12,6 +15,8 @@ import java.util.UUID;
 public class AccountErasureProcessor {
     private static final Logger LOG = Logger.getLogger(AccountErasureProcessor.class);
     @Inject EntityManager entityManager;
+    @Inject SupabaseStorageService storageService;
+    @Inject StorageDeletionOutboxService deletionOutbox;
 
     @Transactional
     public void process(UUID requestId) {
@@ -68,6 +73,30 @@ public class AccountErasureProcessor {
                 "rejected_by = CASE WHEN rejected_by = :userId THEN NULL ELSE rejected_by END, " +
                 "updated_at = now() WHERE athlete_user_id = :userId OR guardian_user_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
+
+        // Resolve and enqueue Supabase thumbnail derivatives before clearing
+        // their references. External URLs are detached; unknown Storage URLs
+        // remain for manual review instead of being silently orphaned.
+        List<?> thumbnailRows = entityManager.createNativeQuery(
+                "SELECT id, thumbnail_url FROM media_assets WHERE owner_id = :userId " +
+                "AND thumbnail_url IS NOT NULL AND length(trim(thumbnail_url)) > 0")
+                .setParameter("userId", userId).getResultList();
+        for (Object raw : thumbnailRows) {
+            Object[] row = (Object[]) raw;
+            UUID mediaId = (UUID) row[0];
+            String thumbnailUrl = (String) row[1];
+            Optional<StorageObjectLocation> location = storageService.parseStorageObjectLocation(thumbnailUrl);
+            if (location.isPresent()) {
+                StorageObjectLocation object = location.get();
+                deletionOutbox.enqueueThumbnailDeletion(userId, mediaId, object.bucket(), object.objectPath());
+                entityManager.createNativeQuery("UPDATE media_assets SET thumbnail_url = NULL WHERE id = :id")
+                        .setParameter("id", mediaId).executeUpdate();
+            } else if (thumbnailUrl.matches("(?i)^https?://.*")
+                    && !thumbnailUrl.toLowerCase().contains("/storage/v1/object/")) {
+                entityManager.createNativeQuery("UPDATE media_assets SET thumbnail_url = NULL WHERE id = :id")
+                        .setParameter("id", mediaId).executeUpdate();
+            }
+        }
 
         // Queue object deletion before clearing any database reference. The
         // outbox row and metadata scrubbing are committed atomically.

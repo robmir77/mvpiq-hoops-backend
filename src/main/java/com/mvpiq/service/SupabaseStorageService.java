@@ -7,8 +7,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
 import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.Optional;
@@ -183,7 +181,7 @@ public class SupabaseStorageService {
                     .matcher(candidate.getPath());
             if (!matcher.matches()) return Optional.empty();
             String bucketName = matcher.group(1);
-            String objectPath = URLDecoder.decode(matcher.group(2), StandardCharsets.UTF_8);
+            String objectPath = matcher.group(2);
             if (bucketName.isBlank() || objectPath.isBlank() || objectPath.startsWith("/")
                     || objectPath.contains("..") || objectPath.matches("(?i)^https?://.*")) return Optional.empty();
             return Optional.of(new StorageObjectLocation(bucketName, objectPath));
