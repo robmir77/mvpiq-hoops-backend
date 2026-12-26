@@ -10,6 +10,8 @@ import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
 @ApplicationScoped
 public class AccountErasureService {
@@ -21,6 +23,24 @@ public class AccountErasureService {
      * Access is suspended in the same transaction so already-issued JWTs are
      * rejected by UserRoleIdentityAugmentor on their next request.
      */
+    public record ErasureReviewItem(UUID requestId, UUID userId, String reasonCode,
+                                    String requestedAt, int attempts, boolean legalHold) {}
+
+    @Transactional
+    public List<ErasureReviewItem> listReviewRequired() {
+        List<?> rows = entityManager.createNativeQuery(
+                "SELECT id, user_id, review_reason_code, requested_at::text, attempt_count, legal_hold " +
+                "FROM data_erasure_requests WHERE status = 'REVIEW_REQUIRED' ORDER BY requested_at")
+                .getResultList();
+        List<ErasureReviewItem> result = new ArrayList<>();
+        for (Object raw : rows) {
+            Object[] row = (Object[]) raw;
+            result.add(new ErasureReviewItem((UUID) row[0], (UUID) row[1], (String) row[2],
+                    (String) row[3], ((Number) row[4]).intValue(), Boolean.TRUE.equals(row[5])));
+        }
+        return result;
+    }
+
     @Transactional
     public void completeManualReview(UUID requestId, UUID adminUserId, String reviewNotes) {
         if (requestId == null || adminUserId == null || reviewNotes == null

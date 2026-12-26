@@ -7,6 +7,7 @@ import io.quarkus.security.Authenticated;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
+import java.util.List;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.UUID;
@@ -21,6 +22,15 @@ public class AdminAccountErasureResource {
     @Inject AccountErasureService erasure;
 
     public record ReviewRequest(String reviewCode) {}
+
+    @GET
+    @Path("/review-required")
+    public List<AccountErasureService.ErasureReviewItem> listReviewRequired() {
+        if (!security.hasAssignedRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("An active administrator is required.");
+        }
+        return erasure.listReviewRequired();
+    }
 
     @POST
     @Path("/{requestId}/review")
