@@ -22,6 +22,7 @@ class MediaServicePrivacyTest {
     private MediaPublicationConsentService consentService;
     private MediaService service;
     private GuardianConsentService guardianConsentService;
+    private StorageDeletionOutboxService outboxService;
 
     @BeforeEach
     void setUp() {
@@ -30,12 +31,14 @@ class MediaServicePrivacyTest {
         userRepository = mock(UserRepository.class);
         consentService = mock(MediaPublicationConsentService.class);
         guardianConsentService = mock(GuardianConsentService.class);
+        outboxService = mock(StorageDeletionOutboxService.class);
         service = new MediaService();
         service.mediaRepo = mediaRepository;
         service.storageService = storageService;
         service.userRepository = userRepository;
         service.publicationConsentService = consentService;
         service.guardianConsentService = guardianConsentService;
+        service.storageDeletionOutboxService = outboxService;
         service.privateVideosBucket = "private-videos";
     }
 
@@ -112,7 +115,7 @@ class MediaServicePrivacyTest {
     }
 
     @Test
-    void deletingVideoRevokesConsentAndDeletesStorageObjectBeforeRemovingMetadata() {
+    void deletingVideoRevokesConsentAndEnqueuesStorageDeletionBeforeRemovingMetadata() {
         UUID ownerId = UUID.randomUUID();
         UUID mediaId = UUID.randomUUID();
         String path = ownerId + "/" + mediaId + ".mp4";
@@ -122,7 +125,8 @@ class MediaServicePrivacyTest {
         service.deleteMedia(ownerId, mediaId);
 
         verify(consentService).revokeIfGranted(mediaId, ownerId);
-        verify(storageService).deleteVideo(path, "private-videos");
+        verify(outboxService).enqueueMediaDeletion(ownerId, mediaId, "private-videos", path);
+        verifyNoInteractions(storageService);
         verify(mediaRepository).delete(asset);
     }
 
