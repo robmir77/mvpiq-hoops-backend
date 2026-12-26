@@ -221,7 +221,7 @@ public class PlayerCvService {
     public PlayerCvDTO getPublicCv(UUID shareToken) {
         PlayerCv cv = cvRepository.findByShareTokenAndEnabled(shareToken)
                 .orElseThrow(() -> new NotFoundException("CV not found or not public"));
-        Player sharedPlayer = cv.getPlayer();
+        User sharedPlayer = cv.getPlayer();
         if (sharedPlayer == null || !"ACTIVE".equalsIgnoreCase(sharedPlayer.getStatus())
                 || sharedPlayer.getDeletedAt() != null) {
             throw new NotFoundException("CV not found or not public");
