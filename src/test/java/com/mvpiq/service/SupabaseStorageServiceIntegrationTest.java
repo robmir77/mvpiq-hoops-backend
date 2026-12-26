@@ -25,6 +25,7 @@ class SupabaseStorageServiceIntegrationTest {
     private final List<String> paths = new ArrayList<>();
     private final AtomicInteger signedExpiry = new AtomicInteger();
     private final AtomicInteger deleteStatus = new AtomicInteger(204);
+    private final AtomicInteger objectGetStatus = new AtomicInteger(404);
     private final AtomicReference<String> deleteResponseBody = new AtomicReference<>("");
     private final java.util.concurrent.atomic.AtomicBoolean bucketPublic = new java.util.concurrent.atomic.AtomicBoolean(false);
 
@@ -32,6 +33,7 @@ class SupabaseStorageServiceIntegrationTest {
     void startStorageApiContractServer() throws IOException {
         bucketPublic.set(false);
         deleteStatus.set(204);
+        objectGetStatus.set(404);
         deleteResponseBody.set("");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/storage/v1/bucket/private-videos", this::handleBucket);
@@ -99,6 +101,29 @@ class SupabaseStorageServiceIntegrationTest {
     }
 
     @Test
+    void confirmsAmbiguousHttp400ByCheckingBucketAndObjectAbsence() {
+        deleteStatus.set(400);
+        deleteResponseBody.set("{\"message\":\"Bad request\"}");
+        objectGetStatus.set(404);
+
+        assertDoesNotThrow(() -> service.deleteVideo("data020-smoke/missing.mp4", "private-videos"));
+        assertEquals(List.of("DELETE", "GET", "GET"), methods);
+        assertTrue(paths.get(1).endsWith("/bucket/private-videos"));
+        assertTrue(paths.get(2).contains("/object/private-videos/data020-smoke/missing.mp4"));
+    }
+
+    @Test
+    void doesNotTreatAmbiguousHttp400AsSuccessWhenObjectStillExists() {
+        deleteStatus.set(400);
+        deleteResponseBody.set("{\"message\":\"Bad request\"}");
+        objectGetStatus.set(200);
+
+        RuntimeException failure = assertThrows(RuntimeException.class,
+                () -> service.deleteVideo("data020-smoke/present.mp4", "private-videos"));
+        assertTrue(failure.getCause().getMessage().contains("cleanup was not confirmed"));
+    }
+
+    @Test
     void refusesToOperateWhenStorageBucketIsPublic() {
         bucketPublic.set(true);
         assertThrows(IllegalStateException.class, () -> service.verifyPrivateVideoBucket("private-videos"));
@@ -138,6 +163,8 @@ class SupabaseStorageServiceIntegrationTest {
                 exchange.sendResponseHeaders(status, response.length);
                 exchange.getResponseBody().write(response);
             }
+        } else if ("GET".equals(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(objectGetStatus.get(), -1);
         } else {
             exchange.sendResponseHeaders(200, -1);
         }
