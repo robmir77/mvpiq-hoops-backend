@@ -206,6 +206,8 @@ public class AccountErasureProcessor {
         delete("DELETE FROM trainer_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM creator_profiles WHERE user_id = :userId", userId);
         delete("DELETE FROM athlete_sport_profiles WHERE athlete_user_id = :userId", userId);
+        entityManager.createNativeQuery("UPDATE athlete_profiles SET status = 'ARCHIVED', updated_at = now() WHERE user_id = :userId")
+                .setParameter("userId", userId).executeUpdate();
         delete("DELETE FROM athlete_profiles ap WHERE ap.user_id = :userId " +
                 "AND NOT EXISTS (SELECT 1 FROM guardian_relationships gr WHERE gr.athlete_user_id = ap.user_id)", userId);
         delete("DELETE FROM user_roles WHERE user_id = :userId", userId);
