@@ -1,6 +1,7 @@
 package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.dto.ai.AiTrainingSessionUpdateDTO;
 import com.mvpiq.dto.ai.TrainingProgramDTO;
@@ -18,6 +19,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.Set;
+import java.util.LinkedHashSet;
 
 @ApplicationScoped
 public class AiTrainingCalendarService {
@@ -111,6 +114,25 @@ public class AiTrainingCalendarService {
         if (!"PLANNED".equals(session.getStatus())) throw new BadRequestException("Only planned sessions can be started");
         session.setStatus("IN_PROGRESS");
         session.setStartedAt(OffsetDateTime.now());
+        return session;
+    }
+
+
+    @Transactional
+    public AiTrainingScheduledSession updateProgress(UUID athleteId, UUID sessionId, List<String> completedExerciseIds) {
+        AiTrainingScheduledSession session = owned(athleteId, sessionId);
+        if (!"IN_PROGRESS".equals(session.getStatus()))
+            throw new BadRequestException("Exercise progress can only be updated during an active session");
+        if (completedExerciseIds == null || completedExerciseIds.size() > 100)
+            throw new BadRequestException("A valid exercise progress list is required");
+        List<TrainingProgramDTO.TrainingExerciseDTO> exercises = objectMapper.convertValue(
+                session.getExercises(), new TypeReference<List<TrainingProgramDTO.TrainingExerciseDTO>>() {});
+        Set<String> allowed = exercises.stream().filter(e -> e != null && e.getExerciseId() != null)
+                .map(TrainingProgramDTO.TrainingExerciseDTO::getExerciseId).collect(java.util.stream.Collectors.toSet());
+        LinkedHashSet<String> unique = new LinkedHashSet<>(completedExerciseIds);
+        if (unique.stream().anyMatch(id -> id == null || id.isBlank() || id.length() > 100 || !allowed.contains(id)))
+            throw new BadRequestException("Exercise progress contains an unknown exercise");
+        session.setCompletedExerciseIds(List.copyOf(unique));
         return session;
     }
 
