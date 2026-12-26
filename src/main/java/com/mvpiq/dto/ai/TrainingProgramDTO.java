@@ -34,6 +34,7 @@ public class TrainingProgramDTO {
     @AllArgsConstructor
     public static class TrainingWeekDTO {
         private Integer week;
+        private String progressionNote;
         private List<TrainingDayDTO> days;
     }
     
@@ -55,6 +56,7 @@ public class TrainingProgramDTO {
         private String exerciseId;
         private String name;
         private Integer durationMinutes;
+        private Integer sets;
         private Integer repetitions;
         private String notes;
     }

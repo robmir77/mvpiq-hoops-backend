@@ -82,5 +82,8 @@ class AiTrainingServiceTest {
                 program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getExerciseId());
         assertEquals("Tiro piazzato",
                 program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getName());
+        assertEquals(2, program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getSets());
+        assertEquals(8, program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getRepetitions());
+        assertTrue(program.getWeeks().get(0).getProgressionNote().contains("tecnica"));
     }
 }

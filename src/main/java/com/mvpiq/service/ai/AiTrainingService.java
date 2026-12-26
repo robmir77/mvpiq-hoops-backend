@@ -181,12 +181,17 @@ public class AiTrainingService {
             throw new IllegalArgumentException("No public exercises are available for the selected basketball skill");
         }
 
-        for (TrainingProgramDTO.TrainingWeekDTO week : generated.getWeeks()) {
-            if (week == null || week.getDays() == null || week.getDays().size() != request.getSessionsPerWeek()) {
+        for (int weekIndex = 0; weekIndex < generated.getWeeks().size(); weekIndex++) {
+            TrainingProgramDTO.TrainingWeekDTO week = generated.getWeeks().get(weekIndex);
+            if (week == null || week.getWeek() == null || week.getWeek() != weekIndex + 1
+                    || week.getProgressionNote() == null || week.getProgressionNote().isBlank()
+                    || week.getDays() == null || week.getDays().size() != request.getSessionsPerWeek()) {
                 throw new IllegalArgumentException("AI week does not contain the requested number of sessions");
             }
-            for (TrainingProgramDTO.TrainingDayDTO day : week.getDays()) {
-                if (day == null || day.getExercises() == null || day.getExercises().isEmpty()) {
+            for (int dayIndex = 0; dayIndex < week.getDays().size(); dayIndex++) {
+                TrainingProgramDTO.TrainingDayDTO day = week.getDays().get(dayIndex);
+                if (day == null || day.getDay() == null || day.getDay() != dayIndex + 1
+                        || day.getExercises() == null || day.getExercises().isEmpty()) {
                     throw new IllegalArgumentException("AI session contains no exercises");
                 }
                 int totalDuration = 0;
@@ -196,8 +201,10 @@ public class AiTrainingService {
                     if (catalogExercise == null) {
                         throw new IllegalArgumentException("AI selected an exercise outside the public catalog");
                     }
-                    if (item.getDurationMinutes() == null || item.getDurationMinutes() <= 0) {
-                        throw new IllegalArgumentException("AI exercise duration must be positive");
+                    if (item.getDurationMinutes() == null || item.getDurationMinutes() <= 0
+                            || item.getSets() == null || item.getSets() < 1 || item.getSets() > 8
+                            || item.getRepetitions() == null || item.getRepetitions() < 1 || item.getRepetitions() > 100) {
+                        throw new IllegalArgumentException("AI exercise must include safe positive duration, sets and repetitions");
                     }
                     totalDuration += item.getDurationMinutes();
                     item.setName(catalogExercise.getTitle());
@@ -272,7 +279,8 @@ public class AiTrainingService {
                             .exerciseId(exercise.getId().toString())
                             .name(exercise.getTitle())
                             .durationMinutes(baseDuration + (index < remainder ? 1 : 0))
-                            .repetitions(null)
+                            .sets(Math.min(4, 2 + (week - 1) / 3))
+                            .repetitions(Math.min(20, 8 + (week - 1) * 2))
                             .notes(exercise.getInstructions() != null ? exercise.getInstructions() : exercise.getDescription())
                             .build());
                 }
@@ -283,8 +291,14 @@ public class AiTrainingService {
                         .exercises(exercises)
                         .build());
             }
+            String progressionNote = week == 1
+                    ? "Consolidamento della tecnica e rilevazione del livello iniziale."
+                    : week == request.getWeeks()
+                        ? "Consolidamento della qualità esecutiva e verifica dei progressi senza aumenti forzati."
+                        : "Progressione graduale del volume mantenendo controllo tecnico e recupero.";
             weeks.add(TrainingProgramDTO.TrainingWeekDTO.builder()
                     .week(week)
+                    .progressionNote(progressionNote)
                     .days(days)
                     .build());
         }
