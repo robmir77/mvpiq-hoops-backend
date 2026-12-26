@@ -195,6 +195,13 @@ public class NotificationService {
     public void sendScheduledTrainingReminderNotification(UUID userId, UUID programId,
                                                            String programTitle, String skillFocus,
                                                            String scheduledAt, String scheduleKey) {
+        sendScheduledTrainingReminderNotification(userId, programId, null, programTitle, skillFocus, scheduledAt, scheduleKey);
+    }
+
+    @Transactional
+    public void sendScheduledTrainingReminderNotification(UUID userId, UUID programId, UUID sessionId,
+                                                           String sessionTitle, String skillFocus,
+                                                           String scheduledAt, String scheduleKey) {
         if (!firebaseService.isInitialized()) {
             log.warn("Skipping scheduled training push because Firebase is not initialized");
             return;
@@ -203,18 +210,18 @@ public class NotificationService {
             log.warn("Skipping scheduled training push because the user has no active device token");
             return;
         }
-        Map<String, String> data = Map.of(
-                "type", "TRAINING_REMINDER",
-                "action", "OPEN_TRAINING_SESSION",
-                "programId", programId.toString(),
-                "skillFocus", skillFocus == null ? "GENERAL" : skillFocus,
-                "scheduledAt", scheduledAt,
-                "scheduleKey", scheduleKey
-        );
+        Map<String, String> data = new java.util.HashMap<>();
+        data.put("type", "TRAINING_REMINDER");
+        data.put("action", "OPEN_TRAINING_SESSION");
+        data.put("programId", programId.toString());
+        if (sessionId != null) data.put("sessionId", sessionId.toString());
+        data.put("skillFocus", skillFocus == null ? "GENERAL" : skillFocus);
+        data.put("scheduledAt", scheduledAt);
+        data.put("scheduleKey", scheduleKey);
         createNotification(
                 userId,
                 "È ora di allenarti",
-                "È il momento della sessione del tuo programma: " + programTitle,
+                "È il momento della sessione: " + sessionTitle,
                 NotificationType.TRAINING_REMINDER,
                 data
         );
