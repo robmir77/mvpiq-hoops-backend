@@ -18,8 +18,9 @@ public class ConsentEvidenceRetentionWorker {
     boolean enabled;
 
     /**
-     * Disabled by default. Enable only after V20261226_2 has been applied to
-     * Validation and the retention hold process has an accountable owner.
+     * Disabled by default. Enable only after V20261226_2 and the hold-serialization
+     * migration V20261226_5 have been applied to Validation and the retention hold
+     * process has an accountable owner.
      */
     @Scheduled(cron = "0 15 3 * * ?", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void archiveExpiredConsentEvidence() {
