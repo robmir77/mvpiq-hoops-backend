@@ -47,7 +47,7 @@ class AiTrainingServiceTest {
         when(goals.findByPlayerId(playerId)).thenReturn(List.of());
         when(promptBuilder.buildPrompt(any(), eq(player), isNull())).thenReturn("prompt");
         when(ollama.generate(any())).thenReturn(OllamaResponseDTO.builder().response(
-                "{\"title\":\"Test\",\"weeks\":[{\"week\":1,\"days\":[{\"day\":1,\"title\":\"Sessione\",\"exercises\":[{\"exerciseId\":\"fake-id\",\"name\":\"Esercizio inventato\",\"durationMinutes\":20}]}]}]}"
+                String.format("{\"title\":\"Test\",\"weeks\":[{\"week\":1,\"progressionNote\":\"Tecnica\",\"days\":[{\"day\":1,\"title\":\"Sessione\",\"exercises\":[{\"exerciseId\":\"%s\",\"name\":\"Tiro piazzato\",\"durationMinutes\":20}]}]}]}", publicExercise.getId())
         ).build());
         when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
 
