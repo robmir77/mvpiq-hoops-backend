@@ -7,6 +7,8 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.Optional;
@@ -151,7 +153,7 @@ public class SupabaseStorageService {
         try {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = authorizedRequest(
-                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path)
+                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + encodeObjectPath(path))
                     .DELETE()
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -190,6 +192,12 @@ public class SupabaseStorageService {
         }
     }
 
+    private String encodeObjectPath(String path) {
+        return java.util.Arrays.stream(path.split("/", -1))
+                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20"))
+                .collect(java.util.stream.Collectors.joining("/"));
+    }
+
     private int effectivePort(URI uri) {
         if (uri.getPort() >= 0) return uri.getPort();
         return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
@@ -199,7 +207,7 @@ public class SupabaseStorageService {
     public void verifyAnonymousObjectAccessDenied(String path, String targetBucket) {
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path))
+                    .uri(URI.create(supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + encodeObjectPath(path)))
                     .timeout(Duration.ofSeconds(10))
                     .GET().build();
             HttpResponse<String> response = HttpClient.newHttpClient()
@@ -221,7 +229,7 @@ public class SupabaseStorageService {
     public void verifyObjectNotFound(String path, String targetBucket) {
         try {
             HttpRequest request = authorizedRequest(
-                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + path)
+                    supabaseUrl + "/storage/v1/object/" + targetBucket + "/" + encodeObjectPath(path))
                     .timeout(Duration.ofSeconds(10)).GET().build();
             HttpResponse<String> response = HttpClient.newHttpClient()
                     .send(request, HttpResponse.BodyHandlers.ofString());
