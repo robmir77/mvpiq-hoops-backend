@@ -87,6 +87,7 @@ public class MediaPublicationConsentService {
         return event;
     }
 
+    @Transactional
     public boolean hasActiveConsent(MediaAsset media) {
         if (media == null || media.getOwnerId() == null || media.getId() == null) return false;
         ConsentRecord latest = consentRepository.findLatestForEvidence(
