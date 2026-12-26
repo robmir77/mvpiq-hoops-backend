@@ -191,6 +191,18 @@ public class AccountErasureService {
             throw new jakarta.ws.rs.WebApplicationException(
                     "Unmapped private assets must be deleted or explicitly resolved before closure.", 409);
         }
+        // Do not begin account-data cleanup while any Storage deletion task
+        // remains pending, processing, retryable or dead-lettered. This check
+        // precedes every DELETE, rather than relying only on transaction rollback.
+        long outstanding = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM storage_deletion_outbox WHERE erasure_request_id = :id " +
+                "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')")
+                .setParameter("id", requestId).getSingleResult()).longValue();
+        if (outstanding > 0) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    "Storage deletion work must be reconciled before review can be completed.", 409);
+        }
+
         // The last player/workout records are removed only after the reviewer
         // has confirmed all legacy clip paths are gone.
         entityManager.createNativeQuery("DELETE FROM player_cv WHERE player_id = :userId")
@@ -205,14 +217,6 @@ public class AccountErasureService {
                 "DELETE FROM athlete_profiles ap WHERE ap.user_id = :userId " +
                 "AND NOT EXISTS (SELECT 1 FROM guardian_relationships gr WHERE gr.athlete_user_id = ap.user_id)")
                 .setParameter("userId", targetUserId).executeUpdate();
-        long outstanding = ((Number) entityManager.createNativeQuery(
-                "SELECT COUNT(*) FROM storage_deletion_outbox WHERE erasure_request_id = :id " +
-                "AND status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER')")
-                .setParameter("id", requestId).getSingleResult()).longValue();
-        if (outstanding > 0) {
-            throw new jakarta.ws.rs.WebApplicationException(
-                    "Storage deletion work must be reconciled before review can be completed.", 409);
-        }
         entityManager.createNativeQuery(
                 "UPDATE data_erasure_requests SET status = 'COMPLETED', completed_at = now(), " +
                 "reviewed_by_user_id = :adminId, reviewed_at = now(), review_notes = :notes, " +
