@@ -11,6 +11,7 @@ import com.mvpiq.repositories.MediaAssetRepository;
 import com.mvpiq.repositories.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
@@ -28,6 +29,7 @@ public class MediaPublicationConsentService {
     public static final String CONSENT_TYPE = "MEDIA_PUBLICATION";
     private static final String EVIDENCE_PREFIX = "media-asset:";
 
+    @Inject EntityManager entityManager;
     @Inject MediaAssetRepository mediaRepository;
     @Inject ConsentRecordRepository consentRepository;
     @Inject GuardianRelationshipRepository guardianRepository;
@@ -39,7 +41,7 @@ public class MediaPublicationConsentService {
     public ConsentRecord grant(UUID mediaId, UUID actorId, String policyVersion, UUID guardianRelationshipId) {
         if (policyVersion == null || policyVersion.isBlank() || policyVersion.length() > 80)
             throw new BadRequestException("A valid publication policy version is required");
-        MediaAsset media = requireMedia(mediaId);
+        MediaAsset media = requireMediaForUpdate(mediaId);
         if (!"SUPABASE".equalsIgnoreCase(media.getStorageProvider())
                 || media.getStoragePath() == null || !privateVideosBucket.equals(media.getStorageBucket())) {
             throw new WebApplicationException("Only media stored in the private video bucket can be published.",
@@ -128,6 +130,18 @@ public class MediaPublicationConsentService {
                 && guardian.getAcceptedAt() != null && guardian.getAcceptedBy() != null
                 && guardianId != null && latest.getEventBy() != null
                 && guardianId.equals(latest.getEventBy().getId());
+    }
+
+    private MediaAsset requireMediaForUpdate(UUID mediaId) {
+        if (mediaId == null) throw new BadRequestException("Media is required");
+        // Serialize grant/revoke operations per asset. Without this row lock,
+        // two concurrent grants can both observe no active event and append
+        // competing GRANTED ledger entries.
+        entityManager.createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE")
+                .setParameter("mediaId", mediaId).getSingleResult();
+        MediaAsset media = mediaRepository.findById(mediaId);
+        if (media == null) throw new NotFoundException("Media not found");
+        return media;
     }
 
     private MediaAsset requireMedia(UUID mediaId) {
