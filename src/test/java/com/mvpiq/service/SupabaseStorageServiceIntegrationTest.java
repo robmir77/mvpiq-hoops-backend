@@ -115,6 +115,27 @@ class SupabaseStorageServiceIntegrationTest {
     }
 
     @Test
+    void confirmsMatchReportObjectIsNotAccessibleWithoutAuthentication() {
+        service.matchReportsBucket = "match-reports";
+
+        assertDoesNotThrow(() ->
+                service.verifyAnonymousObjectAccessDenied("data020-smoke/private-report.pdf", "match-reports"));
+
+        assertEquals(List.of("GET"), methods);
+        assertEquals("/storage/v1/object/match-reports/data020-smoke/private-report.pdf", paths.get(0));
+    }
+
+    @Test
+    void rejectsMatchReportObjectWhenAnonymousRequestSucceeds() {
+        objectGetStatus.set(200);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> service.verifyAnonymousObjectAccessDenied("data020-smoke/public-report.pdf", "match-reports"));
+
+        assertTrue(failure.getMessage().contains("unexpectedly accessible"));
+    }
+
+    @Test
     void refusesToUploadWhenExistingMatchReportsBucketIsPublic() throws Exception {
         service.matchReportsBucket = "match-reports";
         matchReportsBucketExists.set(true);
@@ -276,6 +297,12 @@ class SupabaseStorageServiceIntegrationTest {
     private void handleObject(HttpExchange exchange) throws IOException {
         methods.add(exchange.getRequestMethod());
         paths.add(exchange.getRequestURI().getPath());
+        if (exchange.getRequestHeaders().getFirst("apikey") == null) {
+            assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
+            exchange.sendResponseHeaders(objectGetStatus.get(), -1);
+            exchange.close();
+            return;
+        }
         assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
         assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
         if ("PUT".equals(exchange.getRequestMethod())) {
