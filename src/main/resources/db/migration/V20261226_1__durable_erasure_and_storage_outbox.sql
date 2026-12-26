@@ -51,7 +51,11 @@ CREATE TABLE IF NOT EXISTS storage_deletion_outbox (
     CONSTRAINT ck_storage_deletion_status CHECK (status IN ('PENDING','PROCESSING','RETRY','COMPLETED','DEAD_LETTER','CANCELLED')),
     CONSTRAINT ck_storage_deletion_attempts CHECK (attempt_count >= 0 AND max_attempts > 0),
     CONSTRAINT ck_storage_deletion_provider CHECK (provider IN ('SUPABASE')),
-    CONSTRAINT ck_storage_deletion_object_path CHECK (length(trim(object_path)) > 0 AND object_path !~* '^https?://')
+    CONSTRAINT ck_storage_deletion_object_path CHECK (
+        length(trim(object_path)) > 0
+        AND object_path !~* '^https?://'
+        AND object_path !~ '(^/|(^|/)\\.\\.?(/|$))'
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_storage_deletion_outbox_due
