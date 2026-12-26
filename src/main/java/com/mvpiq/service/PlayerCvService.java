@@ -319,8 +319,25 @@ public class PlayerCvService {
                     return null;
                 }
             } else {
-                externalUrl = safeHttpUrl(media.getStorageUrl());
-                allowStorageThumbnail = false;
+                boolean consentedPublic = "PUBLIC".equalsIgnoreCase(media.getVisibility())
+                        && publicationConsentService != null
+                        && publicationConsentService.hasActiveConsent(media);
+                boolean allowed = ownerView || consentedPublic;
+                if (!allowed) return null;
+                allowStorageThumbnail = allowed;
+                String candidateStorageUrl = media.getStorageUrl();
+                if (candidateStorageUrl != null && storageService != null) {
+                    var location = storageService.parseStorageObjectLocation(candidateStorageUrl);
+                    if (location.isPresent()) {
+                        storageUrl = storageService.createSignedVideoUrl(
+                                location.get().objectPath(), 60, location.get().bucket());
+                    } else if (!candidateStorageUrl.toLowerCase(java.util.Locale.ROOT).contains("/storage/v1/object/")) {
+                        externalUrl = safeHttpUrl(candidateStorageUrl);
+                    }
+                } else if (candidateStorageUrl != null
+                        && !candidateStorageUrl.toLowerCase(java.util.Locale.ROOT).contains("/storage/v1/object/")) {
+                    externalUrl = safeHttpUrl(candidateStorageUrl);
+                }
             }
         }
 
