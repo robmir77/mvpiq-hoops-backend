@@ -18,6 +18,15 @@ import static org.mockito.Mockito.*;
 
 class AiTrainingResourceTest {
     @Test
+    void personalAiTrainingResourceIsNotAvailableToTrainerRole() {
+        jakarta.annotation.security.RolesAllowed roles =
+                AiTrainingResource.class.getAnnotation(jakarta.annotation.security.RolesAllowed.class);
+        assertNotNull(roles);
+        assertArrayEquals(new String[]{"PLAYER", "ADMIN"}, roles.value());
+    }
+
+
+    @Test
     void generationAlwaysUsesTheAuthenticatedPlayerInsteadOfClientAthleteId() {
         UUID current = UUID.randomUUID();
         UUID forged = UUID.randomUUID();
