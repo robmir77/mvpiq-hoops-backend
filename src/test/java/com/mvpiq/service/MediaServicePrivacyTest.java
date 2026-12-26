@@ -21,6 +21,7 @@ class MediaServicePrivacyTest {
     private UserRepository userRepository;
     private MediaPublicationConsentService consentService;
     private MediaService service;
+    private GuardianConsentService guardianConsentService;
 
     @BeforeEach
     void setUp() {
@@ -28,11 +29,13 @@ class MediaServicePrivacyTest {
         storageService = mock(SupabaseStorageService.class);
         userRepository = mock(UserRepository.class);
         consentService = mock(MediaPublicationConsentService.class);
+        guardianConsentService = mock(GuardianConsentService.class);
         service = new MediaService();
         service.mediaRepo = mediaRepository;
         service.storageService = storageService;
         service.userRepository = userRepository;
         service.publicationConsentService = consentService;
+        service.guardianConsentService = guardianConsentService;
         service.privateVideosBucket = "private-videos";
     }
 
@@ -88,6 +91,24 @@ class MediaServicePrivacyTest {
         assertThrows(ForbiddenException.class,
                 () -> service.updateMedia(ownerId, mediaId, "title", "description", "PUBLIC"));
         assertEquals("PRIVATE", asset.getVisibility());
+    }
+
+
+    @Test
+    void verifiedGuardianCanReviewPrivateAssetMetadataButNeverReceivesPrivateSignedUrl() {
+        UUID ownerId = UUID.randomUUID();
+        UUID guardianId = UUID.randomUUID();
+        MediaAsset privateAsset = asset(UUID.randomUUID(), ownerId, "private-videos", "PRIVATE");
+        when(mediaRepository.findByOwner(ownerId)).thenReturn(List.of(privateAsset));
+        when(userRepository.findById(ownerId)).thenReturn(null);
+
+        List<MediaAssetDTO> result = service.getVideosByAthlete(ownerId, guardianId);
+
+        assertEquals(1, result.size());
+        assertNull(result.get(0).getStorageUrl());
+        assertNull(result.get(0).getOwnerId());
+        verify(guardianConsentService).requireVerifiedGuardian(ownerId, guardianId);
+        verifyNoInteractions(storageService);
     }
 
     private static MediaAsset asset(UUID id, UUID ownerId, String bucket, String visibility) {
