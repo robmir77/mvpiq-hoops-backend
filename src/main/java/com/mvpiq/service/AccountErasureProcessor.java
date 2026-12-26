@@ -36,20 +36,37 @@ public class AccountErasureProcessor {
             return;
         }
 
-        // Revoke any still-active media publication grants by appending an
-        // immutable ledger event before media ownership/path metadata is scrubbed.
+        // Revoke every active consent grant connected to the account, including
+        // guardian-mediated grants, by appending an immutable ledger event.
         entityManager.createNativeQuery(
+                "WITH latest AS (" +
+                " SELECT DISTINCT ON (subject_user_id, consent_type, evidence_reference, trainer_user_id, guardian_relationship_id) " +
+                " subject_user_id, consent_type, policy_version, status, guardian_relationship_id, " +
+                " evidence_reference, trainer_user_id " +
+                " FROM consent_records " +
+                " ORDER BY subject_user_id, consent_type, evidence_reference, trainer_user_id, guardian_relationship_id, " +
+                " occurred_at DESC, created_at DESC, id DESC" +
+                ") " +
                 "INSERT INTO consent_records (id, subject_user_id, consent_type, policy_version, status, event_by, " +
-                "source, evidence_reference, occurred_at, created_at) " +
-                "SELECT gen_random_uuid(), m.owner_id, latest.consent_type, latest.policy_version, 'REVOKED', " +
-                "m.owner_id, 'ACCOUNT_ERASURE', latest.evidence_reference, now(), now() " +
-                "FROM media_assets m CROSS JOIN LATERAL (" +
-                " SELECT c.consent_type, c.policy_version, c.status, c.evidence_reference " +
-                " FROM consent_records c WHERE c.subject_user_id = m.owner_id " +
-                " AND c.consent_type = 'MEDIA_PUBLICATION' " +
-                " AND c.evidence_reference = 'media-asset:' || m.id::text " +
-                " ORDER BY c.occurred_at DESC, c.created_at DESC, c.id DESC LIMIT 1" +
-                ") latest WHERE m.owner_id = :userId AND latest.status = 'GRANTED'")
+                "guardian_relationship_id, source, evidence_reference, occurred_at, created_at, trainer_user_id) " +
+                "SELECT gen_random_uuid(), l.subject_user_id, l.consent_type, l.policy_version, 'REVOKED', :userId, " +
+                "l.guardian_relationship_id, 'ACCOUNT_ERASURE', l.evidence_reference, now(), now(), l.trainer_user_id " +
+                "FROM latest l WHERE l.status = 'GRANTED' AND (" +
+                "l.subject_user_id = :userId OR l.trainer_user_id = :userId OR " +
+                "l.guardian_relationship_id IN (SELECT id FROM guardian_relationships " +
+                "WHERE athlete_user_id = :userId OR guardian_user_id = :userId))")
+                .setParameter("userId", userId).executeUpdate();
+
+        // End any safeguarding relationship involving the closed account while
+        // retaining its minimal historical row for consent/audit referential integrity.
+        entityManager.createNativeQuery(
+                "UPDATE guardian_relationships SET status = 'REVOKED', verification_reference = NULL, " +
+                "rejection_reason = NULL, " +
+                "verified_by = CASE WHEN verified_by = :userId THEN NULL ELSE verified_by END, " +
+                "verified_at = CASE WHEN verified_by = :userId THEN NULL ELSE verified_at END, " +
+                "accepted_by = CASE WHEN accepted_by = :userId THEN NULL ELSE accepted_by END, " +
+                "rejected_by = CASE WHEN rejected_by = :userId THEN NULL ELSE rejected_by END, " +
+                "updated_at = now() WHERE athlete_user_id = :userId OR guardian_user_id = :userId")
                 .setParameter("userId", userId).executeUpdate();
 
         // Queue object deletion before clearing any database reference. The

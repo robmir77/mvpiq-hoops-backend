@@ -85,41 +85,60 @@ BEGIN
 
     FOR candidate IN
         WITH latest AS (
-            SELECT DISTINCT ON (subject_user_id, consent_type, evidence_reference)
+            SELECT DISTINCT ON (subject_user_id, consent_type, evidence_reference, trainer_user_id, guardian_relationship_id)
                 subject_user_id,
                 consent_type,
                 evidence_reference,
+                trainer_user_id,
+                guardian_relationship_id,
                 status,
                 policy_version,
                 source,
                 occurred_at
             FROM consent_records
-            WHERE evidence_reference IS NOT NULL
-            ORDER BY subject_user_id, consent_type, evidence_reference,
+            ORDER BY subject_user_id, consent_type, evidence_reference, trainer_user_id, guardian_relationship_id,
                      occurred_at DESC, created_at DESC, id DESC
         )
         SELECT l.subject_user_id, l.consent_type, l.evidence_reference,
+               l.trainer_user_id, l.guardian_relationship_id,
                l.policy_version, l.source, l.occurred_at AS revoked_at,
                COUNT(c.id)::INTEGER AS event_count
         FROM latest l
         JOIN consent_records c
           ON c.subject_user_id = l.subject_user_id
          AND c.consent_type = l.consent_type
-         AND c.evidence_reference = l.evidence_reference
+         AND c.evidence_reference IS NOT DISTINCT FROM l.evidence_reference
+         AND c.trainer_user_id IS NOT DISTINCT FROM l.trainer_user_id
+         AND c.guardian_relationship_id IS NOT DISTINCT FROM l.guardian_relationship_id
         WHERE l.status = 'REVOKED'
           AND l.occurred_at <= p_as_of - INTERVAL '24 months'
           AND NOT EXISTS (
               SELECT 1
               FROM data_retention_holds h
-              WHERE h.user_id = l.subject_user_id
+              WHERE h.user_id IN (l.subject_user_id, l.trainer_user_id)
                 AND (h.expires_at IS NULL OR h.expires_at > p_as_of)
           )
           AND NOT EXISTS (
               SELECT 1
               FROM data_erasure_requests er
-              WHERE er.user_id = l.subject_user_id AND er.legal_hold = TRUE
+              WHERE er.user_id IN (l.subject_user_id, l.trainer_user_id)
+                AND er.legal_hold = TRUE
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM guardian_relationships gr
+              JOIN data_retention_holds h ON h.user_id IN (gr.athlete_user_id, gr.guardian_user_id)
+              WHERE gr.id = l.guardian_relationship_id
+                AND (h.expires_at IS NULL OR h.expires_at > p_as_of)
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM guardian_relationships gr
+              JOIN data_erasure_requests er ON er.user_id IN (gr.athlete_user_id, gr.guardian_user_id)
+              WHERE gr.id = l.guardian_relationship_id AND er.legal_hold = TRUE
           )
         GROUP BY l.subject_user_id, l.consent_type, l.evidence_reference,
+                 l.trainer_user_id, l.guardian_relationship_id,
                  l.policy_version, l.source, l.occurred_at
         ORDER BY l.occurred_at
         LIMIT LEAST(GREATEST(COALESCE(p_limit, 1), 1), 1000)
@@ -136,7 +155,9 @@ BEGIN
         DELETE FROM consent_records
          WHERE subject_user_id = candidate.subject_user_id
            AND consent_type = candidate.consent_type
-           AND evidence_reference = candidate.evidence_reference;
+           AND evidence_reference IS NOT DISTINCT FROM candidate.evidence_reference
+           AND trainer_user_id IS NOT DISTINCT FROM candidate.trainer_user_id
+           AND guardian_relationship_id IS NOT DISTINCT FROM candidate.guardian_relationship_id;
 
         archived_groups := archived_groups + 1;
     END LOOP;
