@@ -222,9 +222,9 @@ public class SupabaseStorageService {
             int offset = 0;
             final int limit = 1000;
             while (true) {
-                String body = "{\\"prefix\\":\\"" + prefix.replace("\\", "\\\\").replace("\\"", "\\\\"")
-                        + "\\",\\"limit\\":" + limit + ",\\"offset\\":" + offset
-                        + ",\\"sortBy\\":{\\"column\\":\\"name\\",\\"order\\":\\"asc\\"}}";
+                Map<String, Object> sortBy = Map.of("column", "name", "order", "asc");
+                Map<String, Object> payload = Map.of("prefix", prefix, "limit", limit, "offset", offset, "sortBy", sortBy);
+                String body = new ObjectMapper().writeValueAsString(payload);
                 HttpRequest request = authorizedRequest(
                         supabaseUrl + "/storage/v1/object/list/" + targetBucket)
                         .header("Content-Type", "application/json")
