@@ -2,6 +2,7 @@ package com.mvpiq.service.ai;
 
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.Player;
+import com.mvpiq.model.Exercise;
 import com.mvpiq.model.AthleteGoal;
 import com.mvpiq.repositories.ExerciseRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -18,11 +19,23 @@ public class AiPromptBuilderService {
     @Inject
     ExerciseRepository exerciseRepository;
     
+    private String formatExerciseForPrompt(Exercise exercise) {
+        StringBuilder details = new StringBuilder(exercise.getTitle())
+                .append(" (ID: ").append(exercise.getId()).append(")");
+        if (exercise.getCategory() != null) details.append(" | Category: ").append(exercise.getCategory());
+        if (exercise.getDifficulty() != null) details.append(" | Difficulty: ").append(exercise.getDifficulty());
+        if (exercise.getDurationSeconds() != null) details.append(" | Suggested duration: ").append(exercise.getDurationSeconds()).append(" seconds");
+        if (exercise.getEquipment() != null) details.append(" | Equipment: ").append(exercise.getEquipment());
+        if (exercise.getDescription() != null) details.append(" | Description: ").append(exercise.getDescription());
+        if (exercise.getInstructions() != null) details.append(" | Instructions: ").append(exercise.getInstructions());
+        return details.toString();
+    }
+
     public String buildPrompt(TrainingGenerationRequestDTO request, Player athlete, AthleteGoal goal) {
         // Recupera catalogo esercizi disponibili
         List<String> availableExercises = exerciseRepository.findPublicExercises()
                 .stream()
-                .map(exercise -> exercise.getTitle() + " (ID: " + exercise.getId() + ")")
+                .map(this::formatExerciseForPrompt)
                 .toList();
         
         StringBuilder prompt = new StringBuilder();
