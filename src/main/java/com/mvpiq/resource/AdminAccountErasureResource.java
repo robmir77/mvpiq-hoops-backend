@@ -33,6 +33,16 @@ public class AdminAccountErasureResource {
     }
 
     @POST
+    @Path("/{requestId}/retry")
+    public Response retryErasure(@PathParam("requestId") UUID requestId) {
+        if (!security.hasAssignedRole(UserRole.ADMIN)) {
+            throw new ForbiddenException("An active administrator is required.");
+        }
+        erasure.retryErasureWorker(requestId, security.getCurrentUserId());
+        return Response.accepted().build();
+    }
+
+    @POST
     @Path("/{requestId}/retry-storage")
     public Response retryStorage(@PathParam("requestId") UUID requestId) {
         if (!security.hasAssignedRole(UserRole.ADMIN)) {
