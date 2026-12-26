@@ -54,8 +54,10 @@ public class ExerciseResource {
     @RolesAllowed({"TRAINER", "ADMIN"})
     @Path("/{id}")
     public Response updateExercise(@PathParam("id") UUID id, Exercise exercise) {
-        requireOwnerOrAdmin(exerciseService.getExercise(id)
-                .orElseThrow(() -> new NotFoundException("Exercise not found")).getOwner().getId());
+        Exercise existing = exerciseService.getExercise(id)
+                .orElseThrow(() -> new NotFoundException("Exercise not found"));
+        if (existing.getOwner() == null) throw new NotFoundException("Exercise not found");
+        requireOwnerOrAdmin(existing.getOwner().getId());
         try {
             Exercise updated = exerciseService.updateExercise(id, exercise);
             return Response.ok(ApiResponse.success(updated, "Exercise updated successfully")).build();
@@ -209,7 +211,10 @@ public class ExerciseResource {
     }
 
     private void requireReadAccess(Exercise exercise) {
-        if (exercise.getOwner() == null) throw new NotFoundException("Exercise not found");
+        if (exercise.getOwner() == null) {
+            if ("PUBLIC".equalsIgnoreCase(exercise.getVisibility())) return;
+            throw new NotFoundException("Exercise not found");
+        }
         UUID ownerId = exercise.getOwner().getId();
         if (securityService.isOwner(ownerId) || securityService.hasRole(UserRole.ADMIN)) return;
         if (!"PUBLIC".equalsIgnoreCase(exercise.getVisibility())
