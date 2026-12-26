@@ -35,7 +35,9 @@ public class PlayerCvService {
     @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
     String publicBaseUrl;
 
-    @ConfigProperty(name = "app.public.cv-token-validity-days", defaultValue = "30")
+    // Share links are permanent until the player revokes them; a positive value
+    // can opt an installation into an explicit expiry policy.
+    @ConfigProperty(name = "app.public.cv-token-validity-days", defaultValue = "0")
     int cvTokenValidityDays;
 
     // ─── ACCESS POLICY ────────────────────────────────────────
@@ -217,7 +219,8 @@ public class PlayerCvService {
         PlayerCv cv = cvRepository.findByShareTokenAndEnabled(shareToken)
                 .orElseThrow(() -> new NotFoundException("CV not found or not public"));
         OffsetDateTime issuedAt = cv.getPublicUpdatedAt();
-        if (issuedAt == null || issuedAt.isBefore(OffsetDateTime.now().minusDays(cvTokenValidityDays))) {
+        if (cvTokenValidityDays > 0
+                && (issuedAt == null || issuedAt.isBefore(OffsetDateTime.now().minusDays(cvTokenValidityDays)))) {
             throw new NotFoundException("CV sharing link has expired");
         }
 
