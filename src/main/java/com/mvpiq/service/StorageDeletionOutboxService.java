@@ -14,7 +14,7 @@ import java.util.UUID;
 public class StorageDeletionOutboxService {
     @Inject EntityManager entityManager;
 
-    public record Task(UUID id, String bucket, String objectPath, int attemptCount, int maxAttempts) {}
+    public record Task(UUID id, UUID erasureRequestId, String bucket, String objectPath, int attemptCount, int maxAttempts) {}
 
     @Transactional
     public void enqueueMediaDeletion(UUID ownerId, UUID mediaId, String bucket, String objectPath) {
@@ -69,7 +69,7 @@ public class StorageDeletionOutboxService {
                 .setParameter("bucket", bucket)
                 .setParameter("path", objectPath);
         if (erasureRequestId != null) query.setParameter("requestId", erasureRequestId);
-        query.executeUpdate();executeUpdate();
+        query.executeUpdate();
     }
 
     /**
@@ -90,23 +90,47 @@ public class StorageDeletionOutboxService {
                 "WITH due AS (" +
                 " SELECT id FROM storage_deletion_outbox " +
                 " WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
+                " AND (erasure_request_id IS NULL OR NOT EXISTS (" +
+                " SELECT 1 FROM data_erasure_requests r WHERE r.id = storage_deletion_outbox.erasure_request_id " +
+                " AND (r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h " +
+                " WHERE h.user_id = r.user_id AND (h.expires_at IS NULL OR h.expires_at > now()))))) " +
                 " ORDER BY next_attempt_at, created_at LIMIT :batch_limit " +
                 " FOR UPDATE SKIP LOCKED" +
                 ") " +
                 "UPDATE storage_deletion_outbox o " +
                 "SET status = 'PROCESSING', locked_at = now(), attempt_count = o.attempt_count + 1, updated_at = now() " +
                 "FROM due WHERE o.id = due.id " +
-                "RETURNING o.id, o.bucket, o.object_path, o.attempt_count, o.max_attempts")
+                "RETURNING o.id, o.erasure_request_id, o.bucket, o.object_path, o.attempt_count, o.max_attempts")
                 .setParameter("batch_limit", Math.max(1, Math.min(limit, 100)))
                 .getResultList();
 
         List<Task> tasks = new ArrayList<>();
         for (Object raw : rows) {
             Object[] row = (Object[]) raw;
-            tasks.add(new Task((UUID) row[0], (String) row[1], (String) row[2],
-                    ((Number) row[3]).intValue(), ((Number) row[4]).intValue()));
+            tasks.add(new Task((UUID) row[0], (UUID) row[1], (String) row[2], (String) row[3],
+                    ((Number) row[4]).intValue(), ((Number) row[5]).intValue()));
         }
         return tasks;
+    }
+
+    @Transactional
+    public boolean isErasureOnHold(UUID erasureRequestId) {
+        if (erasureRequestId == null) return false;
+        Number count = (Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM data_erasure_requests r WHERE r.id = :id AND (" +
+                "r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h " +
+                "WHERE h.user_id = r.user_id AND (h.expires_at IS NULL OR h.expires_at > now())))")
+                .setParameter("id", erasureRequestId).getSingleResult();
+        return count != null && count.longValue() > 0;
+    }
+
+    @Transactional
+    public void pauseForLegalHold(UUID taskId) {
+        entityManager.createNativeQuery(
+                "UPDATE storage_deletion_outbox SET status = 'RETRY', locked_at = NULL, " +
+                "next_attempt_at = now() + interval '1 hour', last_error_code = 'LEGAL_HOLD_ACTIVE', updated_at = now() " +
+                "WHERE id = :id AND status = 'PROCESSING'")
+                .setParameter("id", taskId).executeUpdate();
     }
 
     @Transactional
