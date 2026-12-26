@@ -57,6 +57,12 @@ public class StorageDeletionOutboxWorker {
                             + (matcher.group(2) == null ? "" : "_" + matcher.group(2));
                 }
             }
+            if (message != null && message.matches("Storage object cleanup was not confirmed: HTTP [0-9]{3}")) {
+                return "OBJECT_STILL_PRESENT";
+            }
+            if (message != null && message.matches("Storage bucket existence could not be confirmed: HTTP [0-9]{3}")) {
+                return "BUCKET_VERIFY_FAILED";
+            }
             String type = current.getClass().getSimpleName();
             if ("HttpTimeoutException".equals(type)) return "HTTP_TIMEOUT";
             if ("ConnectException".equals(type)) return "CONNECT_ERROR";
