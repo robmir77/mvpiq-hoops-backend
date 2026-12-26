@@ -41,10 +41,10 @@ public class AccountErasureProcessor {
                 "(id, idempotency_key, erasure_request_id, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
                 "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
                 "SELECT gen_random_uuid(), 'ERASURE:' || :requestId::text || ':MEDIA:' || m.id::text, " +
-                ":requestId, :userId, 'ACCOUNT_ERASURE', m.id, 'SUPABASE', COALESCE(m.storage_bucket, 'private-videos'), " +
+                ":requestId, :userId, 'ACCOUNT_ERASURE', m.id, 'SUPABASE', COALESCE(m.storage_bucket, 'videos'), " +
                 "m.storage_path, 'PENDING', 0, 12, now(), now(), now() " +
                 "FROM media_assets m WHERE m.owner_id = :userId AND upper(COALESCE(m.storage_provider, '')) = 'SUPABASE' " +
-                "AND m.storage_path IS NOT NULL AND length(trim(m.storage_path)) > 0 " +
+                "AND m.storage_path IS NOT NULL AND length(trim(m.storage_path)) > 0 AND m.storage_path !~* '^https?://' " +
                 "ON CONFLICT (idempotency_key) DO NOTHING")
                 .setParameter("requestId", requestId)
                 .setParameter("userId", userId)
@@ -146,8 +146,7 @@ public class AccountErasureProcessor {
                 "(SELECT COUNT(*) FROM team_match_callups WHERE created_by = :userId OR published_by = :userId) + " +
                 "(SELECT COUNT(*) FROM team_match_callup_audits WHERE actor_id = :userId) + " +
                 "(SELECT COUNT(*) FROM team_match_report_events WHERE actor_id = :userId) + " +
-                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId) + " +
-                "(SELECT COUNT(*) FROM messages WHERE sender_id IS NULL AND 1 = 0)", userId) + messagesToReview + organizationsToReview;
+                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId)", userId) + messagesToReview + organizationsToReview;
 
         String reviewReason = null;
         if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_PROVIDER";
