@@ -74,6 +74,28 @@ class AiTrainingResourceTest {
         verifyNoInteractions(service);
     }
 
+
+    @Test
+    void rejectsOutOfRangePlayerTrainingParameters() {
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        AiTrainingService service = mock(AiTrainingService.class);
+        AiTrainingResource resource = new AiTrainingResource();
+        resource.securityService = security;
+        resource.aiTrainingService = service;
+        when(security.getCurrentUserId()).thenReturn(UUID.randomUUID());
+
+        TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
+                .goal("Improve shooting")
+                .skillLevel("INTERMEDIATE")
+                .sessionsPerWeek(8)
+                .sessionDurationMinutes(60)
+                .weeks(4)
+                .build();
+
+        assertThrows(BadRequestException.class, () -> resource.generateTrainingProgram(request));
+        verifyNoInteractions(service);
+    }
+
     @Test
     void rejectsNullGenerationRequest() {
         RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
