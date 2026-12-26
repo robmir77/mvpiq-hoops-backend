@@ -5,6 +5,8 @@ import com.mvpiq.model.*;
 import com.mvpiq.repositories.*;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.NoResultException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
@@ -20,6 +22,7 @@ import java.util.*;
 @Transactional
 public class PlayerCvService {
 
+    @Inject EntityManager entityManager;
     @Inject PlayerRepository playerRepository;
     @Inject PlayerCvRepository cvRepository;
     @Inject PlayerCvTeamRepository teamRepository;
@@ -111,7 +114,7 @@ public class PlayerCvService {
 
     // ─── ENABLE SHARE ─────────────────────────────────────────
     public CvSharingDTO enableSharing(UUID playerId) {
-        PlayerCv cv = findOrCreateCv(playerId);
+        PlayerCv cv = findOrCreateCvForShareChange(playerId);
         // Each activation creates a new capability token; previously shared URLs stay invalid.
         cv.setShareToken(UUID.randomUUID());
         cv.setShareEnabled(true);
@@ -121,7 +124,7 @@ public class PlayerCvService {
 
     // ─── DISABLE SHARE ────────────────────────────────────────
     public CvSharingDTO disableSharing(UUID playerId) {
-        PlayerCv cv = findOrCreateCv(playerId);
+        PlayerCv cv = findOrCreateCvForShareChange(playerId);
         cv.setShareEnabled(false);
         // Rotate on revocation as well, invalidating every previously distributed URL.
         cv.setShareToken(UUID.randomUUID());
@@ -236,6 +239,30 @@ public class PlayerCvService {
     }
 
     // ─── HELPER PRIVATI ───────────────────────────────────────
+
+    private PlayerCv findOrCreateCvForShareChange(UUID playerId) {
+        if (playerId == null) throw new BadRequestException("Player is required");
+        // Account erasure locks users before disabling the CV share capability.
+        // Taking the same lock prevents a concurrent enable operation from
+        // restoring a public token after erasure has revoked it.
+        try {
+            entityManager.createNativeQuery(
+                    "SELECT id FROM users WHERE id = :playerId AND status = 'ACTIVE' AND deleted_at IS NULL FOR UPDATE")
+                    .setParameter("playerId", playerId).getSingleResult();
+        } catch (NoResultException missingOrInactive) {
+            throw new NotFoundException("Active player not found");
+        }
+        Player player = requirePlayer(playerId);
+        if (!"ACTIVE".equalsIgnoreCase(player.getStatus()) || player.getDeletedAt() != null) {
+            throw new NotFoundException("Active player not found");
+        }
+        return cvRepository.findByPlayerIdNativeQuery(playerId).orElseGet(() -> {
+            PlayerCv newCv = new PlayerCv();
+            newCv.setPlayer(player);
+            cvRepository.persist(newCv);
+            return newCv;
+        });
+    }
 
     private PlayerCv findOrCreateCv(UUID playerId) {
         return cvRepository.findByPlayerIdNativeQuery(playerId).orElseGet(() -> {
