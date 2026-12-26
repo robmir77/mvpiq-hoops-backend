@@ -11,7 +11,9 @@ ALTER TABLE data_erasure_requests
     ADD COLUMN IF NOT EXISTS review_notes VARCHAR(500);
 
 ALTER TABLE team_matches
-    ADD COLUMN IF NOT EXISTS season_end_at TIMESTAMPTZ;
+    ADD COLUMN IF NOT EXISTS season_end_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS season_end_set_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS season_end_set_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_team_matches_season_end
     ON team_matches (season_end_at)
     WHERE season_end_at IS NOT NULL;

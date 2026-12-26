@@ -27,8 +27,10 @@ public class MatchSeasonRetentionService {
         if (admins == 0) throw new ForbiddenException("An active administrator is required.");
 
         int updated = entityManager.createNativeQuery(
-                "UPDATE team_matches SET season_end_at = :seasonEndAt, updated_at = now() WHERE id = :matchId")
+                "UPDATE team_matches SET season_end_at = :seasonEndAt, season_end_set_by = :adminId, " +
+                "season_end_set_at = now(), updated_at = now() WHERE id = :matchId")
                 .setParameter("seasonEndAt", seasonEndAt)
+                .setParameter("adminId", adminId)
                 .setParameter("matchId", matchId).executeUpdate();
         if (updated == 0) throw new NotFoundException("Match not found.");
     }
