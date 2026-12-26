@@ -20,7 +20,7 @@ public class AiPromptBuilderService {
     
     public String buildPrompt(TrainingGenerationRequestDTO request, Player athlete, AthleteGoal goal) {
         // Recupera catalogo esercizi disponibili
-        List<String> availableExercises = exerciseRepository.findAll()
+        List<String> availableExercises = exerciseRepository.findPublicExercises()
                 .stream()
                 .map(exercise -> exercise.getTitle() + " (ID: " + exercise.getId() + ")")
                 .toList();
