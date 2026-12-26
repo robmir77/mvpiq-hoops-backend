@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS storage_reconciliation_findings (
     CONSTRAINT ck_storage_reconciliation_status
         CHECK (status IN ('REVIEW_REQUIRED','RESOLVED')),
     CONSTRAINT ck_storage_reconciliation_path
-        CHECK (length(trim(object_path)) > 0 AND object_path !~* '^https?://' AND object_path !~ '(^/|//|(^|/)\.\.?(/|$)|/$)' AND bucket ~ '^[A-Za-z0-9._-]{1,100}
+        CHECK (length(trim(object_path)) > 0
+               AND object_path !~* '^https?://'
+               AND object_path !~ '(^/|//|(^|/)\.\.?(/|$)|/$)'
+               AND bucket ~ '^[A-Za-z0-9._-]{1,100}$')
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_storage_reconciliation_finding
     ON storage_reconciliation_findings (bucket, object_path, finding_type);
