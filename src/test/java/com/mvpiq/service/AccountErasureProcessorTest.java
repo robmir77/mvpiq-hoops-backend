@@ -55,6 +55,30 @@ class AccountErasureProcessorTest {
         order.verify(entityManager).createNativeQuery(contains("UPDATE data_erasure_requests SET status = 'REVIEW_REQUIRED'"));
     }
 
+    @Test
+    void reconciliationCannotCompleteAnAccountErasureWithAnActiveHold() {
+        Query holdReview = mock(Query.class);
+        Query holdRelease = mock(Query.class);
+        Query deadLetterReview = mock(Query.class);
+        Query completion = mock(Query.class);
+
+        when(entityManager.createNativeQuery(contains("WHERE r.status = 'PROCESSING' AND r.inventory_completed_at IS NOT NULL " +
+                "AND (r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h"))).thenReturn(holdReview);
+        when(entityManager.createNativeQuery(contains("WHERE r.status = 'REVIEW_REQUIRED' AND r.review_reason_code = 'LEGAL_HOLD_ACTIVE'")))
+                .thenReturn(holdRelease);
+        when(entityManager.createNativeQuery(contains("review_reason_code = 'STORAGE_DELETION_DEAD_LETTER'")))
+                .thenReturn(deadLetterReview);
+        when(entityManager.createNativeQuery(contains("WHERE r.status = 'PROCESSING' AND r.inventory_completed_at IS NOT NULL " +
+                "AND NOT (r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h"))).thenReturn(completion);
+
+        assertDoesNotThrow(() -> processor.reconcile());
+
+        org.mockito.Mockito.verify(holdReview).executeUpdate();
+        org.mockito.Mockito.verify(holdRelease).executeUpdate();
+        org.mockito.Mockito.verify(deadLetterReview).executeUpdate();
+        org.mockito.Mockito.verify(completion).executeUpdate();
+    }
+
     private Query query(String parameter, Object value, Object result) {
         Query query = mock(Query.class);
         when(query.setParameter(eq(parameter), any())).thenReturn(query);
