@@ -57,7 +57,12 @@ public class AccountErasureService {
         Object[] request = (Object[]) entityManager.createNativeQuery(
                 "SELECT status, legal_hold, manual_review_required FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                 .setParameter("id", requestId).getSingleResult();
-        if (!"REVIEW_REQUIRED".equals(request[0]) || Boolean.TRUE.equals(request[1])) {
+        long activeHolds = ((Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = " +
+                "(SELECT user_id FROM data_erasure_requests WHERE id = :id) " +
+                "AND (expires_at IS NULL OR expires_at > now())")
+                .setParameter("id", requestId).getSingleResult()).longValue();
+        if (!"REVIEW_REQUIRED".equals(request[0]) || Boolean.TRUE.equals(request[1]) || activeHolds > 0) {
             throw new jakarta.ws.rs.WebApplicationException("Request is not eligible for Storage retry.", 409);
         }
         int reset = entityManager.createNativeQuery(
