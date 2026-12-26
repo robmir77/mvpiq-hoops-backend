@@ -122,6 +122,132 @@ class PlayerCvServiceTest {
     }
 
     @Test
+    void publicCvNeverExposesPrivateSupabaseMediaHighlights() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        Player player = new Player();
+        player.setId(playerId);
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
+                .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
+        MediaAsset privateMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
+                .storageProvider("SUPABASE").storageBucket("private-videos")
+                .storagePath(playerId + "/private.mp4").storageUrl("https://storage.example/private.mp4")
+                .visibility("PRIVATE").build();
+        PlayerCvHighlight highlight = PlayerCvHighlight.builder().id(UUID.randomUUID())
+                .cv(cv).media(privateMedia).title("Private training").build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        SupabaseStorageService storage = mock(SupabaseStorageService.class);
+        MediaPublicationConsentService consent = mock(MediaPublicationConsentService.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+        service.storageService = storage;
+        service.publicationConsentService = consent;
+        service.privateVideosBucket = "private-videos";
+        service.cvTokenValidityDays = 30;
+
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of(highlight));
+
+        PlayerCvDTO result = service.getPublicCv(token);
+
+        assertTrue(result.getHighlights().isEmpty());
+        verify(storage, never()).createSignedVideoUrl(anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    void publicCvReturnsOnlyConsentGrantedMediaWithShortLivedSignedUrls() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        String mediaPath = playerId + "/highlight.mp4";
+        String thumbnailPath = playerId + "/thumbnail.jpg";
+        String rawThumbnail = "https://project.supabase.co/storage/v1/object/private-videos/" + thumbnailPath;
+        Player player = new Player();
+        player.setId(playerId);
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
+                .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
+        MediaAsset publicMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
+                .storageProvider("SUPABASE").storageBucket("private-videos")
+                .storagePath(mediaPath).storageUrl("https://project.supabase.co/storage/v1/object/private-videos/" + mediaPath)
+                .thumbnailUrl(rawThumbnail).visibility("PUBLIC").build();
+        PlayerCvHighlight highlight = PlayerCvHighlight.builder().id(UUID.randomUUID())
+                .cv(cv).media(publicMedia).title("Consent granted highlight").build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        SupabaseStorageService storage = mock(SupabaseStorageService.class);
+        MediaPublicationConsentService consent = mock(MediaPublicationConsentService.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+        service.storageService = storage;
+        service.publicationConsentService = consent;
+        service.privateVideosBucket = "private-videos";
+        service.cvTokenValidityDays = 30;
+
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of(highlight));
+        when(consent.hasActiveConsent(publicMedia)).thenReturn(true);
+        when(storage.parseStorageObjectLocation(rawThumbnail)).thenReturn(Optional.of(
+                new SupabaseStorageService.StorageObjectLocation("private-videos", thumbnailPath)));
+        when(storage.createSignedVideoUrl(mediaPath, 60, "private-videos")).thenReturn("https://signed.example/video");
+        when(storage.createSignedVideoUrl(thumbnailPath, 60, "private-videos")).thenReturn("https://signed.example/thumbnail");
+
+        PlayerCvDTO result = service.getPublicCv(token);
+
+        assertEquals(1, result.getHighlights().size());
+        assertEquals("https://signed.example/video", result.getHighlights().get(0).getStorageUrl());
+        assertEquals("https://signed.example/thumbnail", result.getHighlights().get(0).getThumbnailUrl());
+        assertFalse(result.getHighlights().get(0).getStorageUrl().contains("/storage/v1/object/"));
+        verify(storage).createSignedVideoUrl(mediaPath, 60, "private-videos");
+        verify(storage).createSignedVideoUrl(thumbnailPath, 60, "private-videos");
+    }
+
+    @Test
+    void ownerCvCanReceiveSignedUrlForPrivateHighlight() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        String mediaPath = playerId + "/private.mp4";
+        Player player = new Player();
+        player.setId(playerId);
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(false).build();
+        MediaAsset privateMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
+                .storageProvider("SUPABASE").storageBucket("private-videos")
+                .storagePath(mediaPath).storageUrl("https://project.supabase.co/storage/v1/object/private-videos/" + mediaPath)
+                .visibility("PRIVATE").build();
+        PlayerCvHighlight highlight = PlayerCvHighlight.builder().id(UUID.randomUUID())
+                .cv(cv).media(privateMedia).title("Private owner highlight").build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        SupabaseStorageService storage = mock(SupabaseStorageService.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+        service.storageService = storage;
+        service.privateVideosBucket = "private-videos";
+
+        when(cvs.findByPlayerIdNativeQuery(playerId)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of(highlight));
+        when(storage.createSignedVideoUrl(mediaPath, 60, "private-videos")).thenReturn("https://signed.example/private");
+
+        PlayerCvDTO result = service.getCv(playerId, true);
+
+        assertEquals(1, result.getHighlights().size());
+        assertEquals("https://signed.example/private", result.getHighlights().get(0).getStorageUrl());
+    }
+
+    @Test
     void rejectsExpiredPublicCvShareTokens() {
         UUID token = UUID.randomUUID();
         PlayerCv expired = PlayerCv.builder()
