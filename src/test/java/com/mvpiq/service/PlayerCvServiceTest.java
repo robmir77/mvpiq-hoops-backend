@@ -13,12 +13,17 @@ import com.mvpiq.repositories.PlayerCvTeamRepository;
 import com.mvpiq.repositories.PlayerRepository;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class PlayerCvServiceTest {
@@ -95,6 +100,12 @@ class PlayerCvServiceTest {
         PlayerCvRepository cvs = mock(PlayerCvRepository.class);
         PlayerCvService service = new PlayerCvService();
         service.cvRepository = cvs;
+        PlayerRepository players = mock(PlayerRepository.class);
+        Player player = activePlayer(playerId);
+        when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
+        service.playerRepository = players;
+        configureShareChangeLock(service, playerId);
+
         when(cvs.findByPlayerIdNativeQuery(playerId)).thenReturn(Optional.of(cv));
 
         var sharing = service.enableSharing(playerId);
@@ -112,6 +123,12 @@ class PlayerCvServiceTest {
         PlayerCvRepository cvs = mock(PlayerCvRepository.class);
         PlayerCvService service = new PlayerCvService();
         service.cvRepository = cvs;
+        PlayerRepository players = mock(PlayerRepository.class);
+        Player player = activePlayer(playerId);
+        when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
+        service.playerRepository = players;
+        configureShareChangeLock(service, playerId);
+
         when(cvs.findByPlayerIdNativeQuery(playerId)).thenReturn(Optional.of(cv));
 
         var sharing = service.disableSharing(playerId);
@@ -119,6 +136,29 @@ class PlayerCvServiceTest {
         assertFalse(sharing.isShareEnabled());
         assertNotEquals(previousToken.toString(), sharing.getShareToken());
         assertNull(sharing.getPublicUrl());
+    }
+
+    @Test
+    void shareCannotBeReenabledAfterAccountSuspensionOrErasure() {
+        UUID playerId = UUID.randomUUID();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerRepository players = mock(PlayerRepository.class);
+        EntityManager em = mock(EntityManager.class);
+        Query lock = mock(Query.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.playerRepository = players;
+        service.entityManager = em;
+        when(em.createNativeQuery(contains("SELECT id FROM users WHERE id = :playerId AND status = 'ACTIVE' AND deleted_at IS NULL FOR UPDATE")))
+                .thenReturn(lock);
+        when(lock.setParameter(eq("playerId"), any())).thenReturn(lock);
+        when(lock.getSingleResult()).thenThrow(new jakarta.persistence.NoResultException());
+
+        assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.enableSharing(playerId));
+
+        verify(cvs, never()).findByPlayerIdNativeQuery(playerId);
+        verify(cvs, never()).persist(any(PlayerCv.class));
+        verifyNoInteractions(players);
     }
 
     @Test
@@ -326,6 +366,23 @@ class PlayerCvServiceTest {
         when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(expired));
 
         assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.getPublicCv(token));
+    }
+
+    private static Player activePlayer(UUID playerId) {
+        Player player = new Player();
+        player.setId(playerId);
+        player.setStatus("ACTIVE");
+        return player;
+    }
+
+    private static void configureShareChangeLock(PlayerCvService service, UUID playerId) {
+        EntityManager em = mock(EntityManager.class);
+        Query lock = mock(Query.class);
+        when(em.createNativeQuery(contains("SELECT id FROM users WHERE id = :playerId AND status = 'ACTIVE' AND deleted_at IS NULL FOR UPDATE")))
+                .thenReturn(lock);
+        when(lock.setParameter(eq("playerId"), any())).thenReturn(lock);
+        when(lock.getSingleResult()).thenReturn(playerId);
+        service.entityManager = em;
     }
 
 }
