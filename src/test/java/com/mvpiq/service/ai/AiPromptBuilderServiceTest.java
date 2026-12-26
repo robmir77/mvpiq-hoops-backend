@@ -31,6 +31,7 @@ class AiPromptBuilderServiceTest {
         service.exerciseRepository = exercises;
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .goal("Migliorare il tiro")
+                .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(3)
                 .sessionDurationMinutes(60)
@@ -48,6 +49,8 @@ class AiPromptBuilderServiceTest {
 
         String prompt = service.buildPrompt(request, player, null);
 
+        assertTrue(prompt.contains("Primary skill focus: SHOOTING"));
+        assertTrue(prompt.contains("directly train this skill"));
         assertTrue(prompt.contains("Tiro piazzato"));
         assertTrue(prompt.contains(publicExercise.getId().toString()));
         assertTrue(prompt.contains("Category: SHOOTING"));

@@ -62,6 +62,9 @@ public class AiPromptBuilderService {
         prompt.append("\nGoal:\n");
         prompt.append("- ").append(request.getGoal() != null ? request.getGoal() : "Improve overall basketball skills").append("\n");
         
+        prompt.append("- Primary skill focus: ").append(request.getSkillFocus() != null ? request.getSkillFocus() : "GENERAL").append("\n");
+        prompt.append("- Prioritize exercises whose category, title, tags and instructions directly train this skill; do not fill sessions with unrelated exercises.\n");
+
         // Availability
         prompt.append("\nAvailability:\n");
         prompt.append("- Sessions per week: ").append(request.getSessionsPerWeek() != null ? request.getSessionsPerWeek() : 3).append("\n");

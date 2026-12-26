@@ -31,6 +31,7 @@ class AiTrainingResourceTest {
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .athleteId(forged)
                 .goal("Improve shooting")
+                .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(3)
                 .sessionDurationMinutes(60)
@@ -86,6 +87,7 @@ class AiTrainingResourceTest {
 
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .goal("Improve shooting")
+                .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(8)
                 .sessionDurationMinutes(60)

@@ -15,6 +15,7 @@ public class TrainingGenerationRequestDTO {
     
     private UUID athleteId;
     private String goal;
+    private String skillFocus;
     private String position;
     private String skillLevel;
     private Integer sessionsPerWeek;
