@@ -57,13 +57,17 @@ public class DataRetentionHoldService {
         // completed, a new hold cannot be applied retroactively to bytes already
         // being removed. Outbox claims take the same users-row lock first.
         long destructiveStorageWork = ((Number) entityManager.createNativeQuery(
-                "SELECT COUNT(*) FROM storage_deletion_outbox o " +
+                "(SELECT COUNT(*) FROM storage_deletion_outbox o " +
                 "JOIN data_erasure_requests r ON r.id = o.erasure_request_id " +
-                "WHERE r.user_id = :userId AND o.status IN ('PROCESSING','COMPLETED')")
+                "WHERE r.user_id = :userId AND o.status IN ('PROCESSING','COMPLETED')) + " +
+                "(SELECT COUNT(*) FROM storage_deletion_outbox o " +
+                "JOIN team_match_reports mr ON o.idempotency_key = 'MATCH_REPORT:' || CAST(mr.id AS text) " +
+                "WHERE (mr.created_by = :userId OR mr.submitted_by = :userId OR mr.confirmed_by = :userId) " +
+                "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER','COMPLETED'))")
                 .setParameter("userId", userId).getSingleResult()).longValue();
         if (destructiveStorageWork > 0) {
             throw new jakarta.ws.rs.WebApplicationException(
-                    "A retention hold cannot be added after account-erasure Storage deletion has started.", 409);
+                    "A retention hold cannot be added after retention-driven Storage deletion has started.", 409);
         }
 
         String insertSql = expiresAt == null
