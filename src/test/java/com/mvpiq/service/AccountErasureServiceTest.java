@@ -119,6 +119,9 @@ class AccountErasureServiceTest {
         assertEquals(7L, result.get(0).retainedSharedRecords());
         assertEquals(4L, result.get(0).authoredMessages());
         assertEquals(1L, result.get(0).createdOrganizations());
+        verify(entityManager).createNativeQuery(contains("FROM consent_records"));
+        verify(entityManager).createNativeQuery(contains("FROM data_retention_holds"));
+        verify(entityManager).createNativeQuery(contains("FROM admin_audit_log"));
     }
 
     private Query query(String parameterName, Object parameterValue, Object result, String sqlMarker) {
