@@ -57,11 +57,12 @@ public class AccountErasureService {
         Object[] request = (Object[]) entityManager.createNativeQuery(
                 "SELECT status, legal_hold, manual_review_required, user_id FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                 .setParameter("id", requestId).getSingleResult();
+        UUID targetUserId = (UUID) request[3];
+        lockErasureTargetUser(targetUserId);
         long activeHolds = ((Number) entityManager.createNativeQuery(
-                "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = " +
-                "(SELECT user_id FROM data_erasure_requests WHERE id = :id) " +
+                "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
                 "AND (expires_at IS NULL OR expires_at > now())")
-                .setParameter("id", requestId).getSingleResult()).longValue();
+                .setParameter("userId", targetUserId).getSingleResult()).longValue();
         if (!"REVIEW_REQUIRED".equals(request[0]) || Boolean.TRUE.equals(request[1]) || activeHolds > 0) {
             throw new jakarta.ws.rs.WebApplicationException("Request is not eligible for Storage retry.", 409);
         }
@@ -97,6 +98,7 @@ public class AccountErasureService {
                 "SELECT status, legal_hold, review_reason_code, manual_review_required, user_id " +
                 "FROM data_erasure_requests WHERE id = :id FOR UPDATE")
                 .setParameter("id", requestId).getSingleResult();
+        lockErasureTargetUser((UUID) request[4]);
         long activeHolds = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
                 "AND (expires_at IS NULL OR expires_at > now())")
@@ -137,6 +139,7 @@ public class AccountErasureService {
             throw new jakarta.ws.rs.WebApplicationException("Erasure request is not awaiting manual data review.", 409);
         }
         UUID targetUserId = (UUID) request[2];
+        lockErasureTargetUser(targetUserId);
         long activeHolds = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId " +
                 "AND (expires_at IS NULL OR expires_at > now())")
@@ -193,6 +196,18 @@ public class AccountErasureService {
                 .setParameter("id", requestId).executeUpdate();
         recordAdminAction(adminUserId, targetUserId, "ACCOUNT_ERASURE_MANUAL_REVIEW_COMPLETED",
                 "REVIEW_REQUIRED", "COMPLETED", reviewNotes);
+    }
+
+    private void lockErasureTargetUser(UUID targetUserId) {
+        if (targetUserId == null) {
+            throw new jakarta.ws.rs.WebApplicationException("Erasure target is no longer available.", 409);
+        }
+        try {
+            entityManager.createNativeQuery("SELECT id FROM users WHERE id = :id FOR UPDATE")
+                    .setParameter("id", targetUserId).getSingleResult();
+        } catch (NoResultException missing) {
+            throw new jakarta.ws.rs.WebApplicationException("Erasure target is no longer available.", 409);
+        }
     }
 
     private void recordAdminAction(UUID adminUserId, UUID targetUserId, String actionCode,
