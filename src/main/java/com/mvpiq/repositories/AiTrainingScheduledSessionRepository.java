@@ -28,6 +28,11 @@ public class AiTrainingScheduledSessionRepository implements PanacheRepositoryBa
                 athleteId, from, to);
     }
 
+    public List<AiTrainingScheduledSession> findRecentCompletedForAthlete(UUID athleteId, int limit) {
+        return find("athlete.id = ?1 AND status = 'COMPLETED' ORDER BY completedAt DESC", athleteId)
+                .page(0, Math.max(1, Math.min(limit, 20))).list();
+    }
+
     public Optional<AiTrainingScheduledSession> findOwned(UUID sessionId, UUID athleteId) {
         return find("id = ?1 AND athlete.id = ?2", sessionId, athleteId).firstResultOptional();
     }
