@@ -24,8 +24,8 @@ public class AccountErasureService {
     @Transactional
     public void completeManualReview(UUID requestId, UUID adminUserId, String reviewNotes) {
         if (requestId == null || adminUserId == null || reviewNotes == null
-                || reviewNotes.isBlank() || reviewNotes.trim().length() > 500) {
-            throw new jakarta.ws.rs.BadRequestException("A request ID and concise review reason are required.");
+                || !reviewNotes.matches("^[A-Z0-9_]{3,80}$")) {
+            throw new jakarta.ws.rs.BadRequestException("A request ID and non-personal review code are required.");
         }
         long admins = ((Number) entityManager.createNativeQuery(
                 "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id " +
@@ -56,7 +56,7 @@ public class AccountErasureService {
                 "reviewed_by_user_id = :adminId, reviewed_at = now(), review_notes = :notes, " +
                 "review_reason_code = NULL, updated_at = now() WHERE id = :id")
                 .setParameter("adminId", adminUserId)
-                .setParameter("notes", reviewNotes.trim())
+                .setParameter("notes", reviewNotes)
                 .setParameter("id", requestId).executeUpdate();
     }
 
