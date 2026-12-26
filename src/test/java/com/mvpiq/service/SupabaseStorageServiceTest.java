@@ -59,6 +59,44 @@ class SupabaseStorageServiceTest {
                 () -> service.createSignedVideoUrl("/private/video.mp4", 60, "private-videos"));
     }
 
+    @Test
+    void legacyPublicSignedAndAuthenticatedUrlsResolveToExactObjectCoordinates() {
+        SupabaseStorageService service = new SupabaseStorageService();
+        service.supabaseUrl = "https://project-ref.supabase.co";
+
+        assertEquals(
+                Optional.of(new SupabaseStorageService.StorageObjectLocation("videos", "players/42/highlight.mp4")),
+                service.parseStorageObjectLocation(
+                        "https://project-ref.supabase.co/storage/v1/object/public/videos/players/42/highlight.mp4"));
+        assertEquals(
+                Optional.of(new SupabaseStorageService.StorageObjectLocation("match-reports", "season 1/report.pdf")),
+                service.parseStorageObjectLocation(
+                        "https://project-ref.supabase.co/storage/v1/object/sign/match-reports/season%201/report.pdf?token=redacted"));
+        assertEquals(
+                Optional.of(new SupabaseStorageService.StorageObjectLocation("private-videos", "folder/clip.mov")),
+                service.parseStorageObjectLocation(
+                        "/storage/v1/object/authenticated/private-videos/folder/clip.mov"));
+    }
+
+    @Test
+    void legacyStorageUrlResolverRejectsForeignHostsAndUnsafeObjectPaths() {
+        SupabaseStorageService service = new SupabaseStorageService();
+        service.supabaseUrl = "https://project-ref.supabase.co";
+
+        assertEquals(Optional.empty(), service.parseStorageObjectLocation(
+                "https://cdn.example.net/storage/v1/object/public/videos/clip.mp4"));
+        assertEquals(Optional.empty(), service.parseStorageObjectLocation(
+                "https://other-project.supabase.co/storage/v1/object/public/videos/clip.mp4"));
+        assertEquals(Optional.empty(), service.parseStorageObjectLocation(
+                "https://project-ref.supabase.co:444/storage/v1/object/public/videos/clip.mp4"));
+        assertEquals(Optional.empty(), service.parseStorageObjectLocation(
+                "https://project-ref.supabase.co/storage/v1/object/public/videos/folder/../clip.mp4"));
+        assertEquals(Optional.empty(), service.parseStorageObjectLocation(
+                "https://project-ref.supabase.co/storage/v1/object/public/videos/%2e%2e/clip.mp4"));
+        assertEquals(Optional.empty(), service.parseStorageObjectLocation(
+                "https://project-ref.supabase.co/storage/v1/object/public/invalid bucket/clip.mp4"));
+    }
+
     private void assertRequestHeaders(String key, String expectedAuthorization) {
         SupabaseStorageService service = new SupabaseStorageService();
         service.secretKey = Optional.of(key);
