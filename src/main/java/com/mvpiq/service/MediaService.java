@@ -160,6 +160,16 @@ public class MediaService {
                     mediaId,
                     media.getStorageBucket() != null ? media.getStorageBucket() : "videos",
                     media.getStoragePath());
+        } else if (media.getStorageUrl() != null && !media.getStorageUrl().isBlank()) {
+            var originalLocation = storageService.parseStorageObjectLocation(media.getStorageUrl());
+            if (originalLocation.isPresent()) {
+                storageDeletionOutboxService.enqueueMediaDeletion(
+                        userId, mediaId, originalLocation.get().bucket(), originalLocation.get().objectPath());
+            } else if (!media.getStorageUrl().matches("(?i)^https?://.*")) {
+                throw new BadRequestException("Unmapped media storage must be resolved before deletion.");
+            } else if (media.getStorageUrl().toLowerCase().contains("/storage/v1/object/")) {
+                throw new BadRequestException("Unmapped Supabase object URL must be resolved before deletion.");
+            }
         }
         if (media.getThumbnailUrl() != null && !media.getThumbnailUrl().isBlank()) {
             var thumbnailLocation = storageService.parseStorageObjectLocation(media.getThumbnailUrl());
