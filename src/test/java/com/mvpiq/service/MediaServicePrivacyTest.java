@@ -178,6 +178,19 @@ class MediaServicePrivacyTest {
         verifyNoInteractions(storageService);
     }
 
+    @Test
+    void missingMediaRowLockReturnsNotFoundWithoutLoadingOrDeletingAnything() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        when(nativeQuery.getSingleResult()).thenThrow(new jakarta.persistence.NoResultException());
+
+        assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.deleteMedia(ownerId, mediaId));
+
+        verify(mediaRepository, never()).findById(mediaId);
+        verify(mediaRepository, never()).delete(any(MediaAsset.class));
+        verifyNoInteractions(consentService, outboxService);
+    }
+
     private static MediaAsset asset(UUID id, UUID ownerId, String bucket, String visibility) {
         return MediaAsset.builder().id(id).ownerId(ownerId).title("Video")
                 .mediaType("user_upload").storageProvider("SUPABASE").storageBucket(bucket)
