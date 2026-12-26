@@ -14,7 +14,17 @@ CREATE TABLE IF NOT EXISTS storage_reconciliation_findings (
     CONSTRAINT ck_storage_reconciliation_status
         CHECK (status IN ('REVIEW_REQUIRED','RESOLVED')),
     CONSTRAINT ck_storage_reconciliation_path
-        CHECK (length(trim(object_path)) > 0 AND object_path !~* '^https?://')
+        CHECK (length(trim(object_path)) > 0 AND object_path !~* '^https?://' AND object_path !~ '(^/|//|(^|/)\.\.?(/|$)|/$)' AND bucket ~ '^[A-Za-z0-9._-]{1,100}
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_storage_reconciliation_finding
+    ON storage_reconciliation_findings (bucket, object_path, finding_type);
+CREATE INDEX IF NOT EXISTS idx_storage_reconciliation_open
+    ON storage_reconciliation_findings (status, last_seen_at)
+    WHERE status = 'REVIEW_REQUIRED';
+
+COMMENT ON TABLE storage_reconciliation_findings IS
+    'Read-only Storage inventory discrepancies. Findings require review; reconciliation never deletes objects automatically.';
+)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_storage_reconciliation_finding
     ON storage_reconciliation_findings (bucket, object_path, finding_type);
