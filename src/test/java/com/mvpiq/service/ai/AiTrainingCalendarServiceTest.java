@@ -125,6 +125,30 @@ class AiTrainingCalendarServiceTest {
                 updated.getScheduledAt().getOffset());
     }
 
+
+    @Test
+    void persistsOnlyExerciseIdsBelongingToTheActiveSession() {
+        UUID athleteId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(User.builder().id(athleteId).build())
+                .status("IN_PROGRESS")
+                .exercises(List.of(TrainingProgramDTO.TrainingExerciseDTO.builder()
+                        .exerciseId("ex-1").name("Tiro").durationMinutes(20).build()))
+                .build();
+        AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
+        when(repository.findOwned(sessionId, athleteId)).thenReturn(java.util.Optional.of(session));
+        AiTrainingCalendarService service = new AiTrainingCalendarService();
+        service.sessions = repository;
+        service.objectMapper = new ObjectMapper();
+
+        AiTrainingScheduledSession updated = service.updateProgress(athleteId, sessionId, List.of("ex-1"));
+
+        assertEquals(List.of("ex-1"), updated.getCompletedExerciseIds());
+        org.junit.jupiter.api.Assertions.assertThrows(jakarta.ws.rs.BadRequestException.class,
+                () -> service.updateProgress(athleteId, sessionId, List.of("unknown-exercise")));
+    }
+
     @Test
     void completesAnInProgressSessionWithValidatedFeedback() {
         UUID athleteId = UUID.randomUUID();
