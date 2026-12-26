@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS storage_deletion_outbox (
     CONSTRAINT ck_storage_deletion_object_path CHECK (
         length(trim(object_path)) > 0
         AND object_path !~* '^https?://'
-        AND object_path !~ '(^/|(^|/)\\.\\.?(/|$))'
+        AND object_path !~ '(^/|(^|/)\.\.?(/|$))'
     )
 );
 
