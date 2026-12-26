@@ -17,7 +17,7 @@ public class FirebaseStartupService {
     @Inject
     FirebaseService firebaseService;
 
-    @ConfigProperty(name = "firebase.service-account-json", defaultValue = "")
+    @ConfigProperty(name = "firebase.service-account-json", defaultValue = "__DISABLED__")
     String serviceAccountJson;
 
     @ConfigProperty(name = "firebase.config.path", defaultValue = "firebase-service-account.json")
@@ -27,7 +27,7 @@ public class FirebaseStartupService {
     void initialize() {
         try {
             String credentials = serviceAccountJson;
-            if (credentials == null || credentials.isBlank()) {
+            if (credentials == null || credentials.isBlank() || "__DISABLED__".equals(credentials)) {
                 Path path = Path.of(configPath);
                 if (Files.isRegularFile(path)) {
                     credentials = Files.readString(path);
