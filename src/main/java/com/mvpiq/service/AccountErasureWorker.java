@@ -30,12 +30,21 @@ public class AccountErasureWorker {
 
     @Transactional
     List<UUID> claimDueRequests(int limit) {
+        entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests SET status = CASE WHEN attempt_count >= 12 " +
+                "THEN 'REVIEW_REQUIRED' ELSE 'RETRY' END, " +
+                "review_reason_code = CASE WHEN attempt_count >= 12 THEN 'ERASURE_WORKER_MAX_ATTEMPTS' ELSE NULL END, " +
+                "started_at = NULL, next_attempt_at = now() + interval '5 minutes', updated_at = now() " +
+                "WHERE status = 'PROCESSING' AND inventory_completed_at IS NULL " +
+                "AND started_at < now() - interval '10 minutes'")
+                .executeUpdate();
+
         List<?> ids = entityManager.createNativeQuery(
                 "WITH due AS (SELECT id FROM data_erasure_requests " +
                 "WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
                 "ORDER BY next_attempt_at, requested_at LIMIT :batch FOR UPDATE SKIP LOCKED) " +
                 "UPDATE data_erasure_requests r SET status = 'PROCESSING', attempt_count = attempt_count + 1, " +
-                "started_at = COALESCE(started_at, now()), updated_at = now() FROM due WHERE r.id = due.id " +
+                "started_at = now(), updated_at = now() FROM due WHERE r.id = due.id " +
                 "RETURNING r.id")
                 .setParameter("batch", Math.max(1, Math.min(limit, 20))).getResultList();
         return ids.stream().map(id -> (UUID) id).toList();
