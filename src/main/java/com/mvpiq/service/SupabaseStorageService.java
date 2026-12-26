@@ -152,7 +152,7 @@ public class SupabaseStorageService {
                     .DELETE()
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200 && response.statusCode() != 204) {
+            if (response.statusCode() != 200 && response.statusCode() != 204 && response.statusCode() != 404) {
                 throw new RuntimeException("Storage delete failed: HTTP " + response.statusCode());
             }
         } catch (Exception e) {
