@@ -76,7 +76,7 @@ class MediaServicePrivacyTest {
 
         service.updateMedia(ownerId, mediaId, "title", "description", "PRIVATE");
 
-        verify(consentService).revoke(mediaId, ownerId);
+        verify(consentService).revokeIfGranted(mediaId, ownerId);
         assertEquals("PRIVATE", asset.getVisibility());
     }
 
