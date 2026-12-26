@@ -2,6 +2,9 @@ package com.mvpiq.resource.ai;
 
 import com.mvpiq.dto.ApiResponse;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
+import com.mvpiq.dto.ai.AiTrainingSessionUpdateDTO;
+import com.mvpiq.model.AiTrainingScheduledSession;
+import com.mvpiq.service.ai.AiTrainingCalendarService;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.service.ai.AiTrainingService;
 import com.mvpiq.security.RoleBasedSecurityService;
@@ -16,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.OffsetDateTime;
 
 @Path("/api/ai/training-programs")
 @Produces(MediaType.APPLICATION_JSON)
@@ -29,6 +33,9 @@ public class AiTrainingResource {
     
     @Inject
     RoleBasedSecurityService securityService;
+
+    @Inject
+    AiTrainingCalendarService calendarService;
     
     @POST
     @Path("/generate")
@@ -160,6 +167,57 @@ public class AiTrainingResource {
             this.generatedAt = generatedAt;
         }
 
+    }
+
+
+    @GET
+    @Path("/sessions")
+    public Response getPersonalTrainingCalendar(@QueryParam("from") String from, @QueryParam("to") String to) {
+        UUID athleteId = requireCurrentUser();
+        try {
+            OffsetDateTime start = OffsetDateTime.parse(from);
+            OffsetDateTime end = OffsetDateTime.parse(to);
+            return Response.ok(ApiResponse.success(calendarService.list(athleteId, start, end),
+                    "Personal AI training calendar retrieved")).build();
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BadRequestException("Calendar range must use ISO-8601 offset date-time values");
+        }
+    }
+
+    @PATCH
+    @Path("/sessions/{sessionId}/reschedule")
+    public Response reschedulePersonalSession(@PathParam("sessionId") UUID sessionId, AiTrainingSessionUpdateDTO request) {
+        UUID athleteId = requireCurrentUser();
+        if (request == null) throw new BadRequestException("Reschedule data is required");
+        AiTrainingScheduledSession updated = calendarService.reschedule(
+                athleteId, sessionId, request.getScheduledAt(), request.getTimeZoneId());
+        return Response.ok(ApiResponse.success(updated, "Training session rescheduled")).build();
+    }
+
+    @POST
+    @Path("/sessions/{sessionId}/skip")
+    public Response skipPersonalSession(@PathParam("sessionId") UUID sessionId) {
+        UUID athleteId = requireCurrentUser();
+        return Response.ok(ApiResponse.success(calendarService.skip(athleteId, sessionId),
+                "Training session skipped")).build();
+    }
+
+    @POST
+    @Path("/sessions/{sessionId}/start")
+    public Response startPersonalSession(@PathParam("sessionId") UUID sessionId) {
+        UUID athleteId = requireCurrentUser();
+        return Response.ok(ApiResponse.success(calendarService.start(athleteId, sessionId),
+                "Training session started")).build();
+    }
+
+    @POST
+    @Path("/sessions/{sessionId}/complete")
+    public Response completePersonalSession(@PathParam("sessionId") UUID sessionId, AiTrainingSessionUpdateDTO request) {
+        UUID athleteId = requireCurrentUser();
+        return Response.ok(ApiResponse.success(calendarService.complete(athleteId, sessionId, request),
+                "Training session completed")).build();
     }
 
     private void validateGenerationRequest(TrainingGenerationRequestDTO request) {
