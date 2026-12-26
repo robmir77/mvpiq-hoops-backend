@@ -46,8 +46,12 @@ class SupabaseStorageLiveSmokeTest {
             Files.write(synthetic, new byte[]{0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109});
             storage.verifyPrivateVideoBucket("videos");
             storage.verifyPrivateVideoBucket(bucket);
-            storage.uploadVideo(synthetic.toFile(), path, "video/mp4", bucket, false);
+            String privateObjectUrl = storage.uploadVideo(synthetic.toFile(), path, "video/mp4", bucket, false);
             uploaded = true;
+            assertTrue(privateObjectUrl.contains("/storage/v1/object/" + bucket + "/"),
+                    "Private upload must return the private object route");
+            assertFalse(privateObjectUrl.contains("/storage/v1/object/public/"),
+                    "Private upload must never return a public object URL");
             assertTrue(storage.listBucketObjects(bucket).contains(path),
                     "Storage inventory must return the uploaded synthetic object");
 
@@ -110,6 +114,8 @@ class SupabaseStorageLiveSmokeTest {
 
             storage.deleteMatchReport(path);
             storage.verifyObjectNotFound(path, bucket);
+            assertFalse(storage.listBucketObjects(bucket).contains(path),
+                    "Storage inventory must no longer return the deleted report");
             uploaded = false;
         } finally {
             if (uploaded) {
