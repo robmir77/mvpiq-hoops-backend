@@ -15,6 +15,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -63,8 +64,8 @@ class DataRetentionHoldServiceTest {
         order.verify(entityManager).createNativeQuery(contains("SELECT id FROM data_erasure_requests WHERE id = :requestId"));
         order.verify(entityManager).createNativeQuery(contains("SELECT id FROM users WHERE id = :id AND deleted_at IS NULL FOR UPDATE"));
         order.verify(entityManager).createNativeQuery(contains("SELECT COUNT(*) FROM storage_deletion_outbox o"));
-        verify(entityManager).createNativeQuery(contains("team_match_reports"));
-        verify(entityManager).createNativeQuery(contains("MATCH_REPORT:"));
+        verify(entityManager).createNativeQuery(argThat(sql ->
+                sql.contains("team_match_reports") && sql.contains("MATCH_REPORT:")));
         verify(entityManager, never()).createNativeQuery(contains("INSERT INTO data_retention_holds"));
     }
 
