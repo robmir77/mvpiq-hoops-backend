@@ -64,6 +64,20 @@ class MediaServicePrivacyTest {
     }
 
     @Test
+    void switchingPublicAssetToPrivateAppendsConsentRevocation() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        MediaAsset asset = asset(mediaId, ownerId, "private-videos", "PUBLIC");
+        when(mediaRepository.findById(mediaId)).thenReturn(asset);
+        when(consentService.hasActiveConsent(asset)).thenReturn(true);
+
+        service.updateMedia(ownerId, mediaId, "title", "description", "PRIVATE");
+
+        verify(consentService).revoke(mediaId, ownerId);
+        assertEquals("PRIVATE", asset.getVisibility());
+    }
+
+    @Test
     void publicVisibilityCannotBeEnabledWithoutAssetConsent() {
         UUID ownerId = UUID.randomUUID();
         UUID mediaId = UUID.randomUUID();

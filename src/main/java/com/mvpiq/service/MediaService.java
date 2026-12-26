@@ -110,6 +110,11 @@ public class MediaService {
                 throw new ForbiddenException("È necessario un consenso MEDIA_PUBLICATION attivo per questo video.");
             }
         }
+        if (visibility != null && "PRIVATE".equalsIgnoreCase(visibility)
+                && "PUBLIC".equalsIgnoreCase(media.getVisibility())
+                && publicationConsentService.hasActiveConsent(media)) {
+            publicationConsentService.revoke(mediaId, userId);
+        }
         media.setTitle(title);
         media.setDescription(description);
         if (visibility != null) media.setVisibility(visibility.toUpperCase());
@@ -121,6 +126,9 @@ public class MediaService {
         MediaAsset media = mediaRepo.findById(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only delete your own media");
+        if (publicationConsentService.hasActiveConsent(media)) {
+            publicationConsentService.revoke(mediaId, userId);
+        }
         if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider()) && media.getStoragePath() != null) {
             storageService.deleteVideo(media.getStoragePath(), media.getStorageBucket() != null ? media.getStorageBucket() : "videos");
         }
