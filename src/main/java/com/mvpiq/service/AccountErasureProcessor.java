@@ -416,6 +416,8 @@ public class AccountErasureProcessor {
                 "review_reason_code = CASE WHEN r.manual_review_required AND r.review_reason_code IS NULL " +
                 "THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE r.review_reason_code END, updated_at = now() " +
                 "WHERE r.status = 'PROCESSING' AND r.inventory_completed_at IS NOT NULL " +
+                "AND NOT (r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h " +
+                "WHERE h.user_id = r.user_id AND (h.expires_at IS NULL OR h.expires_at > now()))) " +
                 "AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
                 "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
                 .executeUpdate();
@@ -430,7 +432,9 @@ public class AccountErasureProcessor {
                 "pseudonym_id = COALESCE(r.pseudonym_id, gen_random_uuid()), " +
                 "review_reason_code = CASE WHEN r.manual_review_required AND r.review_reason_code IS NULL " +
                 "THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE r.review_reason_code END, updated_at = now() " +
-                "WHERE r.id = :id AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
+                "WHERE r.id = :id AND NOT (r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h " +
+                "WHERE h.user_id = r.user_id AND (h.expires_at IS NULL OR h.expires_at > now()))) " +
+                "AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
                 "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
                 .setParameter("id", requestId).executeUpdate();
     }
