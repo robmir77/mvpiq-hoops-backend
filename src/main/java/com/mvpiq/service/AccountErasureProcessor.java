@@ -182,7 +182,8 @@ public class AccountErasureProcessor {
                 "(storage_path IS NOT NULL AND (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' OR storage_path ~* '^https?://' " +
                 "OR storage_path ~ '(^/|//|(^|/)\\.\\.?(/|$)|/$)' " +
                 "OR NOT (COALESCE(storage_bucket, 'videos') ~ '^[A-Za-z0-9._-]{1,100}$'))) " +
-                "OR (upper(COALESCE(storage_provider, '')) = 'SUPABASE' AND storage_path IS NULL AND COALESCE(storage_url, '') <> '') " +
+                "OR (upper(COALESCE(storage_provider, '')) = 'SUPABASE' AND (storage_path IS NULL OR length(trim(storage_path)) = 0) " +
+                "AND COALESCE(storage_url, '') <> '') " +
                 "OR (upper(COALESCE(storage_provider, '')) <> 'SUPABASE' AND COALESCE(storage_url, '') <> '') " +
                 "OR thumbnail_url IS NOT NULL)", userId);
         long avatarToReview = count("SELECT COUNT(*) FROM users WHERE id = :userId AND COALESCE(avatar_url, '') <> ''", userId);
