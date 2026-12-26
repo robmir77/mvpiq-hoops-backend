@@ -168,6 +168,7 @@ class PlayerCvServiceTest {
         UUID token = UUID.randomUUID();
         Player player = new Player();
         player.setId(playerId);
+        player.setStatus("ACTIVE");
         PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
                 .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
         MediaAsset privateMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
@@ -207,6 +208,7 @@ class PlayerCvServiceTest {
         UUID token = UUID.randomUUID();
         Player player = new Player();
         player.setId(playerId);
+        player.setStatus("ACTIVE");
         PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
                 .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
         MediaAsset legacyPrivateMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
@@ -245,6 +247,7 @@ class PlayerCvServiceTest {
         String rawThumbnail = "https://project.supabase.co/storage/v1/object/private-videos/" + thumbnailPath;
         Player player = new Player();
         player.setId(playerId);
+        player.setStatus("ACTIVE");
         PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
                 .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
         MediaAsset publicMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
@@ -293,6 +296,7 @@ class PlayerCvServiceTest {
         String mediaPath = playerId + "/private.mp4";
         Player player = new Player();
         player.setId(playerId);
+        player.setStatus("ACTIVE");
         PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(false).build();
         MediaAsset privateMedia = MediaAsset.builder().id(UUID.randomUUID()).ownerId(playerId)
                 .storageProvider("SUPABASE").storageBucket("private-videos")
@@ -329,6 +333,7 @@ class PlayerCvServiceTest {
         UUID token = UUID.randomUUID();
         Player player = new Player();
         player.setId(playerId);
+        player.setStatus("ACTIVE");
         PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
                 .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now().minusYears(5)).build();
         PlayerCvRepository cvs = mock(PlayerCvRepository.class);
@@ -348,6 +353,25 @@ class PlayerCvServiceTest {
 
         assertNotNull(result);
         assertTrue(result.getHighlights().isEmpty());
+    }
+
+    @Test
+    void publicCvLinkIsUnavailableWhenPlayerAccountIsSuspended() {
+        UUID playerId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        Player suspended = new Player();
+        suspended.setId(playerId);
+        suspended.setStatus("SUSPENDED");
+        PlayerCv cv = PlayerCv.builder().id(UUID.randomUUID()).player(suspended)
+                .shareEnabled(true).shareToken(token)
+                .publicUpdatedAt(java.time.OffsetDateTime.now()).build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+
+        assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.getPublicCv(token));
+        verifyNoMoreInteractions(cvs);
     }
 
     @Test
