@@ -163,7 +163,7 @@ public class AiTrainingResource {
         if (request.getGoal() == null || request.getGoal().isBlank() || request.getGoal().length() > 160) {
             throw new BadRequestException("Goal must contain between 1 and 160 characters");
         }
-        if (!java.util.Set.of("BEGINNER", "INTERMEDIATE", "ADVANCED").contains(request.getSkillLevel())) {
+        if (request.getSkillLevel() == null || !java.util.Set.of("BEGINNER", "INTERMEDIATE", "ADVANCED").contains(request.getSkillLevel())) {
             throw new BadRequestException("Skill level must be BEGINNER, INTERMEDIATE or ADVANCED");
         }
         if (request.getSessionsPerWeek() == null || request.getSessionsPerWeek() < 1 || request.getSessionsPerWeek() > 7) {
