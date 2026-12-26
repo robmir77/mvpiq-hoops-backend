@@ -5,6 +5,8 @@ import com.mvpiq.enums.UserRole;
 import com.mvpiq.enums.NotificationType;
 import com.mvpiq.service.notification.NotificationService;
 import com.mvpiq.service.SupabaseStorageService;
+import com.mvpiq.service.StorageDeletionOutboxService;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.resteasy.annotations.providers.multipart.MultipartForm;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,6 +38,9 @@ public class TeamMatchReportResource {
     @Inject RoleBasedSecurityService security;
     @Inject NotificationService notificationService;
     @Inject SupabaseStorageService storageService;
+    @Inject StorageDeletionOutboxService storageDeletionOutboxService;
+    @ConfigProperty(name = "supabase.bucket.match-reports", defaultValue = "match-reports")
+    String matchReportsBucket = "match-reports";
 
     @GET @Transactional
     public Response get(@PathParam("teamId") UUID teamId, @PathParam("matchId") UUID matchId) {
@@ -159,7 +164,19 @@ public class TeamMatchReportResource {
         report.setOfficialReportUrl(null);
         recordEvent(report, actorId, "UPDATED", "Allegato ufficiale caricato: " + originalName);
         if (previousPath != null && !previousPath.equals(path)) {
-            try { storageService.deleteMatchReport(previousPath); } catch (RuntimeException ignored) { /* orphan cleanup can be retried operationally */ }
+            // Persist cleanup intent in the same DB transaction as the pointer
+            // update. A transient Storage outage must never silently orphan the
+            // previous private report attachment.
+            UUID ownerId = report.getCreatedBy() == null ? actorId : report.getCreatedBy().getId();
+            UUID deletionKey = UUID.nameUUIDFromBytes(
+                    (report.getId() + ":" + previousPath).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            storageDeletionOutboxService.enqueueObjectDeletion(
+                    ownerId,
+                    "TEAM_MATCH_REPORT_ATTACHMENT:" + deletionKey,
+                    "TEAM_MATCH_REPORT_ATTACHMENT",
+                    report.getId(),
+                    matchReportsBucket,
+                    previousPath);
         }
         return Response.ok(view(report)).build();
     }
