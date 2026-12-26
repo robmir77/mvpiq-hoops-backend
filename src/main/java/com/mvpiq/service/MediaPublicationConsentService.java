@@ -36,7 +36,7 @@ public class MediaPublicationConsentService {
     public ConsentRecord grant(UUID mediaId, UUID actorId, String policyVersion, UUID guardianRelationshipId) {
         if (policyVersion == null || policyVersion.isBlank() || policyVersion.length() > 80)
             throw new BadRequestException("A valid publication policy version is required");
-        MediaAsset media = requireOwnedMedia(mediaId, actorId);
+        MediaAsset media = requireMedia(mediaId);
         if (!"SUPABASE".equalsIgnoreCase(media.getStorageProvider())
                 || media.getStoragePath() == null || !"private-videos".equals(media.getStorageBucket())) {
             throw new WebApplicationException("Only media stored in the private video bucket can be published.",
@@ -57,12 +57,13 @@ public class MediaPublicationConsentService {
                 .source("MOBILE_APP").evidenceReference(evidenceReference(mediaId))
                 .occurredAt(OffsetDateTime.now()).build();
         consentRepository.persist(event);
+        media.setVisibility("PUBLIC");
         return event;
     }
 
     @Transactional
     public ConsentRecord revoke(UUID mediaId, UUID actorId) {
-        MediaAsset media = requireOwnedMedia(mediaId, actorId);
+        MediaAsset media = requireMedia(mediaId);
         User subject = userRepository.findById(media.getOwnerId());
         User actor = userRepository.findById(actorId);
         if (subject == null || actor == null) throw new NotFoundException("Media owner not found");
@@ -99,11 +100,10 @@ public class MediaPublicationConsentService {
                 && guardian.getAcceptedAt() != null && guardian.getAcceptedBy() != null);
     }
 
-    private MediaAsset requireOwnedMedia(UUID mediaId, UUID actorId) {
-        if (mediaId == null || actorId == null) throw new BadRequestException("Media and actor are required");
+    private MediaAsset requireMedia(UUID mediaId) {
+        if (mediaId == null) throw new BadRequestException("Media is required");
         MediaAsset media = mediaRepository.findById(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
-        if (!actorId.equals(media.getOwnerId())) throw new ForbiddenException("Only the media owner can manage publication consent.");
         return media;
     }
 
