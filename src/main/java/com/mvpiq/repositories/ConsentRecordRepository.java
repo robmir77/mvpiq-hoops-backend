@@ -30,6 +30,11 @@ public class ConsentRecordRepository implements PanacheRepositoryBase<ConsentRec
                 relationshipId, "TRAINER_DATA_ACCESS");
     }
 
+    public ConsentRecord findLatestForEvidence(UUID subjectUserId, String consentType, String evidenceReference) {
+        return find("subject.id = ?1 and consentType = ?2 and evidenceReference = ?3 order by occurredAt desc, createdAt desc",
+                subjectUserId, consentType, evidenceReference).firstResult();
+    }
+
     public ConsentRecord findLatestForTrainer(UUID subjectUserId, String consentType, UUID trainerId) {
         return find("subject.id = ?1 and consentType = ?2 and trainer.id = ?3 order by occurredAt desc, createdAt desc",
                 subjectUserId, consentType, trainerId).firstResult();

@@ -29,6 +29,9 @@ public class MediaResource {
     @Inject
     RoleBasedSecurityService securityService;
 
+    @Inject
+    MediaPublicationConsentService publicationConsentService;
+
     @GET
     @Path("/videos/{athleteId}")
     @Produces(MediaType.APPLICATION_JSON)
@@ -74,6 +77,31 @@ public class MediaResource {
         UUID currentUserId = requireCurrentUser(userId);
         return Response.ok(mediaService.updateMedia(currentUserId, mediaId,
                 request.getTitle(), request.getDescription(), request.getVisibility())).build();
+    }
+
+    public record MediaPublicationConsentRequest(String policyVersion, UUID guardianRelationshipId) {}
+
+    @POST
+    @Path("/media/{mediaId}/publication-consent")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"PLAYER", "GUEST"})
+    public Response grantPublicationConsent(@PathParam("mediaId") UUID mediaId,
+            MediaPublicationConsentRequest request) {
+        if (request == null) throw new BadRequestException("Consent request is required");
+        var consent = publicationConsentService.grant(mediaId, requireCurrentUser(null),
+                request.policyVersion(), request.guardianRelationshipId());
+        return Response.status(Response.Status.CREATED).entity(java.util.Map.of(
+                "consentId", consent.getId(), "status", consent.getStatus(), "consentType", consent.getConsentType())).build();
+    }
+
+    @DELETE
+    @Path("/media/{mediaId}/publication-consent")
+    @RolesAllowed({"PLAYER", "GUEST"})
+    public Response revokePublicationConsent(@PathParam("mediaId") UUID mediaId) {
+        var consent = publicationConsentService.revoke(mediaId, requireCurrentUser(null));
+        return Response.ok(java.util.Map.of(
+                "consentId", consent.getId(), "status", consent.getStatus(), "consentType", consent.getConsentType())).build();
     }
 
     @DELETE

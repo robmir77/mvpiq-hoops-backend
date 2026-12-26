@@ -32,18 +32,26 @@ public class MediaService {
     @Inject
     UserRepository userRepository;
 
+    @Inject
+    MediaPublicationConsentService publicationConsentService;
+
     @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
     String privateVideosBucket;
 
     public List<MediaAssetDTO> getPublicVideos() {
-        return mediaRepo.findPublic().stream().map(asset -> toDto(asset, null)).toList();
+        return mediaRepo.findPublic().stream()
+                .filter(asset -> privateVideosBucket.equals(asset.getStorageBucket()))
+                .filter(publicationConsentService::hasActiveConsent)
+                .map(asset -> toDto(asset, null)).toList();
     }
 
     public List<MediaAssetDTO> getVideosByAthlete(UUID athleteId, UUID requesterId) {
-        List<MediaAsset> assets = requesterId != null && requesterId.equals(athleteId)
-                ? mediaRepo.findByOwner(athleteId)
-                : mediaRepo.findPublicByOwner(athleteId);
-        return assets.stream().map(asset -> toDto(asset, requesterId)).toList();
+        boolean owner = requesterId != null && requesterId.equals(athleteId);
+        List<MediaAsset> assets = owner ? mediaRepo.findByOwner(athleteId) : mediaRepo.findPublicByOwner(athleteId);
+        return assets.stream()
+                .filter(asset -> owner || (privateVideosBucket.equals(asset.getStorageBucket())
+                        && publicationConsentService.hasActiveConsent(asset)))
+                .map(asset -> toDto(asset, requesterId)).toList();
     }
 
     @Transactional
@@ -64,12 +72,14 @@ public class MediaService {
         }
         String extension = detected.extension();
         String safeVisibility = visibility == null || visibility.isBlank() ? "PRIVATE" : visibility.toUpperCase();
-        if (!List.of("PRIVATE", "PUBLIC").contains(safeVisibility)) throw new BadRequestException("Invalid media visibility");
-        String targetBucket = "PUBLIC".equals(safeVisibility) ? "videos" : privateVideosBucket;
+        if (!"PRIVATE".equals(safeVisibility)) {
+            throw new ForbiddenException("I nuovi video vengono salvati privatamente. La pubblicazione richiede il flusso di consenso dedicato.");
+        }
+        String targetBucket = privateVideosBucket;
         String path = userId + "/" + UUID.randomUUID() + extension;
-        String publicUrl = storageService.uploadVideo(file, path, mime, targetBucket, "PUBLIC".equals(safeVisibility));
+        String privateUrl = storageService.uploadVideo(file, path, mime, targetBucket, false);
         MediaAsset entity = MediaAsset.builder()
-                .ownerId(userId).title(title).description(description).storageUrl(publicUrl)
+                .ownerId(userId).title(title).description(description).storageUrl(privateUrl)
                 .mediaType(MediaType.user_upload.toString()).mimeType(mime).fileSizeBytes(file.length())
                 .visibility(safeVisibility).storageProvider("SUPABASE").storageBucket(targetBucket).storagePath(path)
                 .createdAt(OffsetDateTime.now()).build();
@@ -84,6 +94,16 @@ public class MediaService {
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only edit your own media");
         if (visibility != null && !List.of("PRIVATE", "PUBLIC").contains(visibility.toUpperCase())) {
             throw new BadRequestException("Invalid media visibility");
+        }
+        if (visibility != null && "PUBLIC".equalsIgnoreCase(visibility)) {
+            if (!privateVideosBucket.equals(media.getStorageBucket())) {
+                throw new jakarta.ws.rs.WebApplicationException(
+                        "Il video storico deve essere migrato in un bucket privato prima della pubblicazione.",
+                        jakarta.ws.rs.core.Response.Status.CONFLICT);
+            }
+            if (!publicationConsentService.hasActiveConsent(media)) {
+                throw new ForbiddenException("È necessario un consenso MEDIA_PUBLICATION attivo per questo video.");
+            }
         }
         media.setTitle(title);
         media.setDescription(description);
@@ -106,10 +126,15 @@ public class MediaService {
         String resolvedUrl = m.getStorageUrl();
         String bucketName = m.getStorageBucket() != null ? m.getStorageBucket() : "videos";
         boolean isPrivateBucket = privateVideosBucket.equals(bucketName);
-        if ("SUPABASE".equalsIgnoreCase(m.getStorageProvider()) && m.getStoragePath() != null
-                && isPrivateBucket
-                && ("PUBLIC".equalsIgnoreCase(m.getVisibility()) || (requesterId != null && requesterId.equals(m.getOwnerId())))) {
-            resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 900, bucketName);
+        if ("SUPABASE".equalsIgnoreCase(m.getStorageProvider())) {
+            // Legacy public-bucket URLs are never returned by the API.
+            resolvedUrl = null;
+            boolean owner = requesterId != null && requesterId.equals(m.getOwnerId());
+            boolean consentedPublic = "PUBLIC".equalsIgnoreCase(m.getVisibility())
+                    && publicationConsentService.hasActiveConsent(m);
+            if (m.getStoragePath() != null && isPrivateBucket && (owner || consentedPublic)) {
+                resolvedUrl = storageService.createSignedVideoUrl(m.getStoragePath(), 60, bucketName);
+            }
         }
 
 
@@ -124,7 +149,7 @@ public class MediaService {
                 .width(m.getWidth())
                 .height(m.getHeight())
                 .isOfficial(m.getIsOfficial())
-                .ownerId(m.getOwnerId())
+                .ownerId(requesterId == null ? null : m.getOwnerId())
                 .ownerDisplayName(m.getOwnerId() != null && userRepository.findById(m.getOwnerId()) != null ? userRepository.findById(m.getOwnerId()).getDisplayName() : null)
                 .visibility(m.getVisibility())
                 .mimeType(m.getMimeType())
