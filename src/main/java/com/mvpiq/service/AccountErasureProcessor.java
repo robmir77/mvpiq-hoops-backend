@@ -268,7 +268,8 @@ public class AccountErasureProcessor {
 
         entityManager.createNativeQuery(
                 "UPDATE data_erasure_requests SET inventory_completed_at = now(), tombstoned_at = now(), " +
-                "review_reason_code = :reason, status = CASE WHEN :reason IS NULL THEN 'PROCESSING' ELSE 'REVIEW_REQUIRED' END, " +
+                "manual_review_required = (:reason IS NOT NULL), review_reason_code = :reason, " +
+                "status = CASE WHEN :reason IS NULL THEN 'PROCESSING' ELSE 'REVIEW_REQUIRED' END, " +
                 "updated_at = now() WHERE id = :id")
                 .setParameter("reason", reviewReason)
                 .setParameter("id", requestId)
@@ -284,12 +285,16 @@ public class AccountErasureProcessor {
         entityManager.createNativeQuery(
                 "UPDATE data_erasure_requests r SET status = 'REVIEW_REQUIRED', " +
                 "review_reason_code = 'STORAGE_DELETION_DEAD_LETTER', updated_at = now() " +
-                "WHERE r.status = 'PROCESSING' AND EXISTS (" +
+                "WHERE r.status IN ('PROCESSING','REVIEW_REQUIRED') AND EXISTS (" +
                 "SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id AND o.status = 'DEAD_LETTER')")
                 .executeUpdate();
 
         entityManager.createNativeQuery(
-                "UPDATE data_erasure_requests r SET status = 'COMPLETED', completed_at = now(), updated_at = now() " +
+                "UPDATE data_erasure_requests r SET " +
+                "status = CASE WHEN r.manual_review_required THEN 'REVIEW_REQUIRED' ELSE 'COMPLETED' END, " +
+                "completed_at = CASE WHEN r.manual_review_required THEN r.completed_at ELSE now() END, " +
+                "review_reason_code = CASE WHEN r.manual_review_required AND r.review_reason_code IS NULL " +
+                "THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE r.review_reason_code END, updated_at = now() " +
                 "WHERE r.status = 'PROCESSING' AND r.inventory_completed_at IS NOT NULL " +
                 "AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
                 "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
@@ -298,7 +303,11 @@ public class AccountErasureProcessor {
 
     private void completeIfStorageFinished(UUID requestId) {
         entityManager.createNativeQuery(
-                "UPDATE data_erasure_requests r SET status = 'COMPLETED', completed_at = now(), updated_at = now() " +
+                "UPDATE data_erasure_requests r SET " +
+                "status = CASE WHEN r.manual_review_required THEN 'REVIEW_REQUIRED' ELSE 'COMPLETED' END, " +
+                "completed_at = CASE WHEN r.manual_review_required THEN r.completed_at ELSE now() END, " +
+                "review_reason_code = CASE WHEN r.manual_review_required AND r.review_reason_code IS NULL " +
+                "THEN 'SHARED_OR_UNMAPPED_DATA_REQUIRES_REVIEW' ELSE r.review_reason_code END, updated_at = now() " +
                 "WHERE r.id = :id AND NOT EXISTS (SELECT 1 FROM storage_deletion_outbox o WHERE o.erasure_request_id = r.id " +
                 "AND o.status IN ('PENDING','PROCESSING','RETRY','DEAD_LETTER'))")
                 .setParameter("id", requestId).executeUpdate();
