@@ -215,9 +215,13 @@ public class MediaService {
         if (mediaId == null) throw new BadRequestException("Media is required");
         // Use the same per-asset lock as publication-consent changes so that
         // visibility transitions and deletion cannot race a grant/revocation.
-        entityManager.createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE")
-                .setParameter("mediaId", mediaId).getSingleResult();
-        MediaAsset media = findMediaForUpdate(mediaId);
+        try {
+            entityManager.createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE")
+                    .setParameter("mediaId", mediaId).getSingleResult();
+        } catch (jakarta.persistence.NoResultException missing) {
+            throw new NotFoundException("Media not found");
+        }
+        MediaAsset media = mediaRepo.findById(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
         return media;
     }
