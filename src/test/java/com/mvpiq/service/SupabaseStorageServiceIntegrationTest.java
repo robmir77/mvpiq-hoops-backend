@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -28,11 +29,13 @@ class SupabaseStorageServiceIntegrationTest {
     private final AtomicInteger objectGetStatus = new AtomicInteger(404);
     private final AtomicReference<String> deleteResponseBody = new AtomicReference<>("");
     private final AtomicReference<String> deleteRequestBody = new AtomicReference<>("");
-    private final java.util.concurrent.atomic.AtomicBoolean bucketPublic = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final AtomicBoolean bucketPublic = new AtomicBoolean(false);
+    private final AtomicBoolean matchReportsBucketExists = new AtomicBoolean(false);
 
     @BeforeEach
     void startStorageApiContractServer() throws IOException {
         bucketPublic.set(false);
+        matchReportsBucketExists.set(false);
         deleteStatus.set(204);
         objectGetStatus.set(404);
         deleteResponseBody.set("");
@@ -79,6 +82,33 @@ class SupabaseStorageServiceIntegrationTest {
             assertTrue(deleteRequestBody.get().contains("\"prefixes\":[\"" + path + "\"]"));
         } finally {
             Files.deleteIfExists(video);
+        }
+    }
+
+    @Test
+    void lazilyCreatesAndValidatesPrivateMatchReportsBucketBeforeUpload() throws Exception {
+        service.matchReportsBucket = "match-reports";
+        Path report = Files.createTempFile("mvpiq-report-contract-", ".pdf");
+        try {
+            Files.write(report, "%PDF-1.4\n% synthetic report\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            String path = "data020-smoke/test-report.pdf";
+
+            assertEquals(path, service.uploadMatchReport(report.toFile(), path, "application/pdf"));
+            String signed = service.createSignedMatchReportUrl(path, 60);
+            assertTrue(signed.contains("/object/sign/match-reports/" + path));
+            service.deleteMatchReport(path);
+
+            assertTrue(matchReportsBucketExists.get());
+            assertEquals(List.of("GET", "POST", "GET", "PUT", "POST", "DELETE"), methods);
+            assertTrue(paths.get(0).endsWith("/bucket/match-reports"));
+            assertEquals("/storage/v1/bucket", paths.get(1));
+            assertTrue(paths.get(2).endsWith("/bucket/match-reports"));
+            assertTrue(paths.get(3).contains("/object/match-reports/" + path));
+            assertTrue(paths.get(4).contains("/object/sign/match-reports/" + path));
+            assertTrue(paths.get(5).endsWith("/object/match-reports"));
+            assertTrue(deleteRequestBody.get().contains("\"prefixes\":[\"" + path + "\"]"));
+        } finally {
+            Files.deleteIfExists(report);
         }
     }
 
@@ -136,11 +166,17 @@ class SupabaseStorageServiceIntegrationTest {
         String path = exchange.getRequestURI().getPath();
         if ("/storage/v1/bucket/private-videos".equals(path)) {
             handleBucket(exchange);
-        } else if ("/storage/v1/object/private-videos".equals(path)) {
+        } else if ("/storage/v1/bucket/match-reports".equals(path)) {
+            handleMatchReportsBucket(exchange);
+        } else if ("/storage/v1/bucket".equals(path) && "POST".equals(exchange.getRequestMethod())) {
+            handleCreateBucket(exchange);
+        } else if ("/storage/v1/object/private-videos".equals(path)
+                || "/storage/v1/object/match-reports".equals(path)) {
             handleDeleteBucketObjects(exchange);
-        } else if (path.startsWith("/storage/v1/object/sign/private-videos/")) {
+        } else if (path.startsWith("/storage/v1/object/sign/")) {
             handleSignedUrl(exchange);
-        } else if (path.startsWith("/storage/v1/object/private-videos/")) {
+        } else if (path.startsWith("/storage/v1/object/private-videos/")
+                || path.startsWith("/storage/v1/object/match-reports/")) {
             handleObject(exchange);
         } else {
             exchange.sendResponseHeaders(404, -1);
@@ -159,6 +195,42 @@ class SupabaseStorageServiceIntegrationTest {
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, response.length);
         exchange.getResponseBody().write(response);
+        exchange.close();
+    }
+
+    private void handleMatchReportsBucket(HttpExchange exchange) throws IOException {
+        methods.add(exchange.getRequestMethod());
+        paths.add(exchange.getRequestURI().getPath());
+        assertEquals("GET", exchange.getRequestMethod());
+        assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
+        if (!matchReportsBucketExists.get()) {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+            return;
+        }
+        byte[] response = ("{\"id\":\"match-reports\",\"name\":\"match-reports\",\"public\":false,"
+                + "\"file_size_limit\":10485760,\"allowed_mime_types\":["
+                + "\"application/pdf\",\"image/jpeg\",\"image/png\"]}").getBytes();
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, response.length);
+        exchange.getResponseBody().write(response);
+        exchange.close();
+    }
+
+    private void handleCreateBucket(HttpExchange exchange) throws IOException {
+        methods.add(exchange.getRequestMethod());
+        paths.add(exchange.getRequestURI().getPath());
+        assertEquals("POST", exchange.getRequestMethod());
+        assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
+        String body = new String(exchange.getRequestBody().readAllBytes());
+        assertTrue(body.contains("\"id\":\"match-reports\""));
+        assertTrue(body.contains("\"public\":false"));
+        assertTrue(body.contains("\"file_size_limit\":10485760"));
+        assertTrue(body.contains("\"application/pdf\""));
+        assertTrue(body.contains("\"image/jpeg\""));
+        assertTrue(body.contains("\"image/png\""));
+        matchReportsBucketExists.set(true);
+        exchange.sendResponseHeaders(201, -1);
         exchange.close();
     }
 
@@ -186,7 +258,12 @@ class SupabaseStorageServiceIntegrationTest {
         assertEquals("sb_secret_integration_test", exchange.getRequestHeaders().getFirst("apikey"));
         assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
         if ("PUT".equals(exchange.getRequestMethod())) {
-            assertTrue(exchange.getRequestHeaders().getFirst("Content-Type").startsWith("video/"));
+            String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+            if (path.contains("/object/match-reports/")) {
+                assertEquals("application/pdf", contentType);
+            } else {
+                assertTrue(contentType.startsWith("video/"));
+            }
             exchange.getRequestBody().transferTo(java.io.OutputStream.nullOutputStream());
         }
         if ("DELETE".equals(exchange.getRequestMethod())) {
@@ -216,7 +293,10 @@ class SupabaseStorageServiceIntegrationTest {
         String body = new String(exchange.getRequestBody().readAllBytes());
         assertTrue(body.contains("\"expiresIn\":60"));
         signedExpiry.set(60);
-        byte[] response = ("{\"signedURL\":\"/object/sign/private-videos/test-user/test-video.mp4?token=contract\"}")
+        String requestPath = exchange.getRequestURI().getPath();
+        String bucketName = requestPath.contains("/match-reports/") ? "match-reports" : "private-videos";
+        String objectPath = requestPath.substring(requestPath.indexOf(bucketName + "/") + bucketName.length() + 1);
+        byte[] response = ("{\"signedURL\":\"/object/sign/" + bucketName + "/" + objectPath + "?token=contract\"}")
                 .getBytes();
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, response.length);
