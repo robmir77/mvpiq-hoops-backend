@@ -11,6 +11,8 @@ import java.util.UUID;
 
 @ApplicationScoped
 public class AiTrainingScheduledSessionRepository implements PanacheRepositoryBase<AiTrainingScheduledSession, UUID> {
+    public long countForProgram(UUID programId) { return count("trainingProgram.id", programId); }
+
     public List<AiTrainingScheduledSession> findForAthlete(UUID athleteId, OffsetDateTime from, OffsetDateTime to) {
         return list("athlete.id = ?1 AND scheduledAt >= ?2 AND scheduledAt < ?3 ORDER BY scheduledAt",
                 athleteId, from, to);
