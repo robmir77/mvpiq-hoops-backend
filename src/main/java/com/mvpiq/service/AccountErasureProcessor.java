@@ -291,14 +291,22 @@ public class AccountErasureProcessor {
         else if (shotClips > 0) reviewReason = "UNMAPPED_SHOT_CLIP_BUCKET";
         else if (sharedRecords > 0) reviewReason = "SHARED_OR_LEGAL_RECORDS_RETAINED";
 
-        entityManager.createNativeQuery(
-                "UPDATE data_erasure_requests SET inventory_completed_at = now(), tombstoned_at = now(), " +
-                "manual_review_required = (:reason IS NOT NULL), review_reason_code = :reason, " +
-                "status = CASE WHEN :reason IS NULL THEN 'PROCESSING' ELSE 'REVIEW_REQUIRED' END, " +
-                "updated_at = now() WHERE id = :id")
-                .setParameter("reason", reviewReason)
-                .setParameter("id", requestId)
-                .executeUpdate();
+        if (reviewReason == null) {
+            entityManager.createNativeQuery(
+                    "UPDATE data_erasure_requests SET inventory_completed_at = now(), tombstoned_at = now(), " +
+                    "manual_review_required = FALSE, review_reason_code = NULL, status = 'PROCESSING', " +
+                    "updated_at = now() WHERE id = :id")
+                    .setParameter("id", requestId)
+                    .executeUpdate();
+        } else {
+            entityManager.createNativeQuery(
+                    "UPDATE data_erasure_requests SET inventory_completed_at = now(), tombstoned_at = now(), " +
+                    "manual_review_required = TRUE, review_reason_code = :reason, status = 'REVIEW_REQUIRED', " +
+                    "updated_at = now() WHERE id = :id")
+                    .setParameter("reason", reviewReason)
+                    .setParameter("id", requestId)
+                    .executeUpdate();
+        }
 
         if (reviewReason == null) completeIfStorageFinished(requestId);
         LOG.infof("Account erasure inventory completed for request %s; status=%s",
