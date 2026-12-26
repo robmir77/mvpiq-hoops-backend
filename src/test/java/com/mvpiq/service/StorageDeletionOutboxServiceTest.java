@@ -19,6 +19,33 @@ class StorageDeletionOutboxServiceTest {
     @InjectMocks StorageDeletionOutboxService service;
 
     @Test
+    void accountRowsAreLockedBeforeOutboxClaimToSerializeLegalHolds() {
+        UUID userId = UUID.randomUUID();
+        jakarta.persistence.Query expiredLeaseQuery = mock(jakarta.persistence.Query.class);
+        jakarta.persistence.Query accountLockQuery = mock(jakarta.persistence.Query.class);
+        jakarta.persistence.Query claimQuery = mock(jakarta.persistence.Query.class);
+        when(entityManager.createNativeQuery(contains("UPDATE storage_deletion_outbox SET status = CASE")))
+                .thenReturn(expiredLeaseQuery);
+        when(expiredLeaseQuery.executeUpdate()).thenReturn(0);
+        when(entityManager.createNativeQuery(contains("SELECT u.id FROM users u WHERE EXISTS")))
+                .thenReturn(accountLockQuery);
+        when(accountLockQuery.setParameter(eq("batch_limit"), any())).thenReturn(accountLockQuery);
+        when(accountLockQuery.getResultList()).thenReturn(java.util.Collections.singletonList(userId));
+        when(entityManager.createNativeQuery(contains("WITH due AS (")))
+                .thenReturn(claimQuery);
+        when(claimQuery.setParameter(eq("batch_limit"), any())).thenReturn(claimQuery);
+        when(claimQuery.getResultList()).thenReturn(java.util.Collections.emptyList());
+
+        assertTrue(service.claimDue(20).isEmpty());
+
+        InOrder order = inOrder(entityManager);
+        order.verify(entityManager).createNativeQuery(contains("SELECT u.id FROM users u WHERE EXISTS"));
+        order.verify(entityManager).createNativeQuery(contains("WITH due AS ("));
+        verify(accountLockQuery).getResultList();
+        verify(claimQuery).getResultList();
+    }
+
+    @Test
     void completedTaskScrubsObjectPathAndOwnershipMetadata() {
         UUID id = UUID.randomUUID();
         StorageDeletionOutbox item = new StorageDeletionOutbox();
