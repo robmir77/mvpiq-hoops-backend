@@ -11,6 +11,7 @@ import com.mvpiq.repositories.MediaAssetRepository;
 import com.mvpiq.repositories.UserRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
@@ -31,6 +32,8 @@ public class MediaPublicationConsentService {
     @Inject ConsentRecordRepository consentRepository;
     @Inject GuardianRelationshipRepository guardianRepository;
     @Inject UserRepository userRepository;
+    @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
+    String privateVideosBucket = "private-videos";
 
     @Transactional
     public ConsentRecord grant(UUID mediaId, UUID actorId, String policyVersion, UUID guardianRelationshipId) {
@@ -38,7 +41,7 @@ public class MediaPublicationConsentService {
             throw new BadRequestException("A valid publication policy version is required");
         MediaAsset media = requireMedia(mediaId);
         if (!"SUPABASE".equalsIgnoreCase(media.getStorageProvider())
-                || media.getStoragePath() == null || !"private-videos".equals(media.getStorageBucket())) {
+                || media.getStoragePath() == null || !privateVideosBucket.equals(media.getStorageBucket())) {
             throw new WebApplicationException("Only media stored in the private video bucket can be published.",
                     Response.Status.CONFLICT);
         }

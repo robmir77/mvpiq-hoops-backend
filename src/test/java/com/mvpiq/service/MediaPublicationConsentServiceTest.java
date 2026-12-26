@@ -1,6 +1,8 @@
 package com.mvpiq.service;
 
 import com.mvpiq.model.ConsentRecord;
+import com.mvpiq.model.AthleteProfile;
+import com.mvpiq.model.GuardianRelationship;
 import com.mvpiq.model.MediaAsset;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.User;
@@ -57,6 +59,40 @@ class MediaPublicationConsentServiceTest {
         assertEquals("media-publication-v1", result.getPolicyVersion());
         assertSame(owner, result.getSubject());
         assertSame(owner, result.getEventBy());
+        assertEquals("PUBLIC", media.getVisibility());
+        verify(consentRepository).persist(result);
+    }
+
+    @Test
+    void verifiedGuardianCanGrantPublicationConsentForMinorAsset() {
+        UUID ownerId = UUID.randomUUID();
+        UUID guardianId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        UUID relationshipId = UUID.randomUUID();
+        Player minor = activePlayer(ownerId, LocalDate.now().minusYears(16));
+        User guardian = activeUser(guardianId);
+        User admin = activeUser(adminId);
+        AthleteProfile athleteProfile = AthleteProfile.builder().userId(ownerId).user(minor).build();
+        var now = java.time.OffsetDateTime.now();
+        GuardianRelationship relationship = GuardianRelationship.builder()
+                .id(relationshipId).athlete(athleteProfile).guardian(guardian).status("VERIFIED")
+                .requestedBy(guardian).acceptedBy(minor).acceptedAt(now)
+                .verifiedBy(admin).verifiedAt(now).build();
+        MediaAsset media = privateAsset(mediaId, ownerId);
+        when(mediaRepository.findById(mediaId)).thenReturn(media);
+        when(userRepository.findById(ownerId)).thenReturn(minor);
+        when(userRepository.findById(guardianId)).thenReturn(guardian);
+        when(guardianRepository.findById(relationshipId)).thenReturn(relationship);
+        when(consentRepository.findLatestForEvidence(ownerId, "MEDIA_PUBLICATION", "media-asset:" + mediaId))
+                .thenReturn(null);
+
+        ConsentRecord result = service.grant(mediaId, guardianId, "media-publication-v1", relationshipId);
+
+        assertEquals("GRANTED", result.getStatus());
+        assertSame(guardian, result.getEventBy());
+        assertSame(relationship, result.getGuardianRelationship());
+        assertEquals("PUBLIC", media.getVisibility());
         verify(consentRepository).persist(result);
     }
 
@@ -104,6 +140,15 @@ class MediaPublicationConsentServiceTest {
                 .thenReturn(revoked);
 
         assertFalse(service.hasActiveConsent(privateAsset(mediaId, ownerId)));
+    }
+
+    private static User activeUser(UUID id) {
+        User user = new User();
+        user.setId(id);
+        user.setUsername("test-" + id.toString().substring(0, 8));
+        user.setEmail(id + "@example.invalid");
+        user.setStatus("ACTIVE");
+        return user;
     }
 
     private static Player activePlayer(UUID id, LocalDate birthDate) {
