@@ -42,6 +42,7 @@ public class AiPromptBuilderService {
             case "POSITIONING" -> "Prioritize court spacing, offensive and defensive positioning, cuts, help positioning and movement without the ball, using only drills that exist in the catalog.";
             case "GAME_IQ" -> "Prioritize scanning, reading space, decision-making, timing and reacting to game situations, but only through drills and instructions present in the catalog.";
             case "ATHLETICISM" -> "Prioritize basketball-relevant acceleration, deceleration, balance, jumping and landing mechanics, and conditioning with appropriate recovery; do not prescribe unsafe loads.";
+            case "FOOTWORK" -> "Prioritize foot placement, balance, stance transitions, lateral movement, efficient stops and starts, and controlled changes of direction using only catalog exercises.";
             default -> "Build a balanced basketball fundamentals plan.";
         };
     }
