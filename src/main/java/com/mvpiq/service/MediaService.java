@@ -118,7 +118,7 @@ public class MediaService {
 
     @Transactional
     public MediaAssetDTO updateMedia(UUID userId, UUID mediaId, String title, String description, String visibility) {
-        MediaAsset media = mediaRepo.findById(mediaId);
+        MediaAsset media = findMediaForUpdate(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only edit your own media");
         if (visibility != null && !List.of("PRIVATE", "PUBLIC").contains(visibility.toUpperCase())) {
@@ -209,6 +209,17 @@ public class MediaService {
         // The DB deletion and durable Storage intent share this transaction.
         // Storage is deleted asynchronously with retry; never lose the deletion intent on provider outage.
         mediaRepo.delete(media);
+    }
+
+    private MediaAsset findMediaForUpdate(UUID mediaId) {
+        if (mediaId == null) throw new BadRequestException("Media is required");
+        // Use the same per-asset lock as publication-consent changes so that
+        // visibility transitions and deletion cannot race a grant/revocation.
+        entityManager.createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE")
+                .setParameter("mediaId", mediaId).getSingleResult();
+        MediaAsset media = mediaRepo.findById(mediaId);
+        if (media == null) throw new NotFoundException("Media not found");
+        return media;
     }
 
     private MediaAssetDTO toDto(MediaAsset m, UUID requesterId) {
