@@ -33,6 +33,9 @@ public class MediaService {
     UserRepository userRepository;
 
     @Inject
+    StorageDeletionOutboxService storageDeletionOutboxService;
+
+    @Inject
     MediaPublicationConsentService publicationConsentService;
 
     @Inject
@@ -144,8 +147,14 @@ public class MediaService {
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only delete your own media");
         publicationConsentService.revokeIfGranted(mediaId, userId);
         if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider()) && media.getStoragePath() != null) {
-            storageService.deleteVideo(media.getStoragePath(), media.getStorageBucket() != null ? media.getStorageBucket() : "videos");
+            storageDeletionOutboxService.enqueueMediaDeletion(
+                    userId,
+                    mediaId,
+                    media.getStorageBucket() != null ? media.getStorageBucket() : "videos",
+                    media.getStoragePath());
         }
+        // The DB deletion and durable Storage intent share this transaction.
+        // Storage is deleted asynchronously with retry; never lose the deletion intent on provider outage.
         mediaRepo.delete(media);
     }
 
