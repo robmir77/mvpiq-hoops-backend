@@ -89,6 +89,9 @@ public class AiPromptBuilderService {
         // Availability
         prompt.append("\nAvailability:\n");
         prompt.append("- Sessions per week: ").append(request.getSessionsPerWeek() != null ? request.getSessionsPerWeek() : 3).append("\n");
+        prompt.append("- Preferred training days (ISO weekdays, Monday=1, Sunday=7): ").append(request.getTrainingDaysOfWeek()).append("\n");
+        prompt.append("- Preferred local training time: ").append(request.getPreferredTrainingTime()).append("\n");
+        prompt.append("- Time zone: ").append(request.getTimeZoneId()).append("\n");
         prompt.append("- Session duration: ").append(request.getSessionDurationMinutes() != null ? request.getSessionDurationMinutes() : 60).append(" minutes\n");
         
         // Additional notes

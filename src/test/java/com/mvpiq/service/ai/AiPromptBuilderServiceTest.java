@@ -39,6 +39,9 @@ class AiPromptBuilderServiceTest {
                 .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(3)
+                .trainingDaysOfWeek(List.of(1, 3, 5))
+                .preferredTrainingTime("18:30")
+                .timeZoneId("Europe/Rome")
                 .sessionDurationMinutes(60)
                 .weeks(4)
                 .build();
@@ -55,6 +58,9 @@ class AiPromptBuilderServiceTest {
         String prompt = service.buildPrompt(request, player, null);
 
         assertTrue(prompt.contains("Primary skill focus: SHOOTING"));
+        assertTrue(prompt.contains("Preferred training days (ISO weekdays, Monday=1, Sunday=7): [1, 3, 5]"));
+        assertTrue(prompt.contains("Preferred local training time: 18:30"));
+        assertTrue(prompt.contains("Time zone: Europe/Rome"));
         assertTrue(prompt.contains("repeatable shooting mechanics"));
         assertTrue(prompt.contains("Progress repetitions and range gradually"));
         assertTrue(prompt.contains("directly train this skill"));

@@ -66,6 +66,9 @@ class AiTrainingServiceTest {
                 .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(1)
+                .trainingDaysOfWeek(List.of(1))
+                .preferredTrainingTime("18:30")
+                .timeZoneId("Europe/Rome")
                 .sessionDurationMinutes(60)
                 .weeks(1)
                 .build();

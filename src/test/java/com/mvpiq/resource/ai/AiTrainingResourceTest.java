@@ -35,6 +35,9 @@ class AiTrainingResourceTest {
                 .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(3)
+                .trainingDaysOfWeek(java.util.List.of(1, 3, 5))
+                .preferredTrainingTime("18:30")
+                .timeZoneId("Europe/Rome")
                 .sessionDurationMinutes(60)
                 .weeks(4)
                 .build();
@@ -92,6 +95,9 @@ class AiTrainingResourceTest {
                 .skillFocus("SHOOTING")
                 .skillLevel("INTERMEDIATE")
                 .sessionsPerWeek(8)
+                .trainingDaysOfWeek(java.util.List.of(1, 3, 5))
+                .preferredTrainingTime("18:30")
+                .timeZoneId("Europe/Rome")
                 .sessionDurationMinutes(60)
                 .weeks(4)
                 .build();

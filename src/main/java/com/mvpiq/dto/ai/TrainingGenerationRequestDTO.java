@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -19,6 +20,9 @@ public class TrainingGenerationRequestDTO {
     private String position;
     private String skillLevel;
     private Integer sessionsPerWeek;
+    private List<Integer> trainingDaysOfWeek;
+    private String preferredTrainingTime;
+    private String timeZoneId;
     private Integer sessionDurationMinutes;
     private Integer weeks;
     private String additionalNotes;

@@ -175,6 +175,21 @@ public class AiTrainingResource {
         if (request.getSessionsPerWeek() == null || request.getSessionsPerWeek() < 1 || request.getSessionsPerWeek() > 7) {
             throw new BadRequestException("Sessions per week must be between 1 and 7");
         }
+        if (request.getTrainingDaysOfWeek() == null
+                || request.getTrainingDaysOfWeek().size() != request.getSessionsPerWeek()
+                || request.getTrainingDaysOfWeek().stream().anyMatch(day -> day == null || day < 1 || day > 7)
+                || request.getTrainingDaysOfWeek().stream().distinct().count() != request.getTrainingDaysOfWeek().size()) {
+            throw new BadRequestException("Select one unique training day for each weekly session (Monday=1 to Sunday=7)");
+        }
+        if (request.getPreferredTrainingTime() == null
+                || !request.getPreferredTrainingTime().matches("^(?:[01]\\d|2[0-3]):[0-5]\\d$")) {
+            throw new BadRequestException("Preferred training time must use HH:mm format");
+        }
+        try {
+            java.time.ZoneId.of(request.getTimeZoneId());
+        } catch (Exception e) {
+            throw new BadRequestException("A valid time zone is required");
+        }
         if (request.getSessionDurationMinutes() == null || request.getSessionDurationMinutes() < 20 || request.getSessionDurationMinutes() > 180) {
             throw new BadRequestException("Session duration must be between 20 and 180 minutes");
         }
