@@ -29,13 +29,33 @@ public class StorageDeletionOutboxWorker {
                 storage.deleteVideo(task.objectPath(), task.bucket());
                 outbox.markCompleted(task.id());
             } catch (RuntimeException failure) {
-                outbox.markFailed(task.id(), task.attemptCount(), task.maxAttempts(),
-                        failure.getClass().getSimpleName());
-                LOG.warnf("Storage deletion task %s failed; retry scheduled or dead-lettered", task.id());
+                String errorCode = safeErrorCode(failure);
+                outbox.markFailed(task.id(), task.attemptCount(), task.maxAttempts(), errorCode);
+                LOG.warnf("Storage deletion task %s failed (%s); retry scheduled or dead-lettered",
+                        task.id(), errorCode);
             }
         }
 
-        // Dead letters remain durable and visible; emit an operational alert without
+        private String safeErrorCode(RuntimeException failure) {
+        Throwable current = failure;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.matches("Storage delete failed: HTTP [0-9]{3}")) {
+                return "HTTP_" + message.substring(message.length() - 3);
+            }
+            String type = current.getClass().getSimpleName();
+            if ("HttpTimeoutException".equals(type)) return "HTTP_TIMEOUT";
+            if ("ConnectException".equals(type)) return "CONNECT_ERROR";
+            if ("IllegalStateException".equals(type)
+                    && message != null && message.startsWith("Supabase Storage is not configured")) {
+                return "STORAGE_NOT_CONFIGURED";
+            }
+            current = current.getCause();
+        }
+        return failure.getClass().getSimpleName();
+    }
+
+    // Dead letters remain durable and visible; emit an operational alert without
         // logging object paths, owner IDs, signed URLs or provider response bodies.
         long deadLetters = outbox.countDeadLetters();
         if (deadLetters > 0 && deadLetters != lastReportedDeadLetterCount) {
