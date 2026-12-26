@@ -229,8 +229,8 @@ class SupabaseStorageServiceIntegrationTest {
             exchange.close();
             return;
         }
-        byte[] response = ("{\"id\":\"match-reports\",\"name\":\"match-reports\",\"public\":false,"
-                + "\"file_size_limit\":10485760,\"allowed_mime_types\":["
+        byte[] response = ("{\"id\":\"match-reports\",\"name\":\"match-reports\",\"public\":"
+                + matchReportsBucketPublic.get() + ",\"file_size_limit\":10485760,\"allowed_mime_types\":["
                 + "\"application/pdf\",\"image/jpeg\",\"image/png\"]}").getBytes();
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, response.length);
