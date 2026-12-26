@@ -322,7 +322,10 @@ public class AccountErasureProcessor {
                 "(SELECT COUNT(*) FROM team_match_callups WHERE created_by = :userId OR published_by = :userId) + " +
                 "(SELECT COUNT(*) FROM team_match_callup_audits WHERE actor_id = :userId) + " +
                 "(SELECT COUNT(*) FROM team_match_report_events WHERE actor_id = :userId) + " +
-                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId)", userId) + messagesToReview + organizationsToReview;
+                "(SELECT COUNT(*) FROM creator_revenue_share WHERE creator_id = :userId) + " +
+"(SELECT COUNT(*) FROM consent_records WHERE subject_user_id = :userId OR trainer_user_id = :userId OR event_by = :userId) + " +
+"(SELECT COUNT(*) FROM data_retention_holds WHERE user_id = :userId) + " +
+"(SELECT COUNT(*) FROM admin_audit_log WHERE actor_user_id = :userId OR target_user_id = :userId)", userId) + messagesToReview + organizationsToReview;
 
         String reviewReason = null;
         if (unsupportedMedia > 0) reviewReason = "UNSUPPORTED_MEDIA_OR_DERIVATIVE";
