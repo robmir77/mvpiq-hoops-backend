@@ -26,8 +26,10 @@ public class AccountErasureWorker {
             try {
                 processor.process(requestId);
             } catch (RuntimeException failure) {
-                markRetryOrReview(requestId, failure.getClass().getSimpleName());
-                LOG.errorf("Account erasure request %s failed; retry or review state recorded", requestId);
+                String errorCode = safeErrorCode(failure);
+                markRetryOrReview(requestId, errorCode);
+                LOG.errorf("Account erasure request %s failed (%s); retry or review state recorded",
+                        requestId, errorCode);
             }
         }
         processor.reconcile();
@@ -53,6 +55,26 @@ public class AccountErasureWorker {
                 "RETURNING r.id")
                 .setParameter("batch", Math.max(1, Math.min(limit, 20))).getResultList();
         return ids.stream().map(id -> (UUID) id).toList();
+    }
+
+    private String safeErrorCode(RuntimeException failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if ("QueryParameterException".equals(current.getClass().getSimpleName())) {
+                String message = current.getMessage();
+                if (message != null) {
+                    java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                            "(?i)(?:named parameter|parameter)\\s*[\\[\\]:'\\\"]*([A-Za-z][A-Za-z0-9_]*)")
+                            .matcher(message);
+                    if (matcher.find()) {
+                        return "QUERY_PARAMETER_" + matcher.group(1).toUpperCase(java.util.Locale.ROOT);
+                    }
+                }
+                return "QUERY_PARAMETER_ERROR";
+            }
+            current = current.getCause();
+        }
+        return failure.getClass().getSimpleName();
     }
 
     @Transactional
