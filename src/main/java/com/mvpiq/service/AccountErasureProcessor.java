@@ -124,7 +124,7 @@ public class AccountErasureProcessor {
                 "INSERT INTO storage_deletion_outbox " +
                 "(id, idempotency_key, erasure_request_id, owner_user_id, source_type, source_id, provider, bucket, object_path, " +
                 "status, attempt_count, max_attempts, next_attempt_at, created_at, updated_at) " +
-                "SELECT gen_random_uuid(), 'ERASURE:' || :requestId::text || ':MEDIA:' || m.id::text, " +
+                "SELECT gen_random_uuid(), 'ERASURE:' || CAST(:requestId AS text) || ':MEDIA:' || CAST(m.id AS text), " +
                 ":requestId, :userId, 'ACCOUNT_ERASURE', m.id, 'SUPABASE', COALESCE(m.storage_bucket, 'videos'), " +
                 "m.storage_path, 'PENDING', 0, 12, now(), now(), now() " +
                 "FROM media_assets m WHERE m.owner_id = :userId AND upper(COALESCE(m.storage_provider, '')) = 'SUPABASE' " +
@@ -261,8 +261,8 @@ public class AccountErasureProcessor {
                 .setParameter("userId", userId).executeUpdate();
 
         entityManager.createNativeQuery(
-                "UPDATE users SET username = 'deleted_' || replace(id::text, '-', ''), " +
-                "email = 'deleted+' || id::text || '@invalid.mvpiq', password_hash = NULL, " +
+                "UPDATE users SET username = 'deleted_' || replace(CAST(id AS text), '-', ''), " +
+                "email = 'deleted+' || CAST(id AS text) || '@invalid.mvpiq', password_hash = NULL, " +
                 "display_name = 'Deleted account', verified = FALSE, verified_by = NULL, " +
                 "verified_at = NULL, public_profile = FALSE, bio = NULL, " +
                 "avatar_url = CASE WHEN COALESCE(avatar_url, '') = '' THEN NULL ELSE avatar_url END, " +
