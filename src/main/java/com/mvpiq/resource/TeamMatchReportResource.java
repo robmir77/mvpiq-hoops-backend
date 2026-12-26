@@ -301,7 +301,7 @@ public class TeamMatchReportResource {
         v.put("status",r.getStatus()); v.put("homeScore",r.getHomeScore()); v.put("awayScore",r.getAwayScore());
         v.put("periodScores",r.getPeriodScores()); v.put("statistics",r.getStatistics()); v.put("notes",r.getNotes());
         v.put("officialReportUrl", r.getOfficialReportPath() != null
-                ? storageService.createSignedMatchReportUrl(r.getOfficialReportPath(), 900)
+                ? storageService.createSignedMatchReportUrl(r.getOfficialReportPath(), 60)
                 : r.getOfficialReportUrl());
         v.put("officialReportFileName", r.getOfficialReportFileName());
         v.put("officialReportMimeType", r.getOfficialReportMimeType());
