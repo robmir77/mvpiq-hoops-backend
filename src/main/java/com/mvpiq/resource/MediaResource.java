@@ -6,6 +6,7 @@ import com.mvpiq.dto.VideoUploadFormDTO;
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.MediaService;
+import com.mvpiq.service.MediaPublicationConsentService;
 import io.quarkus.security.Authenticated;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.annotation.security.PermitAll;
