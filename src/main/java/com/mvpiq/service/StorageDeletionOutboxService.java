@@ -86,6 +86,23 @@ public class StorageDeletionOutboxService {
                 "WHERE status = 'PROCESSING' AND locked_at < now() - interval '10 minutes'")
                 .executeUpdate();
 
+        int batchLimit = Math.max(1, Math.min(limit, 100));
+        // Acquire account locks before claiming outbox rows. Hold creation uses
+        // the same users-row lock, so either the hold commits before this claim
+        // and is visible to the following statement, or the claim wins and the
+        // hold creator sees PROCESSING and refuses a retroactive hold.
+        entityManager.createNativeQuery(
+                "SELECT u.id FROM users u WHERE EXISTS (" +
+                " SELECT 1 FROM storage_deletion_outbox candidate " +
+                " LEFT JOIN data_erasure_requests request ON request.id = candidate.erasure_request_id " +
+                " WHERE COALESCE(request.user_id, candidate.owner_user_id) = u.id " +
+                " AND candidate.status IN ('PENDING','RETRY') AND candidate.next_attempt_at <= now()) " +
+                " ORDER BY u.id LIMIT :batch_limit FOR UPDATE SKIP LOCKED")
+                .setParameter("batch_limit", batchLimit)
+                .getResultList();
+
+        // This is a separate statement intentionally: under READ COMMITTED it
+        // sees a hold committed while the account-lock query was waiting.
         List<?> rows = entityManager.createNativeQuery(
                 "WITH due AS (" +
                 " SELECT id FROM storage_deletion_outbox " +
@@ -101,7 +118,7 @@ public class StorageDeletionOutboxService {
                 "SET status = 'PROCESSING', locked_at = now(), attempt_count = o.attempt_count + 1, updated_at = now() " +
                 "FROM due WHERE o.id = due.id " +
                 "RETURNING o.id, o.erasure_request_id, o.bucket, o.object_path, o.attempt_count, o.max_attempts")
-                .setParameter("batch_limit", Math.max(1, Math.min(limit, 100)))
+                .setParameter("batch_limit", batchLimit)
                 .getResultList();
 
         List<Task> tasks = new ArrayList<>();
