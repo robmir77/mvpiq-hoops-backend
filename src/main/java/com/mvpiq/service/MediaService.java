@@ -61,11 +61,12 @@ public class MediaService {
                 // Non-owners without a verified guardian relationship see public media only.
             }
         }
-        List<MediaAsset> assets = owner || verifiedGuardian
+        final boolean guardianAccess = verifiedGuardian;
+        List<MediaAsset> assets = owner || guardianAccess
                 ? mediaRepo.findByOwner(athleteId)
                 : mediaRepo.findPublicByOwner(athleteId);
         return assets.stream()
-                .filter(asset -> owner || verifiedGuardian || ("SUPABASE".equalsIgnoreCase(asset.getStorageProvider())
+                .filter(asset -> owner || guardianAccess || ("SUPABASE".equalsIgnoreCase(asset.getStorageProvider())
                         && asset.getStoragePath() != null
                         && privateVideosBucket.equals(asset.getStorageBucket())
                         && publicationConsentService.hasActiveConsent(asset)))
