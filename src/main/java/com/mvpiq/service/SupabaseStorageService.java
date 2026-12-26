@@ -162,6 +162,15 @@ public class SupabaseStorageService {
     }
 
     public void deleteVideo(String path, String targetBucket) {
+        if (path == null || path.isBlank() || path.startsWith("/") || path.endsWith("/")
+                || path.contains("//") || path.matches("(?i)^https?://.*")
+                || java.util.Arrays.stream(path.split("/", -1))
+                        .anyMatch(segment -> segment.equals(".") || segment.equals(".."))) {
+            throw new IllegalArgumentException("A normalized Storage object path is required.");
+        }
+        if (targetBucket == null || !targetBucket.matches("[A-Za-z0-9._-]{1,100}")) {
+            throw new IllegalArgumentException("A valid Storage bucket is required.");
+        }
         try {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request = authorizedRequest(
@@ -173,13 +182,42 @@ public class SupabaseStorageService {
             if (response.statusCode() == 400) {
                 String errorCode = classifyStorageError(response.body());
                 if ("OBJECT_NOT_FOUND".equals(errorCode)) return;
-                throw new RuntimeException("Storage delete failed: HTTP 400 " + errorCode);
+                if ("BUCKET_NOT_FOUND".equals(errorCode)
+                        || "AUTH_OR_PERMISSION".equals(errorCode)
+                        || "INVALID_OBJECT_PATH".equals(errorCode)) {
+                    throw new RuntimeException("Storage delete failed: HTTP 400 " + errorCode);
+                }
+                // A few Storage gateways return a generic 400 for an absent object.
+                // Confirm the bucket still exists, then confirm object absence with
+                // an authenticated GET before treating the operation as idempotent.
+                verifyStorageBucketExists(targetBucket);
+                verifyObjectNotFound(path, targetBucket);
+                return;
             }
             if (response.statusCode() != 200 && response.statusCode() != 204) {
                 throw new RuntimeException("Storage delete failed: HTTP " + response.statusCode());
             }
         } catch (Exception e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    private void verifyStorageBucketExists(String targetBucket) {
+        try {
+            HttpRequest request = authorizedRequest(supabaseUrl + "/storage/v1/bucket/" + targetBucket)
+                    .timeout(Duration.ofSeconds(10)).GET().build();
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("Storage bucket existence could not be confirmed: HTTP "
+                        + response.statusCode());
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Storage bucket verification was interrupted.", exception);
+        } catch (Exception exception) {
+            if (exception instanceof IllegalStateException illegal) throw illegal;
+            throw new IllegalStateException("Unable to verify Storage bucket existence.", exception);
         }
     }
 
