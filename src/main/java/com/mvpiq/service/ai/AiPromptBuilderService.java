@@ -31,10 +31,17 @@ public class AiPromptBuilderService {
         // Player Information
         prompt.append("Player Information:\n");
         if (athlete != null) {
+            String preferredPosition = athlete.getPreferredPosition() == null
+                    ? "N/A"
+                    : athlete.getPreferredPosition().getCode() + " - " + athlete.getPreferredPosition().getLabel();
             prompt.append("- Age: ").append(athlete.getApproximateAge() != null ? athlete.getApproximateAge() : "N/A").append("\n");
-            prompt.append("- Position: ").append(request.getPosition() != null ? request.getPosition() : "N/A").append("\n");
+            prompt.append("- Position: ").append(request.getPosition() != null ? request.getPosition() : preferredPosition).append("\n");
             prompt.append("- Skill Level: ").append(request.getSkillLevel() != null ? request.getSkillLevel() : "INTERMEDIATE").append("\n");
             prompt.append("- Height: ").append(athlete.getHeightCm() != null ? athlete.getHeightCm() + "cm" : "N/A").append("\n");
+            prompt.append("- Weight: ").append(athlete.getWeightKg() != null ? athlete.getWeightKg() + "kg" : "N/A").append("\n");
+            prompt.append("- Dominant hand: ").append(athlete.getDominantHand() != null ? athlete.getDominantHand() : "N/A").append("\n");
+            prompt.append("- Wingspan: ").append(athlete.getWingspanCm() != null ? athlete.getWingspanCm() + "cm" : "N/A").append("\n");
+            prompt.append("- Vertical jump: ").append(athlete.getVerticalJumpCm() != null ? athlete.getVerticalJumpCm() + "cm" : "N/A").append("\n");
         }
         
         // Goal
