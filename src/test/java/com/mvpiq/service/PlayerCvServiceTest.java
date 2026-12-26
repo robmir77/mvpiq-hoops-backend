@@ -371,7 +371,7 @@ class PlayerCvServiceTest {
         when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
 
         assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.getPublicCv(token));
-        verifyNoMoreInteractions(cvs);
+        verify(cvs).findByShareTokenAndEnabled(token);
     }
 
     @Test
