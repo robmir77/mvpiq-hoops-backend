@@ -20,6 +20,7 @@ class StorageDeletionOutboxWorkerTest {
         worker = new StorageDeletionOutboxWorker();
         worker.outbox = outbox;
         worker.storage = storage;
+        worker.enabled = true;
     }
 
     @Test
