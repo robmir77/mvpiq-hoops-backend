@@ -283,6 +283,15 @@ public class AccountErasureProcessor {
     @Transactional
     public void reconcile() {
         entityManager.createNativeQuery(
+                "UPDATE data_erasure_requests r SET " +
+                "status = CASE WHEN r.inventory_completed_at IS NULL THEN 'RETRY' ELSE 'PROCESSING' END, " +
+                "review_reason_code = NULL, started_at = NULL, next_attempt_at = now(), updated_at = now() " +
+                "WHERE r.status = 'REVIEW_REQUIRED' AND r.review_reason_code = 'LEGAL_HOLD_ACTIVE' " +
+                "AND r.legal_hold = FALSE AND NOT EXISTS (SELECT 1 FROM data_retention_holds h " +
+                "WHERE h.user_id = r.user_id AND (h.expires_at IS NULL OR h.expires_at > now()))")
+                .executeUpdate();
+
+        entityManager.createNativeQuery(
                 "UPDATE data_erasure_requests r SET status = 'REVIEW_REQUIRED', " +
                 "review_reason_code = 'STORAGE_DELETION_DEAD_LETTER', updated_at = now() " +
                 "WHERE r.status IN ('PROCESSING','REVIEW_REQUIRED') AND EXISTS (" +
