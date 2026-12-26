@@ -55,7 +55,7 @@ public class SupabaseStorageService {
                     client.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() != 200) {
-                throw new RuntimeException("Upload failed: " + response.body());
+                throw new RuntimeException("Storage upload failed: HTTP " + response.statusCode());
             }
 
             return isPublic
@@ -81,7 +81,7 @@ public class SupabaseStorageService {
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                throw new RuntimeException("Signed URL creation failed: " + response.body());
+                throw new RuntimeException("Storage signed URL request failed: HTTP " + response.statusCode());
             }
             java.util.regex.Matcher matcher = java.util.regex.Pattern
                     .compile("\"signedURL\"\\s*:\\s*\"([^\"]+)\"")
@@ -107,7 +107,7 @@ public class SupabaseStorageService {
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200 && response.statusCode() != 204) {
-                throw new RuntimeException("Delete failed: " + response.body());
+                throw new RuntimeException("Storage delete failed: HTTP " + response.statusCode());
             }
         } catch (Exception e) {
             throw new RuntimeException(e);

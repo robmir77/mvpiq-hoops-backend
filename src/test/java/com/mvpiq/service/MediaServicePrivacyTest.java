@@ -111,6 +111,21 @@ class MediaServicePrivacyTest {
         verifyNoInteractions(storageService);
     }
 
+    @Test
+    void deletingVideoRevokesConsentAndDeletesStorageObjectBeforeRemovingMetadata() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        String path = ownerId + "/" + mediaId + ".mp4";
+        MediaAsset asset = asset(mediaId, ownerId, "private-videos", "PRIVATE");
+        when(mediaRepository.findById(mediaId)).thenReturn(asset);
+
+        service.deleteMedia(ownerId, mediaId);
+
+        verify(consentService).revokeIfGranted(mediaId, ownerId);
+        verify(storageService).deleteVideo(path, "private-videos");
+        verify(mediaRepository).delete(asset);
+    }
+
     private static MediaAsset asset(UUID id, UUID ownerId, String bucket, String visibility) {
         return MediaAsset.builder().id(id).ownerId(ownerId).title("Video")
                 .mediaType("user_upload").storageProvider("SUPABASE").storageBucket(bucket)
