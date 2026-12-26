@@ -259,7 +259,7 @@ class SupabaseStorageServiceIntegrationTest {
         assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
         if ("PUT".equals(exchange.getRequestMethod())) {
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-            if (path.contains("/object/match-reports/")) {
+            if (exchange.getRequestURI().getPath().contains("/object/match-reports/")) {
                 assertEquals("application/pdf", contentType);
             } else {
                 assertTrue(contentType.startsWith("video/"));
