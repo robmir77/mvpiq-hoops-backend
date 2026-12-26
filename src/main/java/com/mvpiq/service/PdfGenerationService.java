@@ -200,7 +200,9 @@ public class PdfGenerationService {
 
         // Header
         html.append("<div class='header'>")
-                .append("<div class='profile-photo'>").append(cv.getPlayerName() != null ? cv.getPlayerName().charAt(0) : "?").append("</div>")
+                .append("<div class='profile-photo'>").append(escapeHtml(
+                        cv.getPlayerName() != null && !cv.getPlayerName().isEmpty()
+                                ? cv.getPlayerName().substring(0, 1) : "?")).append("</div>")
                 .append("<div class='player-info'>")
                 .append("<h1>").append(escapeHtml(cv.getPlayerName() != null ? cv.getPlayerName() : "Nome Giocatore")).append("</h1>")
                 .append("<p>").append(escapeHtml(cv.getPlayerEmail() != null ? cv.getPlayerEmail() : "")).append("</p>")
@@ -227,8 +229,8 @@ public class PdfGenerationService {
                     .append("<div class='stats-grid'>");
             for (Map.Entry<String, Object> entry : cv.getStats().entrySet()) {
                 html.append("<div class='stat-card'>")
-                        .append("<div class='value'>").append(entry.getValue() != null ? entry.getValue().toString() : "-").append("</div>")
-                        .append("<div class='label'>").append(entry.getKey()).append("</div>")
+                        .append("<div class='value'>").append(escapeHtml(entry.getValue() != null ? entry.getValue().toString() : "-")).append("</div>")
+                        .append("<div class='label'>").append(escapeHtml(entry.getKey())).append("</div>")
                         .append("</div>");
             }
             html.append("</div></div>");
