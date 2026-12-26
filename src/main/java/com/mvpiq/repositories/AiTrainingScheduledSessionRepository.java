@@ -11,6 +11,10 @@ import java.util.UUID;
 
 @ApplicationScoped
 public class AiTrainingScheduledSessionRepository implements PanacheRepositoryBase<AiTrainingScheduledSession, UUID> {
+    public List<AiTrainingScheduledSession> findDueBetween(OffsetDateTime from, OffsetDateTime to) {
+        return list("status = 'PLANNED' AND scheduledAt >= ?1 AND scheduledAt < ?2 ORDER BY scheduledAt", from, to);
+    }
+
     public long countForProgram(UUID programId) { return count("trainingProgram.id", programId); }
 
     public List<AiTrainingScheduledSession> findForAthlete(UUID athleteId, OffsetDateTime from, OffsetDateTime to) {
