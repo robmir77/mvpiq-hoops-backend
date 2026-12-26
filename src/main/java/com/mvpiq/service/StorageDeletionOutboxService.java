@@ -97,7 +97,12 @@ public class StorageDeletionOutboxService {
                 " LEFT JOIN data_erasure_requests request ON request.id = candidate.erasure_request_id " +
                 " WHERE COALESCE(request.user_id, candidate.owner_user_id) = u.id " +
                 " AND candidate.status IN ('PENDING','RETRY') AND candidate.next_attempt_at <= now()) " +
-                " ORDER BY u.id LIMIT :batch_limit FOR UPDATE SKIP LOCKED")
+                " ORDER BY (SELECT candidate.id FROM storage_deletion_outbox candidate " +
+                " LEFT JOIN data_erasure_requests request ON request.id = candidate.erasure_request_id " +
+                " WHERE COALESCE(request.user_id, candidate.owner_user_id) = u.id " +
+                " AND candidate.status IN ('PENDING','RETRY') AND candidate.next_attempt_at <= now() " +
+                " ORDER BY candidate.next_attempt_at, candidate.created_at, candidate.id LIMIT 1) " +
+                " LIMIT :batch_limit FOR UPDATE SKIP LOCKED")
                 .setParameter("batch_limit", batchLimit)
                 .getResultList();
 
@@ -111,7 +116,7 @@ public class StorageDeletionOutboxService {
                 " SELECT 1 FROM data_erasure_requests r WHERE r.id = storage_deletion_outbox.erasure_request_id " +
                 " AND (r.legal_hold = TRUE OR EXISTS (SELECT 1 FROM data_retention_holds h " +
                 " WHERE h.user_id = r.user_id AND (h.expires_at IS NULL OR h.expires_at > now()))))) " +
-                " ORDER BY next_attempt_at, created_at LIMIT :batch_limit " +
+                " ORDER BY next_attempt_at, created_at, id LIMIT :batch_limit " +
                 " FOR UPDATE SKIP LOCKED" +
                 ") " +
                 "UPDATE storage_deletion_outbox o " +
