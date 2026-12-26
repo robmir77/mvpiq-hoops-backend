@@ -117,7 +117,7 @@ public class AiPromptBuilderService {
         prompt.append("- Keep the sum of exercise durations in each session within the requested session duration\n");
         prompt.append("- Structure a progressive plan: establish technique and baseline in week 1, build controlled volume or complexity in middle weeks, and consolidate or deload appropriately near the end.\n");
         prompt.append("- Each week must include a concise Italian progressionNote explaining the training emphasis and how it develops from the previous week.\n");
-        prompt.append("              \\\"sets\\\": 3,\\n");
+        prompt.append("              \"sets\": 3,\n");
         prompt.append("- Increase workload gradually; avoid abrupt jumps and preserve recovery.\n");
         
         // JSON Structure
@@ -127,7 +127,7 @@ public class AiPromptBuilderService {
         prompt.append("  \"weeks\": [\n");
         prompt.append("    {\n");
         prompt.append("      \"week\": 1,\n");
-        prompt.append("      \\\"progressionNote\\\": \\\"Consolidamento della tecnica e del controllo.\\\",\\n");
+        prompt.append("      \"progressionNote\": \"Consolidamento della tecnica e del controllo.\",\n");
         prompt.append("      \"days\": [\n");
         prompt.append("        {\n");
         prompt.append("          \"day\": 1,\n");
@@ -137,7 +137,7 @@ public class AiPromptBuilderService {
         prompt.append("              \"exerciseId\": \"uuid-exercise\",\n");
         prompt.append("              \"name\": \"Exercise Name\",\n");
         prompt.append("              \"durationMinutes\": 10,\n");
-        prompt.append("              \\\"sets\\\": 3,\\n");
+        prompt.append("              \"sets\": 3,\n");
         prompt.append("              \"repetitions\": 50,\n");
         prompt.append("              \"notes\": \"Technique tips\"\n");
         prompt.append("            }\n");
