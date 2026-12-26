@@ -174,10 +174,16 @@ public class AccountErasureProcessor {
                 "WHERE owner_id = :userId AND storage_path IS NULL AND COALESCE(storage_url, '') = '' " +
                 "AND thumbnail_url IS NULL")
                 .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery(
+                "UPDATE media_assets SET owner_id = NULL, title = 'Removed media', description = NULL, " +
+                "visibility = 'PRIVATE', storage_url = '', storage_path = NULL, external_url = NULL " +
+                "WHERE owner_id = :userId AND storage_path IS NOT NULL AND length(trim(storage_path)) = 0 " +
+                "AND COALESCE(storage_url, '') = '' AND thumbnail_url IS NULL")
+                .setParameter("userId", userId).executeUpdate();
 
         // Remove account-owned operational/profile data. Shared competition,
         // conversation, consent and audit records are deliberately preserved.
-        delete("DELETE FROM trainer_athlete_assignments WHERE trainer_user_id = :userId", userId);
+        delete("DELETE FROM trainer_athlete_assignments WHERE trainer_user_id = :userId OR athlete_user_id = :userId", userId);
         delete("DELETE FROM training_program_assignments WHERE athlete_user_id = :userId OR trainer_user_id = :userId", userId);
         delete("DELETE FROM training_program_interest_requests WHERE athlete_user_id = :userId OR trainer_user_id = :userId", userId);
         delete("DELETE FROM team_memberships WHERE user_id = :userId", userId);
