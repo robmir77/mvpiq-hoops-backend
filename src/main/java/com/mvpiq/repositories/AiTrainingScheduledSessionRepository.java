@@ -11,6 +11,12 @@ import java.util.UUID;
 
 @ApplicationScoped
 public class AiTrainingScheduledSessionRepository implements PanacheRepositoryBase<AiTrainingScheduledSession, UUID> {
+    public boolean isTableAvailable() {
+        Object result = getEntityManager().createNativeQuery(
+                "SELECT to_regclass('public.ai_training_scheduled_sessions') IS NOT NULL").getSingleResult();
+        return Boolean.TRUE.equals(result);
+    }
+
     public List<AiTrainingScheduledSession> findDueBetween(OffsetDateTime from, OffsetDateTime to) {
         return list("status = 'PLANNED' AND scheduledAt >= ?1 AND scheduledAt < ?2 ORDER BY scheduledAt", from, to);
     }
