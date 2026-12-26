@@ -188,6 +188,14 @@ public class AccountErasureProcessor {
         delete("DELETE FROM training_program_interest_requests WHERE athlete_user_id = :userId OR trainer_user_id = :userId", userId);
         delete("DELETE FROM team_memberships WHERE user_id = :userId", userId);
         delete("DELETE FROM organization_memberships WHERE user_id = :userId", userId);
+        entityManager.createNativeQuery("UPDATE team_memberships SET invited_by = NULL WHERE invited_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE organization_memberships SET invited_by = NULL WHERE invited_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE trainer_athlete_assignments SET assigned_by = NULL WHERE assigned_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE team_matches SET season_end_set_by = NULL WHERE season_end_set_by = :userId")
+                .setParameter("userId", userId).executeUpdate();
         delete("DELETE FROM trainer_feedbacks WHERE player_id = :userId OR trainer_id = :userId", userId);
         delete("DELETE FROM trainer_follows WHERE player_id = :userId OR trainer_id = :userId", userId);
         delete("DELETE FROM user_friendships WHERE requester_id = :userId OR recipient_id = :userId OR user_high_id = :userId OR user_low_id = :userId", userId);
