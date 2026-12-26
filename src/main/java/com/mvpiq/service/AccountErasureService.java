@@ -186,6 +186,17 @@ public class AccountErasureService {
     }
 
     @Transactional
+    public String getRequestStatus(UUID requestId) {
+        try {
+            return (String) entityManager.createNativeQuery(
+                    "SELECT status FROM data_erasure_requests WHERE id = :id")
+                    .setParameter("id", requestId).getSingleResult();
+        } catch (NoResultException missing) {
+            throw new NotFoundException("Erasure request not found.");
+        }
+    }
+
+    @Transactional
     public UUID requestOwnAccountErasure(UUID userId) {
         if (userId == null) throw new ForbiddenException("Authenticated account is required");
         User user = users.findById(userId);
