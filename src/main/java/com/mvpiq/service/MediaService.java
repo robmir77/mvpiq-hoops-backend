@@ -146,7 +146,7 @@ public class MediaService {
 
     @Transactional
     public void deleteMedia(UUID userId, UUID mediaId) {
-        MediaAsset media = mediaRepo.findById(mediaId);
+        MediaAsset media = findMediaForUpdate(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
         if (!userId.equals(media.getOwnerId())) throw new ForbiddenException("You can only delete your own media");
         publicationConsentService.revokeIfGranted(mediaId, userId);
@@ -217,7 +217,7 @@ public class MediaService {
         // visibility transitions and deletion cannot race a grant/revocation.
         entityManager.createNativeQuery("SELECT id FROM media_assets WHERE id = :mediaId FOR UPDATE")
                 .setParameter("mediaId", mediaId).getSingleResult();
-        MediaAsset media = mediaRepo.findById(mediaId);
+        MediaAsset media = findMediaForUpdate(mediaId);
         if (media == null) throw new NotFoundException("Media not found");
         return media;
     }
