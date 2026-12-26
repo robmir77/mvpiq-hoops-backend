@@ -11,8 +11,10 @@ import com.mvpiq.enums.GenerationStatus;
 import com.mvpiq.enums.SourceType;
 import com.mvpiq.model.AthleteGoal;
 import com.mvpiq.model.Player;
+import com.mvpiq.model.Exercise;
 import com.mvpiq.model.TrainingProgram;
 import com.mvpiq.repositories.AthleteGoalsRepository;
+import com.mvpiq.repositories.ExerciseRepository;
 import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.repositories.TrainingProgramRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -45,6 +47,9 @@ public class AiTrainingService {
     
     @Inject
     TrainingProgramRepository trainingProgramRepository;
+
+    @Inject
+    ExerciseRepository exerciseRepository;
     
     @Inject
     ObjectMapper objectMapper;
@@ -185,75 +190,52 @@ public class AiTrainingService {
     }
     
     private TrainingProgramDTO generateFallbackProgram(TrainingGenerationRequestDTO request) {
+        List<Exercise> publicExercises = exerciseRepository.findPublicExercises();
+        if (publicExercises.isEmpty()) {
+            throw new IllegalStateException("No public exercises are available for a safe fallback program");
+        }
+
+        int sessionDuration = request.getSessionDurationMinutes();
+        int exerciseCount = Math.min(3, publicExercises.size());
         List<TrainingProgramDTO.TrainingWeekDTO> weeks = new ArrayList<>();
-        
+
         for (int week = 1; week <= request.getWeeks(); week++) {
             List<TrainingProgramDTO.TrainingDayDTO> days = new ArrayList<>();
-            
             for (int day = 1; day <= request.getSessionsPerWeek(); day++) {
-                List<TrainingProgramDTO.TrainingExerciseDTO> exercises = generateFallbackExercises(request.getSessionDurationMinutes());
-                
+                List<TrainingProgramDTO.TrainingExerciseDTO> exercises = new ArrayList<>();
+                int baseDuration = sessionDuration / exerciseCount;
+                int remainder = sessionDuration % exerciseCount;
+
+                for (int index = 0; index < exerciseCount; index++) {
+                    int catalogIndex = Math.floorMod((week - 1) * request.getSessionsPerWeek() + day - 1 + index, publicExercises.size());
+                    Exercise exercise = publicExercises.get(catalogIndex);
+                    exercises.add(TrainingProgramDTO.TrainingExerciseDTO.builder()
+                            .exerciseId(exercise.getId().toString())
+                            .name(exercise.getTitle())
+                            .durationMinutes(baseDuration + (index < remainder ? 1 : 0))
+                            .repetitions(null)
+                            .notes(exercise.getInstructions() != null ? exercise.getInstructions() : exercise.getDescription())
+                            .build());
+                }
+
                 days.add(TrainingProgramDTO.TrainingDayDTO.builder()
                         .day(day)
-                        .title(String.format("Giorno %d - Sessione di %d minuti", day, request.getSessionDurationMinutes()))
+                        .title(String.format("Giorno %d - Sessione tecnica", day))
                         .exercises(exercises)
                         .build());
             }
-            
             weeks.add(TrainingProgramDTO.TrainingWeekDTO.builder()
                     .week(week)
                     .days(days)
                     .build());
         }
-        
+
         return TrainingProgramDTO.builder()
-                .title("Programma di Allenamento - " + request.getGoal())
+                .title("Programma tecnico - " + request.getGoal())
                 .weeks(weeks)
                 .build();
     }
-    
-    private List<TrainingProgramDTO.TrainingExerciseDTO> generateFallbackExercises(Integer sessionDuration) {
-        List<TrainingProgramDTO.TrainingExerciseDTO> exercises = new ArrayList<>();
-        
-        // Warm-up (10 minutes)
-        exercises.add(TrainingProgramDTO.TrainingExerciseDTO.builder()
-                .exerciseId("warmup")
-                .name("Riscaldamento")
-                .durationMinutes(10)
-                .repetitions(null)
-                .notes("Corsa leggera e stretching dinamico")
-                .build());
-        
-        // Main exercises (sessionDuration - 20 minutes for warm-up and cool-down)
-        int mainDuration = sessionDuration - 20;
-        exercises.add(TrainingProgramDTO.TrainingExerciseDTO.builder()
-                .exerciseId("shooting")
-                .name("Esercizi di tiro")
-                .durationMinutes(mainDuration / 2)
-                .repetitions(50)
-                .notes("Tiro da diverse posizioni, focus sulla tecnica")
-                .build());
-        
-        exercises.add(TrainingProgramDTO.TrainingExerciseDTO.builder()
-                .exerciseId("dribbling")
-                .name("Dribbling e handling")
-                .durationMinutes(mainDuration / 2)
-                .repetitions(100)
-                .notes("Esercizi di dribbling con entrambe le mani")
-                .build());
-        
-        // Cool-down (10 minutes)
-        exercises.add(TrainingProgramDTO.TrainingExerciseDTO.builder()
-                .exerciseId("cooldown")
-                .name("Defaticamento")
-                .durationMinutes(10)
-                .repetitions(null)
-                .notes("Stretching statico e recupero")
-                .build());
-        
-        return exercises;
-    }
-    
+
     @Transactional
     public TrainingProgram regenerateProgram(UUID programId) {
         TrainingProgram existingProgram = trainingProgramRepository.findByIdOptional(programId)
