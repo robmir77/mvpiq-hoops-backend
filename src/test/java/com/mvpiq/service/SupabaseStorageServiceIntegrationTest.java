@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,11 +24,15 @@ class SupabaseStorageServiceIntegrationTest {
     private final List<String> methods = new ArrayList<>();
     private final List<String> paths = new ArrayList<>();
     private final AtomicInteger signedExpiry = new AtomicInteger();
+    private final AtomicInteger deleteStatus = new AtomicInteger(204);
+    private final AtomicReference<String> deleteResponseBody = new AtomicReference<>("");
     private final java.util.concurrent.atomic.AtomicBoolean bucketPublic = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @BeforeEach
     void startStorageApiContractServer() throws IOException {
         bucketPublic.set(false);
+        deleteStatus.set(204);
+        deleteResponseBody.set("");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/storage/v1/bucket/private-videos", this::handleBucket);
         server.createContext("/storage/v1/object/private-videos/", this::handleObject);
@@ -75,6 +80,25 @@ class SupabaseStorageServiceIntegrationTest {
     }
 
     @Test
+    void treatsHttp400MissingObjectAsIdempotentDelete() {
+        deleteStatus.set(400);
+        deleteResponseBody.set("{\"statusCode\":\"404\",\"error\":\"not_found\",\"message\":\"Object not found\"}");
+
+        assertDoesNotThrow(() -> service.deleteVideo("data020-smoke/missing.mp4", "private-videos"));
+        assertEquals("DELETE", methods.get(0));
+    }
+
+    @Test
+    void doesNotTreatMissingBucketAsMissingObject() {
+        deleteStatus.set(400);
+        deleteResponseBody.set("{\"message\":\"Bucket not found\"}");
+
+        RuntimeException failure = assertThrows(RuntimeException.class,
+                () -> service.deleteVideo("data020-smoke/missing.mp4", "private-videos"));
+        assertTrue(failure.getCause().getMessage().contains("HTTP 400"));
+    }
+
+    @Test
     void refusesToOperateWhenStorageBucketIsPublic() {
         bucketPublic.set(true);
         assertThrows(IllegalStateException.class, () -> service.verifyPrivateVideoBucket("private-videos"));
@@ -103,7 +127,20 @@ class SupabaseStorageServiceIntegrationTest {
             assertTrue(exchange.getRequestHeaders().getFirst("Content-Type").startsWith("video/"));
             exchange.getRequestBody().transferTo(java.io.OutputStream.nullOutputStream());
         }
-        exchange.sendResponseHeaders("DELETE".equals(exchange.getRequestMethod()) ? 204 : 200, -1);
+        if ("DELETE".equals(exchange.getRequestMethod())) {
+            int status = deleteStatus.get();
+            String body = deleteResponseBody.get();
+            if (status == 204) {
+                exchange.sendResponseHeaders(status, -1);
+            } else {
+                byte[] response = body.getBytes();
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(status, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        } else {
+            exchange.sendResponseHeaders(200, -1);
+        }
         exchange.close();
     }
 
