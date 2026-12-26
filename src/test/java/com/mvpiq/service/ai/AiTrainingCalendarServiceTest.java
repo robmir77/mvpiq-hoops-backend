@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class AiTrainingCalendarServiceTest {
@@ -60,13 +61,14 @@ class AiTrainingCalendarServiceTest {
         assertEquals(1, occurrences.get(0).getSessionNumber());
         assertEquals("Europe/Rome", occurrences.get(0).getTimeZoneId());
         assertEquals(2, occurrences.get(2).getWeekNumber());
-        assertEquals(0, occurrences.get(0).getScheduledAt().compareTo(occurrences.get(2).getScheduledAt()) < 0 ? 0 : 1);
+        assertTrue(occurrences.get(0).getScheduledAt().isBefore(occurrences.get(2).getScheduledAt()));
     }
 
     @Test
     void doesNotMaterializeDuplicateOccurrencesForSameProgram() {
         TrainingProgram program = TrainingProgram.builder()
                 .id(UUID.randomUUID())
+                .owner(User.builder().id(UUID.randomUUID()).build())
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .build();
