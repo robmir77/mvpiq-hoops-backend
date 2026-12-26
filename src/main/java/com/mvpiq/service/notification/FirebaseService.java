@@ -112,16 +112,16 @@ public class FirebaseService {
             Message firebaseMessage = messageBuilder.build();
 
             String response = FirebaseMessaging.getInstance().send(firebaseMessage);
-            log.info("Notification sent to token: {}, response: {}", token, response);
+            log.info("Notification sent to a device token, response: {}", response);
 
         } catch (FirebaseMessagingException e) {
-            log.error("Failed to send notification to token: " + token, e);
+            log.error("Failed to send notification to a device token", e);
             
             // If token is invalid, deactivate it
             if (e.getMessagingErrorCode() == MessagingErrorCode.UNREGISTERED ||
                 e.getMessagingErrorCode() == MessagingErrorCode.INVALID_ARGUMENT) {
                 deviceTokenRepository.deactivateByToken(token);
-                log.info("Deactivated invalid token: {}", token);
+                log.info("Deactivated invalid device token");
             }
         }
     }
@@ -174,7 +174,7 @@ public class FirebaseService {
                     
                     DeviceToken token = tokens.get(i);
                     deviceTokenRepository.deactivateByToken(token.getToken());
-                    log.info("Deactivated invalid token: {}", token.getToken());
+                    log.info("Deactivated invalid device token");
                 }
             }
         }
