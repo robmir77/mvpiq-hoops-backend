@@ -178,15 +178,16 @@ public class AiTrainingService {
         if (publicCatalog.isEmpty()) throw new IllegalArgumentException("Public exercise catalog is empty");
 
         for (TrainingProgramDTO.TrainingWeekDTO week : generated.getWeeks()) {
-            if (week.getDays() == null || week.getDays().size() != request.getSessionsPerWeek()) {
+            if (week == null || week.getDays() == null || week.getDays().size() != request.getSessionsPerWeek()) {
                 throw new IllegalArgumentException("AI week does not contain the requested number of sessions");
             }
             for (TrainingProgramDTO.TrainingDayDTO day : week.getDays()) {
-                if (day.getExercises() == null || day.getExercises().isEmpty()) {
+                if (day == null || day.getExercises() == null || day.getExercises().isEmpty()) {
                     throw new IllegalArgumentException("AI session contains no exercises");
                 }
                 int totalDuration = 0;
                 for (TrainingProgramDTO.TrainingExerciseDTO item : day.getExercises()) {
+                    if (item == null) throw new IllegalArgumentException("AI session contains an invalid exercise");
                     Exercise catalogExercise = publicCatalog.get(item.getExerciseId());
                     if (catalogExercise == null) {
                         throw new IllegalArgumentException("AI selected an exercise outside the public catalog");
