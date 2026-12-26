@@ -180,6 +180,10 @@ public class FirebaseService {
         }
     }
 
+    public boolean hasActiveDeviceTokens(UUID userId) {
+        return !deviceTokenRepository.findByUserId(userId).isEmpty();
+    }
+
     public boolean isInitialized() {
         return initialized;
     }

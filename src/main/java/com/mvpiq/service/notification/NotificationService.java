@@ -199,6 +199,10 @@ public class NotificationService {
             log.warn("Skipping scheduled training push because Firebase is not initialized");
             return;
         }
+        if (!firebaseService.hasActiveDeviceTokens(userId)) {
+            log.warn("Skipping scheduled training push because the user has no active device token");
+            return;
+        }
         Map<String, String> data = Map.of(
                 "type", "TRAINING_REMINDER",
                 "action", "OPEN_TRAINING_SESSION",
