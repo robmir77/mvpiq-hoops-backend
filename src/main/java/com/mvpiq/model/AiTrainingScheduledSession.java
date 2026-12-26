@@ -50,6 +50,10 @@ public class AiTrainingScheduledSession {
     @Column(name = "planned_duration_minutes")
     private Integer plannedDurationMinutes;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "completed_exercise_ids", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default private Object completedExerciseIds = java.util.List.of();
+
     @Column(name = "scheduled_at", nullable = false)
     private OffsetDateTime scheduledAt;
 
