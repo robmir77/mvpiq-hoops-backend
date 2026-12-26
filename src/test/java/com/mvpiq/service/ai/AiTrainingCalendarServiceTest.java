@@ -69,6 +69,7 @@ class AiTrainingCalendarServiceTest {
         TrainingProgram program = TrainingProgram.builder()
                 .id(UUID.randomUUID())
                 .owner(User.builder().id(UUID.randomUUID()).build())
+                .programJson(new Object())
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .build();
