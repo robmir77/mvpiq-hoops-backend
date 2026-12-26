@@ -35,6 +35,9 @@ public class MediaService {
     @Inject
     MediaPublicationConsentService publicationConsentService;
 
+    @Inject
+    GuardianConsentService guardianConsentService;
+
     @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
     String privateVideosBucket;
 
@@ -49,13 +52,26 @@ public class MediaService {
 
     public List<MediaAssetDTO> getVideosByAthlete(UUID athleteId, UUID requesterId) {
         boolean owner = requesterId != null && requesterId.equals(athleteId);
-        List<MediaAsset> assets = owner ? mediaRepo.findByOwner(athleteId) : mediaRepo.findPublicByOwner(athleteId);
+        boolean verifiedGuardian = false;
+        if (!owner && requesterId != null) {
+            try {
+                guardianConsentService.requireVerifiedGuardian(athleteId, requesterId);
+                verifiedGuardian = true;
+            } catch (ForbiddenException ignored) {
+                // Non-owners without a verified guardian relationship see public media only.
+            }
+        }
+        List<MediaAsset> assets = owner || verifiedGuardian
+                ? mediaRepo.findByOwner(athleteId)
+                : mediaRepo.findPublicByOwner(athleteId);
         return assets.stream()
-                .filter(asset -> owner || ("SUPABASE".equalsIgnoreCase(asset.getStorageProvider())
+                .filter(asset -> owner || verifiedGuardian || ("SUPABASE".equalsIgnoreCase(asset.getStorageProvider())
                         && asset.getStoragePath() != null
                         && privateVideosBucket.equals(asset.getStorageBucket())
                         && publicationConsentService.hasActiveConsent(asset)))
-                .map(asset -> toDto(asset, requesterId)).toList();
+                // Verified guardians may see private asset metadata to make a consent decision,
+                // but never receive a signed URL for the private original.
+                .map(asset -> toDto(asset, owner ? requesterId : null)).toList();
     }
 
     @Transactional
