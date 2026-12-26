@@ -97,6 +97,7 @@ public class AccountErasureService {
         try {
             UUID existing = (UUID) entityManager.createNativeQuery(
                     "SELECT id FROM data_erasure_requests WHERE user_id = :userId AND request_type = 'ACCOUNT' " +
+                    "AND status IN ('PENDING','PROCESSING','RETRY','REVIEW_REQUIRED','COMPLETED') " +
                     "ORDER BY requested_at DESC LIMIT 1")
                     .setParameter("userId", userId).getSingleResult();
             return existing;
