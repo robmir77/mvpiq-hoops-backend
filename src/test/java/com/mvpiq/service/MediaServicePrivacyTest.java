@@ -112,6 +112,7 @@ class MediaServicePrivacyTest {
         UUID ownerId = UUID.randomUUID();
         UUID guardianId = UUID.randomUUID();
         MediaAsset privateAsset = asset(UUID.randomUUID(), ownerId, "private-videos", "PRIVATE");
+        privateAsset.setThumbnailUrl("https://project.supabase.co/storage/v1/object/private-videos/" + ownerId + "/thumb.jpg");
         when(mediaRepository.findByOwner(ownerId)).thenReturn(List.of(privateAsset));
         when(userRepository.findById(ownerId)).thenReturn(null);
 
@@ -119,9 +120,37 @@ class MediaServicePrivacyTest {
 
         assertEquals(1, result.size());
         assertNull(result.get(0).getStorageUrl());
+        assertNull(result.get(0).getThumbnailUrl());
         assertNull(result.get(0).getOwnerId());
         verify(guardianConsentService).requireVerifiedGuardian(ownerId, guardianId);
         verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void ownerReceivesShortLivedSignedThumbnailInsteadOfRawSupabaseObjectUrl() {
+        UUID ownerId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        String thumbnailUrl = "https://project.supabase.co/storage/v1/object/private-videos/" + ownerId + "/thumb.jpg";
+        String thumbnailPath = ownerId + "/thumb.jpg";
+        MediaAsset privateAsset = asset(mediaId, ownerId, "private-videos", "PRIVATE");
+        privateAsset.setThumbnailUrl(thumbnailUrl);
+        User owner = new User();
+        owner.setDisplayName("Owner");
+        when(mediaRepository.findByOwner(ownerId)).thenReturn(List.of(privateAsset));
+        when(userRepository.findById(ownerId)).thenReturn(owner);
+        when(storageService.parseStorageObjectLocation(thumbnailUrl))
+                .thenReturn(java.util.Optional.of(new SupabaseStorageService.StorageObjectLocation(
+                        "private-videos", thumbnailPath)));
+        when(storageService.createSignedVideoUrl(privateAsset.getStoragePath(), 60, "private-videos"))
+                .thenReturn("https://signed.example/original");
+        when(storageService.createSignedVideoUrl(thumbnailPath, 60, "private-videos"))
+                .thenReturn("https://signed.example/thumbnail");
+
+        List<MediaAssetDTO> result = service.getVideosByAthlete(ownerId, ownerId);
+
+        assertEquals("https://signed.example/thumbnail", result.get(0).getThumbnailUrl());
+        assertFalse(result.get(0).getThumbnailUrl().contains("/storage/v1/object/private-videos/"));
+        verify(storageService).createSignedVideoUrl(thumbnailPath, 60, "private-videos");
     }
 
     @Test
