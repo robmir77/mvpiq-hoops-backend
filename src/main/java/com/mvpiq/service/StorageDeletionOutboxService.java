@@ -52,8 +52,8 @@ public class StorageDeletionOutboxService {
                 "WITH due AS (" +
                 " SELECT id FROM storage_deletion_outbox " +
                 " WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
-                " ORDER BY next_attempt_at, created_at " +
-                " FOR UPDATE SKIP LOCKED LIMIT :batch_limit" +
+                " ORDER BY next_attempt_at, created_at LIMIT :batch_limit " +
+                " FOR UPDATE SKIP LOCKED" +
                 ") " +
                 "UPDATE storage_deletion_outbox o " +
                 "SET status = 'PROCESSING', locked_at = now(), attempt_count = o.attempt_count + 1, updated_at = now() " +

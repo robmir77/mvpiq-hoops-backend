@@ -33,7 +33,7 @@ public class AccountErasureWorker {
         List<?> ids = entityManager.createNativeQuery(
                 "WITH due AS (SELECT id FROM data_erasure_requests " +
                 "WHERE status IN ('PENDING','RETRY') AND next_attempt_at <= now() " +
-                "ORDER BY next_attempt_at, requested_at FOR UPDATE SKIP LOCKED LIMIT :batch) " +
+                "ORDER BY next_attempt_at, requested_at LIMIT :batch FOR UPDATE SKIP LOCKED) " +
                 "UPDATE data_erasure_requests r SET status = 'PROCESSING', attempt_count = attempt_count + 1, " +
                 "started_at = COALESCE(started_at, now()), updated_at = now() FROM due WHERE r.id = due.id " +
                 "RETURNING r.id")
