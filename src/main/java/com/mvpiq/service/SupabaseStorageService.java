@@ -170,8 +170,10 @@ public class SupabaseStorageService {
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 404) return; // already absent: idempotent success
-            if (response.statusCode() == 400 && isMissingObjectResponse(response.body())) {
-                return; // Supabase may encode a missing object as HTTP 400
+            if (response.statusCode() == 400) {
+                String errorCode = classifyStorageError(response.body());
+                if ("OBJECT_NOT_FOUND".equals(errorCode)) return;
+                throw new RuntimeException("Storage delete failed: HTTP 400 " + errorCode);
             }
             if (response.statusCode() != 200 && response.statusCode() != 204) {
                 throw new RuntimeException("Storage delete failed: HTTP " + response.statusCode());
@@ -181,17 +183,26 @@ public class SupabaseStorageService {
         }
     }
 
-    private boolean isMissingObjectResponse(String body) {
-        if (body == null || body.isBlank()) return false;
+    private String classifyStorageError(String body) {
+        if (body == null || body.isBlank()) return "UNKNOWN_RESPONSE";
         String normalized = body.toLowerCase(java.util.Locale.ROOT);
-        if (normalized.contains("bucket not found") || normalized.contains("bucket does not exist")) {
-            return false;
+        if (normalized.contains("bucket") && (normalized.contains("not found") || normalized.contains("does not exist"))) {
+            return "BUCKET_NOT_FOUND";
         }
-        return normalized.contains("object not found")
-                || normalized.contains("no such key")
-                || normalized.contains("object does not exist")
-                || normalized.contains("not_found")
-                || (normalized.contains("not found") && !normalized.contains("bucket"));
+        if (normalized.contains("object not found") || normalized.contains("no such key")
+                || normalized.contains("object does not exist") || normalized.contains("not_found")
+                || (normalized.contains("not found") && !normalized.contains("bucket"))) {
+            return "OBJECT_NOT_FOUND";
+        }
+        if (normalized.contains("unauthorized") || normalized.contains("invalid jwt")
+                || normalized.contains("invalid api key") || normalized.contains("permission denied")) {
+            return "AUTH_OR_PERMISSION";
+        }
+        if (normalized.contains("invalid key") || normalized.contains("invalid path")
+                || normalized.contains("invalid object name")) {
+            return "INVALID_OBJECT_PATH";
+        }
+        return "OTHER";
     }
 
     public record StorageObjectLocation(String bucket, String objectPath) {}

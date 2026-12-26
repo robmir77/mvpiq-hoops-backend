@@ -49,8 +49,13 @@ public class StorageDeletionOutboxWorker {
         Throwable current = failure;
         while (current != null) {
             String message = current.getMessage();
-            if (message != null && message.matches("Storage delete failed: HTTP [0-9]{3}")) {
-                return "HTTP_" + message.substring(message.length() - 3);
+            if (message != null) {
+                java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                        "Storage delete failed: HTTP ([0-9]{3})(?: ([A-Z_]+))?").matcher(message);
+                if (matcher.matches()) {
+                    return "HTTP_" + matcher.group(1)
+                            + (matcher.group(2) == null ? "" : "_" + matcher.group(2));
+                }
             }
             String type = current.getClass().getSimpleName();
             if ("HttpTimeoutException".equals(type)) return "HTTP_TIMEOUT";
