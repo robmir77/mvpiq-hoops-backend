@@ -148,7 +148,10 @@ public class AccountErasureService {
                 "(SELECT COUNT(*) FROM player_cv_highlights h JOIN player_cv cv ON cv.id = h.cv_id " +
                 "WHERE cv.player_id = :userId AND COALESCE(h.thumbnail_url, '') <> '') + " +
                 "(SELECT COUNT(*) FROM shot_events se JOIN workout_sessions ws ON ws.id = se.workout_session_id " +
-                "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL)")
+                "WHERE ws.player_id = :userId AND se.video_clip_path IS NOT NULL) + " +
+                "(SELECT COUNT(*) FROM team_match_reports r WHERE " +
+                "(r.created_by = :userId OR r.submitted_by = :userId OR r.confirmed_by = :userId) " +
+                "AND (COALESCE(r.official_report_path, '') <> '' OR COALESCE(r.official_report_url, '') <> ''))")
                 .setParameter("userId", targetUserId).getSingleResult()).longValue();
         if (unresolvedAssets > 0) {
             throw new jakarta.ws.rs.WebApplicationException(
