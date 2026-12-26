@@ -79,7 +79,7 @@ public class AiPromptBuilderService {
         
         prompt.append("- Primary skill focus: ").append(request.getSkillFocus() != null ? request.getSkillFocus() : "GENERAL").append("\n");
         prompt.append("- Prioritize exercises whose category, title, tags and instructions directly train this skill; do not fill sessions with unrelated exercises.\n");
-        prompt.append("- Skill-specific coaching: ").append(skillFocusGuidance(request.getSkillFocus())).append("\\n");
+        prompt.append("- Skill-specific coaching: ").append(skillFocusGuidance(request.getSkillFocus())).append("\n");
 
         // Availability
         prompt.append("\nAvailability:\n");
