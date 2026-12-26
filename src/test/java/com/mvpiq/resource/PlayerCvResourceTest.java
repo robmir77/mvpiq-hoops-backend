@@ -48,7 +48,29 @@ class PlayerCvResourceTest {
 
         resource.get(owner);
 
-        verify(service).getCv(owner);
+        verify(service).getCv(owner, false);
+    }
+
+    @Test
+    void trainerPdfUsesThePublicSafeHighlightView() {
+        UUID owner = UUID.randomUUID();
+        RoleBasedSecurityService security = mock(RoleBasedSecurityService.class);
+        PlayerCvService service = mock(PlayerCvService.class);
+        PdfGenerationService pdf = mock(PdfGenerationService.class);
+        PlayerCvResource resource = new PlayerCvResource();
+        resource.securityService = security;
+        resource.service = service;
+        resource.pdfService = pdf;
+
+        when(security.isOwner(owner)).thenReturn(false);
+        when(security.hasRole(UserRole.ADMIN)).thenReturn(false);
+        when(security.hasRole(UserRole.TRAINER)).thenReturn(true);
+        when(service.isSharingEnabled(owner)).thenReturn(true);
+        when(pdf.generatePdf(owner, false)).thenReturn(new byte[]{1, 2, 3});
+
+        resource.downloadPdf(owner);
+
+        verify(pdf).generatePdf(owner, false);
     }
 
     @Test
@@ -66,6 +88,6 @@ class PlayerCvResourceTest {
         when(service.isSharingEnabled(owner)).thenReturn(false);
 
         assertThrows(ForbiddenException.class, () -> resource.get(owner));
-        verify(service, never()).getCv(owner);
+        verify(service, never()).getCv(owner, false);
     }
 }
