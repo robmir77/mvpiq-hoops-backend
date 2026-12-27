@@ -338,8 +338,12 @@ public class PlayerCvService {
             mediaId = media.getId();
             String mediaExternalUrl = safeHttpUrl(media.getExternalUrl());
             if (mediaExternalUrl != null) {
+                boolean consentedPublic = "PUBLIC".equalsIgnoreCase(media.getVisibility())
+                        && publicationConsentService != null
+                        && publicationConsentService.hasActiveConsent(media);
+                if (!ownerView && !consentedPublic) return null;
                 externalUrl = mediaExternalUrl;
-                allowStorageThumbnail = false;
+                allowStorageThumbnail = ownerView || consentedPublic;
             } else if ("SUPABASE".equalsIgnoreCase(media.getStorageProvider())) {
                 boolean consentedPublic = "PUBLIC".equalsIgnoreCase(media.getVisibility())
                         && publicationConsentService != null
