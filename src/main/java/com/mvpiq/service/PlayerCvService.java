@@ -477,7 +477,7 @@ public class PlayerCvService {
   :root { --orange: #ff8c00; --bg: #0b0f1a; --card: #1e2433; --border: #2a2a2a; --text: #fff; --muted: #aaa; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
-  .header { background: linear-gradient(135deg, #0b0f1a 0%, #1a2035 100%); padding: 40px 24px 32px; border-bottom: 2px solid var(--orange); }
+  .header { background: linear-gradient(135deg, #0b0f1a 0%%, #1a2035 100%%); padding: 40px 24px 32px; border-bottom: 2px solid var(--orange); }
   .badge { display: inline-block; background: var(--orange); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 4px 10px; border-radius: 20px; margin-bottom: 12px; text-transform: uppercase; }
   .headline { font-size: clamp(20px, 4vw, 28px); font-weight: 800; color: var(--text); margin-bottom: 8px; }
   .summary { color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 680px; }
