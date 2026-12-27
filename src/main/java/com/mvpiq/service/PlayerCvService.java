@@ -300,6 +300,8 @@ public class PlayerCvService {
     private PlayerCvDTO toDTO(PlayerCv cv, List<PlayerCvTeam> teams, List<PlayerCvHighlight> highlights,
                               boolean ownerView) {
         PlayerCvDTO dto = new PlayerCvDTO();
+        dto.setPlayerName(cv.getPlayer() != null && cv.getPlayer().getDisplayName() != null
+                && !cv.getPlayer().getDisplayName().isBlank() ? cv.getPlayer().getDisplayName() : "Atleta");
         dto.setHeadline(cv.getHeadline());
         dto.setSummary(cv.getSummary());
         dto.setStats(cv.getStats());
@@ -479,6 +481,7 @@ public class PlayerCvService {
   body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
   .header { background: linear-gradient(135deg, #0b0f1a 0%%, #1a2035 100%%); padding: 40px 24px 32px; border-bottom: 2px solid var(--orange); }
   .badge { display: inline-block; background: var(--orange); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 4px 10px; border-radius: 20px; margin-bottom: 12px; text-transform: uppercase; }
+  .player-name { color: var(--muted); font-size: 15px; font-weight: 600; margin-bottom: 6px; }
   .headline { font-size: clamp(20px, 4vw, 28px); font-weight: 800; color: var(--text); margin-bottom: 8px; }
   .summary { color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 680px; }
   .container { max-width: 760px; margin: 0 auto; padding: 32px 24px; }
@@ -505,6 +508,7 @@ public class PlayerCvService {
 <div class="header">
   <div style="max-width:760px;margin:0 auto">
     <div class="badge">🏀 MVPiQ Hoops</div>
+    <div class="player-name">%s</div>
     <div class="headline">%s</div>
     %s
   </div>
@@ -526,6 +530,7 @@ public class PlayerCvService {
 </body>
 </html>
 """.formatted(
+                esc(cv.getPlayerName()),
                 esc(cv.getHeadline() != null ? cv.getHeadline() : "CV Sportivo"),
                 cv.getSummary() != null ? "<div class='summary'>" + esc(cv.getSummary()) + "</div>" : "",
                 statsSection,
