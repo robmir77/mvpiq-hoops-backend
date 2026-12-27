@@ -1,5 +1,8 @@
 package com.mvpiq.resource;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import com.mvpiq.enums.UserRole;
 import com.mvpiq.enums.SourceType;
 import com.mvpiq.enums.GenerationStatus;
@@ -32,6 +35,9 @@ import java.util.UUID;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class TrainingResource {
+
+    @Inject
+    ObjectMapper objectMapper;
 
     @Inject
     TrainingService trainingService;
@@ -68,13 +74,13 @@ public class TrainingResource {
                 .owner(owner)
                 .title(request.getTitle().trim())
                 .description(normalize(request.getDescription()))
-                .programJson(request.getProgramJson() != null ? request.getProgramJson() : java.util.Map.of("weeks", List.of()))
+                .programJson(toJsonNode(request.getProgramJson() != null ? request.getProgramJson() : java.util.Map.of("weeks", List.of())))
                 .isPublic(isPublic)
                 .createdAt(now)
                 .updatedAt(now)
                 .estimatedDurationMinutes(request.getEstimatedDurationMinutes())
                 .difficulty(normalize(request.getDifficulty()))
-                .tags(request.getTags() != null ? request.getTags().stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList() : List.of())
+                .tags(toJsonNode(request.getTags() != null ? request.getTags().stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList() : List.of()))
                 .publishedAt(isPublic ? now : null)
                 .sourceType(SourceType.MANUAL)
                 .generatedByAi(false)
@@ -106,10 +112,10 @@ public class TrainingResource {
 
         if (request.getTitle() != null) program.setTitle(request.getTitle().trim());
         if (request.getDescription() != null) program.setDescription(normalize(request.getDescription()));
-        if (request.getProgramJson() != null) program.setProgramJson(request.getProgramJson());
+        if (request.getProgramJson() != null) program.setProgramJson(toJsonNode(request.getProgramJson()));
         if (request.getEstimatedDurationMinutes() != null) program.setEstimatedDurationMinutes(request.getEstimatedDurationMinutes());
         if (request.getDifficulty() != null) program.setDifficulty(request.getDifficulty().trim().toUpperCase());
-        if (request.getTags() != null) program.setTags(request.getTags().stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList());
+        if (request.getTags() != null) program.setTags(toJsonNode(request.getTags().stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList()));
         if (request.getIsPublic() != null) {
             program.setIsPublic(request.getIsPublic());
             program.setPublishedAt(Boolean.TRUE.equals(request.getIsPublic())
@@ -288,6 +294,10 @@ public class TrainingResource {
                 }
             }
         }
+    }
+
+    private JsonNode toJsonNode(Object value) {
+        return objectMapper.valueToTree(value);
     }
 
     private String normalize(String value) {
