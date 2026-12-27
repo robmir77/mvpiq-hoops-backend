@@ -1,6 +1,7 @@
 package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.mvpiq.client.GroqClient;
 import com.mvpiq.dto.ai.GroqChatCompletionRequestDTO;
 import com.mvpiq.dto.ai.GroqChatCompletionResponseDTO;
@@ -99,11 +100,12 @@ class AiTrainingServiceTest {
         assertEquals(Boolean.FALSE, requestCaptor.getValue().getIncludeReasoning());
         assertEquals(1, requestCaptor.getValue().getMessages().size());
         assertTrue(result.getAiPrompt().contains("failed validation"));
-        assertTrue(result.getAiGenerationParameters() instanceof Map<?, ?>);
-        Map<?, ?> generationParameters = (Map<?, ?>) result.getAiGenerationParameters();
-        assertEquals("Migliorare il tiro", generationParameters.get("goal"));
-        assertTrue(result.getProgramJson() instanceof Map<?, ?>);
-        TrainingProgramDTO program = mapper.convertValue(result.getProgramJson(), TrainingProgramDTO.class);
+        JsonNode generationParameters = result.getAiGenerationParameters();
+        assertTrue(generationParameters != null && generationParameters.isObject());
+        assertEquals("Migliorare il tiro", generationParameters.path("goal").asText());
+        JsonNode programJson = result.getProgramJson();
+        assertTrue(programJson != null && programJson.isObject());
+        TrainingProgramDTO program = mapper.treeToValue(programJson, TrainingProgramDTO.class);
         assertEquals(publicExercise.getId().toString(),
                 program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getExerciseId());
         assertEquals("Tiro piazzato",
