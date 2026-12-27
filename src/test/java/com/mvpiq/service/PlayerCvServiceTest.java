@@ -118,11 +118,16 @@ class PlayerCvServiceTest {
 
     @Test
     void enablingPublicSharingFailsClosedWhenBaseUrlIsNotConfigured() {
+        UUID playerId = UUID.randomUUID();
         PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerRepository players = mock(PlayerRepository.class);
         PlayerCvService service = new PlayerCvService();
         service.cvRepository = cvs;
+        service.playerRepository = players;
+        when(players.findByIdOptional(playerId)).thenReturn(Optional.of(activePlayer(playerId)));
+        configureShareChangeLock(service, playerId);
 
-        assertThrows(BadRequestException.class, () -> service.enableSharing(UUID.randomUUID()));
+        assertThrows(BadRequestException.class, () -> service.enableSharing(playerId));
         verifyNoInteractions(cvs);
     }
 
