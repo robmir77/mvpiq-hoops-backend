@@ -18,8 +18,8 @@ public class GroqChatCompletionRequestDTO {
     private List<Message> messages;
     private Double temperature;
 
-    @JsonProperty("top_p")
-    private Double topP;
+    @JsonProperty("include_reasoning")
+    private Boolean includeReasoning;
 
     @JsonProperty("max_completion_tokens")
     private Integer maxCompletionTokens;

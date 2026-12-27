@@ -158,17 +158,13 @@ public class AiTrainingService {
                 .model(groqModel)
                 .messages(List.of(
                         GroqChatCompletionRequestDTO.Message.builder()
-                                .role("system")
-                                .content("Generate a basketball training program. Follow the user prompt and return only the requested JSON object.")
-                                .build(),
-                        GroqChatCompletionRequestDTO.Message.builder()
                                 .role("user")
                                 .content(prompt)
                                 .build()))
                 .temperature(temperature)
-                .topP(0.95)
                 .maxCompletionTokens(4000)
                 .reasoningEffort("low")
+                .includeReasoning(false)
                 .responseFormat(Map.of(
                         "type", "json_schema",
                         "json_schema", Map.of(
