@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
+import java.util.Map;
 
 import static org.mockito.Mockito.*;
 
@@ -39,7 +40,7 @@ class NotificationServiceScheduledReminderTest {
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notifications).persist(captor.capture());
         assertEquals(NotificationType.TRAINING_REMINDER, captor.getValue().getType());
-        assertEquals("program:2026-12-28T18:30+01:00", captor.getValue().getData().get("scheduleKey"));
+        assertEquals("program:2026-12-28T18:30+01:00", ((Map<?, ?>) captor.getValue().getData()).get("scheduleKey"));
         assertTrue(captor.getValue().getMessage().contains("Programma tiro"));
     }
 
@@ -66,6 +67,6 @@ class NotificationServiceScheduledReminderTest {
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notifications).persist(captor.capture());
         assertEquals(NotificationType.TRAINING_REMINDER, captor.getValue().getType());
-        assertEquals("program:2026-12-28T18:30+01:00", captor.getValue().getData().get("scheduleKey"));
+        assertEquals("program:2026-12-28T18:30+01:00", ((Map<?, ?>) captor.getValue().getData()).get("scheduleKey"));
     }
 }
