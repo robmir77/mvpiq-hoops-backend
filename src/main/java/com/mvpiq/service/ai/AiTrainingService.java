@@ -103,6 +103,7 @@ public class AiTrainingService {
                     .aiGenerationParameters(toJsonObject(request))
                     .generationStatus(GenerationStatus.PENDING)
                     .isPublic(false)
+                    .isActive(false)
                     .build();
             
             trainingProgramRepository.persist(program);
@@ -140,7 +141,7 @@ public class AiTrainingService {
                     program.setGeneratedAt(OffsetDateTime.now());
                     program.setAiModel("FALLBACK");
                     program.setAiPrompt("Fallback program - AI unavailable or response failed validation");
-                    trainingProgramRepository.persist(program);
+                    activateProgram(program);
                     calendarService.materialize(program);
                     return program;
                 }
@@ -150,7 +151,10 @@ public class AiTrainingService {
             }
             
             trainingProgramRepository.persist(program);
-            if (program.getGenerationStatus() == GenerationStatus.COMPLETED) calendarService.materialize(program);
+            if (program.getGenerationStatus() == GenerationStatus.COMPLETED) {
+                activateProgram(program);
+                calendarService.materialize(program);
+            }
             return program;
             
         } catch (Exception e) {
@@ -419,6 +423,17 @@ public class AiTrainingService {
                 .build();
     }
 
+    private void activateProgram(TrainingProgram program) {
+        if (program == null || program.getId() == null || program.getOwner() == null
+                || program.getOwner().getId() == null) {
+            throw new IllegalStateException("A generated training program must have an owner and identifier");
+        }
+        trainingProgramRepository.deactivateOtherActiveAiPrograms(program.getOwner().getId(), program.getId());
+        program.setIsActive(true);
+        trainingProgramRepository.persist(program);
+        calendarService.cancelPlannedSessionsForOtherPrograms(program.getOwner().getId(), program.getId());
+    }
+
     @Transactional
     public TrainingProgram regenerateProgram(UUID programId) {
         TrainingProgram existingProgram = trainingProgramRepository.findByIdOptional(programId)
@@ -442,6 +457,7 @@ public class AiTrainingService {
                 .parentProgram(existingProgram)
                 .generationStatus(GenerationStatus.PENDING)
                 .isPublic(false)
+                .isActive(false)
                 .build();
         
         trainingProgramRepository.persist(newProgram);
@@ -450,10 +466,22 @@ public class AiTrainingService {
             newProgram.setGenerationStatus(GenerationStatus.GENERATING);
             trainingProgramRepository.persist(newProgram);
             
-            // Regenerate with the configured Groq model and the original prompt.
+            // Rebuild the prompt with the athlete's latest completed workouts so adaptation
+            // reflects actual execution feedback, not only the original request.
+            TrainingGenerationRequestDTO request = objectMapper.convertValue(
+                    existingProgram.getAiGenerationParameters(), TrainingGenerationRequestDTO.class);
+            request.setAthleteId(existingProgram.getOwner().getId());
+            Player athlete = playerRepository.findByIdOptional(request.getAthleteId())
+                    .orElseThrow(() -> new IllegalStateException("Athlete profile not found for adaptation"));
+            List<com.mvpiq.model.AiTrainingScheduledSession> recentSessions =
+                    calendarService.recentCompletedForAthlete(request.getAthleteId());
+            String adaptivePrompt = promptBuilderService.buildPrompt(request, athlete, existingProgram.getGoal(),
+                    recentSessions == null ? List.of() : recentSessions);
+            newProgram.setAiPrompt(adaptivePrompt);
             newProgram.setAiModel(groqModel);
-            String aiContent = generateWithGroq(newProgram.getAiPrompt(), 0.8);
-            TrainingProgramDTO aiProgram = parseAiResponse(aiContent);
+            String aiContent = generateWithGroq(adaptivePrompt, 0.8);
+            TrainingProgramDTO parsedProgram = parseAiResponse(aiContent);
+            TrainingProgramDTO aiProgram = validateGeneratedProgram(parsedProgram, request);
             newProgram.setProgramJson(toJsonObject(aiProgram));
             newProgram.setGenerationStatus(GenerationStatus.COMPLETED);
             newProgram.setGeneratedAt(OffsetDateTime.now());
@@ -464,7 +492,10 @@ public class AiTrainingService {
         }
         
         trainingProgramRepository.persist(newProgram);
-        if (newProgram.getGenerationStatus() == GenerationStatus.COMPLETED) calendarService.materialize(newProgram);
+        if (newProgram.getGenerationStatus() == GenerationStatus.COMPLETED) {
+            activateProgram(newProgram);
+            calendarService.materialize(newProgram);
+        }
         return newProgram;
     }
 }

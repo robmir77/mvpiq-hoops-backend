@@ -117,4 +117,8 @@ public class TrainingProgram {
     @JoinColumn(name = "parent_program_id")
     @JsonProperty("parent_program_id")
     private TrainingProgram parentProgram;
+
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private Boolean isActive = true;
 }

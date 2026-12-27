@@ -91,6 +91,12 @@ public class AiTrainingCalendarService {
     }
 
     @Transactional
+    public void cancelPlannedSessionsForOtherPrograms(UUID athleteId, UUID activeProgramId) {
+        if (athleteId == null || activeProgramId == null) return;
+        sessions.cancelPlannedForOtherPrograms(athleteId, activeProgramId);
+    }
+
+    @Transactional
     public AiTrainingScheduledSession reschedule(UUID athleteId, UUID sessionId, OffsetDateTime scheduledAt, String timeZoneId) {
         AiTrainingScheduledSession session = owned(athleteId, sessionId);
         if (!"PLANNED".equals(session.getStatus())) throw new BadRequestException("Only planned sessions can be rescheduled");

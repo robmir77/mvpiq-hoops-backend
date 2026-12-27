@@ -32,7 +32,12 @@ public class TrainingProgramRepository implements PanacheRepositoryBase<Training
     }
 
     public List<TrainingProgram> findCompletedAiProgramsForReminders() {
-        return list("generatedByAi = true AND generationStatus = ?1 AND owner.deletedAt IS NULL AND owner.status = 'ACTIVE'",
+        return list("generatedByAi = true AND isActive = true AND generationStatus = ?1 AND owner.deletedAt IS NULL AND owner.status = 'ACTIVE'",
                 GenerationStatus.COMPLETED);
+    }
+
+    public long deactivateOtherActiveAiPrograms(UUID ownerId, UUID activeProgramId) {
+        return update("isActive = false WHERE owner.id = ?1 AND generatedByAi = true AND isActive = true AND id <> ?2",
+                ownerId, activeProgramId);
     }
 }

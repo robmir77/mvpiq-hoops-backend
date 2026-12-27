@@ -81,7 +81,8 @@ public class TrainingReminderScheduler {
         for (AiTrainingScheduledSession session : due) {
             try {
                 TrainingProgram program = session.getTrainingProgram();
-                if (program == null || program.getOwner() == null || program.getOwner().getId() == null) continue;
+                if (program == null || !Boolean.TRUE.equals(program.getIsActive())
+                        || program.getOwner() == null || program.getOwner().getId() == null) continue;
                 TrainingGenerationRequestDTO parameters = objectMapper.convertValue(
                         program.getAiGenerationParameters(), TrainingGenerationRequestDTO.class);
                 String scheduledAt = session.getScheduledAt().toString();

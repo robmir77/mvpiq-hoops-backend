@@ -24,8 +24,13 @@ public class AiTrainingScheduledSessionRepository implements PanacheRepositoryBa
     public long countForProgram(UUID programId) { return count("trainingProgram.id", programId); }
 
     public List<AiTrainingScheduledSession> findForAthlete(UUID athleteId, OffsetDateTime from, OffsetDateTime to) {
-        return list("athlete.id = ?1 AND scheduledAt >= ?2 AND scheduledAt < ?3 ORDER BY scheduledAt",
+        return list("athlete.id = ?1 AND status <> 'CANCELLED' AND scheduledAt >= ?2 AND scheduledAt < ?3 ORDER BY scheduledAt",
                 athleteId, from, to);
+    }
+
+    public long cancelPlannedForOtherPrograms(UUID athleteId, UUID activeProgramId) {
+        return update("status = 'CANCELLED' WHERE athlete.id = ?1 AND trainingProgram.id <> ?2 AND status = 'PLANNED'",
+                athleteId, activeProgramId);
     }
 
     public List<AiTrainingScheduledSession> findRecentCompletedForAthlete(UUID athleteId, int limit) {
