@@ -100,6 +100,7 @@ class PlayerCvServiceTest {
         PlayerCvRepository cvs = mock(PlayerCvRepository.class);
         PlayerCvService service = new PlayerCvService();
         service.cvRepository = cvs;
+        service.publicBaseUrl = "https://cv.example.test";
         PlayerRepository players = mock(PlayerRepository.class);
         Player player = activePlayer(playerId);
         when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
@@ -113,6 +114,16 @@ class PlayerCvServiceTest {
         assertTrue(sharing.isShareEnabled());
         assertNotNull(sharing.getShareToken());
         assertNotEquals(previousToken.toString(), sharing.getShareToken());
+    }
+
+    @Test
+    void enablingPublicSharingFailsClosedWhenBaseUrlIsNotConfigured() {
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+
+        assertThrows(BadRequestException.class, () -> service.enableSharing(UUID.randomUUID()));
+        verifyNoInteractions(cvs);
     }
 
     @Test
