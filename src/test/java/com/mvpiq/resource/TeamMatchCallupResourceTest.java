@@ -151,6 +151,9 @@ class TeamMatchCallupResourceTest {
         PanacheQuery<TeamMatchCallup> callupQuery = mock(PanacheQuery.class);
         doReturn(callupQuery).when(resource.callups).find(anyString(), any(Object[].class));
         when(callupQuery.firstResult()).thenReturn(callup);
+        PanacheQuery<TeamMatchCallupPlayer> currentPlayersQuery = mock(PanacheQuery.class);
+        doReturn(currentPlayersQuery).when(resource.players).find(anyString(), any(Object[].class));
+        when(currentPlayersQuery.list()).thenReturn(List.of());
         when(resource.teamMemberships.findById(membershipId)).thenReturn(trainerMembership);
 
         assertThrows(BadRequestException.class, () -> resource.updateDraft(teamId, matchId, Map.of(
