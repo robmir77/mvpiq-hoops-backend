@@ -381,6 +381,7 @@ class PlayerCvServiceTest {
         UUID cvId = UUID.randomUUID();
         UUID token = UUID.randomUUID();
         Player player = activePlayer(playerId);
+        player.setDisplayName("MVP <Guard>");
         PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
                 .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now())
                 .stats(java.util.Map.of("Punti", 24, "Nota", "<script>alert(1)</script>"))
@@ -399,6 +400,8 @@ class PlayerCvServiceTest {
 
         String html = service.getPublicCvHtml(token);
 
+        assertTrue(html.contains("MVP &lt;Guard&gt;"));
+        assertFalse(html.contains("MVP <Guard>"));
         assertTrue(html.contains("Statistiche"));
         assertTrue(html.contains("Punti"));
         assertTrue(html.contains("24"));
