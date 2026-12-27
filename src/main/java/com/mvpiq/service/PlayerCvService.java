@@ -114,6 +114,9 @@ public class PlayerCvService {
 
     // ─── ENABLE SHARE ─────────────────────────────────────────
     public CvSharingDTO enableSharing(UUID playerId) {
+        if (publicBaseUrl == null || publicBaseUrl.isBlank()) {
+            throw new BadRequestException("Public CV base URL is not configured");
+        }
         PlayerCv cv = findOrCreateCvForShareChange(playerId);
         // Each activation creates a new capability token; previously shared URLs stay invalid.
         cv.setShareToken(UUID.randomUUID());
