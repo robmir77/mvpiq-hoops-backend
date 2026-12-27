@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
 
 class AiTrainingServiceTest {
     @Test
-    void replacesAnInvalidAiExerciseWithARealPublicCatalogFallback() throws Exception {
+    void replacesAnInvalidAiExerciseWithARealPublicCatalogFallback() {
         UUID playerId = UUID.randomUUID();
         Player player = new Player();
         player.setId(playerId);
@@ -104,7 +104,7 @@ class AiTrainingServiceTest {
         assertEquals("Migliorare il tiro", generationParameters.path("goal").asText());
         JsonNode programJson = result.getProgramJson();
         assertTrue(programJson != null && programJson.isObject());
-        TrainingProgramDTO program = mapper.treeToValue(programJson, TrainingProgramDTO.class);
+        TrainingProgramDTO program = mapper.convertValue(programJson, TrainingProgramDTO.class);
         assertEquals(publicExercise.getId().toString(),
                 program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getExerciseId());
         assertEquals("Tiro piazzato",
