@@ -133,8 +133,8 @@ class AiTrainingCalendarServiceTest {
         AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
                 .id(sessionId).athlete(User.builder().id(athleteId).build())
                 .status("IN_PROGRESS")
-                .exercises(List.of(TrainingProgramDTO.TrainingExerciseDTO.builder()
-                        .exerciseId("ex-1").name("Tiro").durationMinutes(20).build()))
+                .exercises(new ObjectMapper().valueToTree(List.of(TrainingProgramDTO.TrainingExerciseDTO.builder()
+                        .exerciseId("ex-1").name("Tiro").durationMinutes(20).build())))
                 .build();
         AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
         when(repository.findOwned(sessionId, athleteId)).thenReturn(java.util.Optional.of(session));
@@ -144,7 +144,7 @@ class AiTrainingCalendarServiceTest {
 
         AiTrainingScheduledSession updated = service.updateProgress(athleteId, sessionId, List.of("ex-1"));
 
-        assertEquals(List.of("ex-1"), updated.getCompletedExerciseIds());
+        assertEquals("[\"ex-1\"]", updated.getCompletedExerciseIds().toString());
         org.junit.jupiter.api.Assertions.assertThrows(jakarta.ws.rs.BadRequestException.class,
                 () -> service.updateProgress(athleteId, sessionId, List.of("unknown-exercise")));
     }
