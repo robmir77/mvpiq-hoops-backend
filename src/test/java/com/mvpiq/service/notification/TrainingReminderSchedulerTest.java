@@ -118,7 +118,7 @@ class TrainingReminderSchedulerTest {
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .generatedAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
-                .aiGenerationParameters(schedule)
+                .aiGenerationParameters(new ObjectMapper().valueToTree(schedule))
                 .build();
 
         TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
@@ -158,7 +158,7 @@ class TrainingReminderSchedulerTest {
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .generatedAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
-                .aiGenerationParameters(schedule)
+                .aiGenerationParameters(new ObjectMapper().valueToTree(schedule))
                 .build();
 
         TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
