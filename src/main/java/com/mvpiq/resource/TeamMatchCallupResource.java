@@ -99,6 +99,7 @@ public class TeamMatchCallupResource {
             TeamMembership membership = teamMemberships.findById(membershipId);
             if (membership == null || membership.getTeam() == null
                     || !teamId.equals(membership.getTeam().getId())
+                    || !"PLAYER".equals(membership.getMembershipRole())
                     || !"ACTIVE".equals(membership.getStatus()) || !isCurrent(membership.getStartsAt(), membership.getEndsAt())) {
                 throw new BadRequestException("Every selected player must be an active member of this team");
             }
@@ -173,7 +174,8 @@ public class TeamMatchCallupResource {
         if (!RESPONSES.contains(response)) throw new BadRequestException("responseStatus must be AVAILABLE or UNAVAILABLE");
         TeamMembership membership = teamMemberships.find(
                 "team.id = ?1 and user.id = ?2 and status = 'ACTIVE'", teamId, actorId).firstResult();
-        if (membership == null || !isCurrent(membership.getStartsAt(), membership.getEndsAt())) {
+        if (membership == null || !"PLAYER".equals(membership.getMembershipRole())
+                || !isCurrent(membership.getStartsAt(), membership.getEndsAt())) {
             throw new ForbiddenException("Active team membership required");
         }
         TeamMatchCallupPlayer player = players.find(
