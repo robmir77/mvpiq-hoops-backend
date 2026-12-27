@@ -17,7 +17,7 @@ import static org.mockito.Mockito.*;
 class NotificationServiceScheduledReminderTest {
 
     @Test
-    void doesNotPersistReminderWhenFirebaseHasNoActiveDeviceToken() {
+    void persistsInAppReminderWhenFirebaseHasNoActiveDeviceToken() {
         FirebaseService firebase = mock(FirebaseService.class);
         NotificationRepository notifications = mock(NotificationRepository.class);
         when(firebase.isInitialized()).thenReturn(true);
@@ -45,7 +45,7 @@ class NotificationServiceScheduledReminderTest {
     }
 
     @Test
-    void doesNotPersistReminderWhenFirebaseIsNotInitialized() {
+    void persistsInAppReminderWhenFirebaseIsNotInitialized() {
         FirebaseService firebase = mock(FirebaseService.class);
         NotificationRepository notifications = mock(NotificationRepository.class);
         when(firebase.isInitialized()).thenReturn(false);
