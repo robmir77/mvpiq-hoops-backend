@@ -71,7 +71,7 @@ public class AiTrainingCalendarService {
                         .trainingProgram(program).athlete(program.getOwner())
                         .weekNumber(week).sessionNumber(i + 1)
                         .title(day.getTitle() == null || day.getTitle().isBlank() ? "Allenamento AI" : day.getTitle())
-                        .exercises(day.getExercises() == null ? List.of() : day.getExercises())
+                        .exercises(objectMapper.valueToTree(day.getExercises() == null ? List.of() : day.getExercises()))
                         .plannedDurationMinutes(duration)
                         .scheduledAt(local.toOffsetDateTime()).originalScheduledAt(local.toOffsetDateTime())
                         .timeZoneId(zone.getId()).status("PLANNED").rescheduleCount(0).build());
@@ -136,7 +136,7 @@ public class AiTrainingCalendarService {
         LinkedHashSet<String> unique = new LinkedHashSet<>(completedExerciseIds);
         if (unique.stream().anyMatch(id -> id == null || id.isBlank() || id.length() > 100 || !allowed.contains(id)))
             throw new BadRequestException("Exercise progress contains an unknown exercise");
-        session.setCompletedExerciseIds(List.copyOf(unique));
+        session.setCompletedExerciseIds(objectMapper.valueToTree(List.copyOf(unique)));
         return session;
     }
 
