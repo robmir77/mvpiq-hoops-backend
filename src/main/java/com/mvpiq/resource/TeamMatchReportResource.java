@@ -200,13 +200,14 @@ public class TeamMatchReportResource {
             List<Map<String,Object>> periods = new ArrayList<>();
             for (Object item : list) {
                 if (!(item instanceof Map<?,?> raw)) throw new BadRequestException("Each period score must be an object");
-                Object period = raw.get("period"), home = raw.get("homeScore"), away = raw.get("awayScore");
-                if (!(period instanceof Number) || !(home instanceof Number) || !(away instanceof Number)
-                        || ((Number)period).intValue() < 1 || ((Number)home).intValue() < 0 || ((Number)away).intValue() < 0)
-                    throw new BadRequestException("Period scores require period >= 1 and non-negative homeScore/awayScore");
+                int periodNumber = score(raw.get("period"), "period");
+                int homePeriodScore = score(raw.get("homeScore"), "homeScore");
+                int awayPeriodScore = score(raw.get("awayScore"), "awayScore");
+                if (periodNumber < 1)
+                    throw new BadRequestException("period must be a positive integer");
                 Map<String,Object> row = new LinkedHashMap<>();
-                row.put("period", ((Number)period).intValue()); row.put("homeScore", ((Number)home).intValue());
-                row.put("awayScore", ((Number)away).intValue()); periods.add(row);
+                row.put("period", periodNumber); row.put("homeScore", homePeriodScore);
+                row.put("awayScore", awayPeriodScore); periods.add(row);
             }
             report.setPeriodScores(periods);
         }
@@ -228,8 +229,15 @@ public class TeamMatchReportResource {
     }
 
     private Integer score(Object value, String field) {
-        if (!(value instanceof Number n) || n.intValue() < 0) throw new BadRequestException(field + " must be a non-negative integer");
-        return n.intValue();
+        if (!(value instanceof Number n)) {
+            throw new BadRequestException(field + " must be a non-negative integer");
+        }
+        double numeric = n.doubleValue();
+        if (!Double.isFinite(numeric) || numeric < 0 || numeric > Integer.MAX_VALUE
+                || numeric != Math.rint(numeric)) {
+            throw new BadRequestException(field + " must be a non-negative integer");
+        }
+        return (int) numeric;
     }
     private String clean(Object value) { if (value == null) return null; String s=value.toString().trim(); return s.isEmpty()?null:s; }
     private UUID requireUser() { UUID id=security.getCurrentUserId(); if(id==null) throw new NotAuthorizedException("Authentication required"); return id; }
