@@ -17,6 +17,33 @@ import static org.mockito.Mockito.*;
 class NotificationServiceScheduledReminderTest {
 
     @Test
+    void sendsPushAndPersistsReminderWhenFirebaseAndDeviceTokenAreAvailable() {
+        UUID userId = UUID.randomUUID();
+        FirebaseService firebase = mock(FirebaseService.class);
+        NotificationRepository notifications = mock(NotificationRepository.class);
+        when(firebase.isInitialized()).thenReturn(true);
+        when(firebase.hasActiveDeviceTokens(userId)).thenReturn(true);
+
+        NotificationService service = new NotificationService();
+        service.firebaseService = firebase;
+        service.notificationRepository = notifications;
+
+        service.sendScheduledTrainingReminderNotification(
+                userId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Tiro piazzato",
+                "SHOOTING",
+                "2026-12-28T18:30+01:00",
+                "ai-session:occurrence-1"
+        );
+
+        verify(notifications).persist(any(Notification.class));
+        verify(firebase).sendNotification(eq(userId), eq("È ora di allenarti"),
+                contains("Tiro piazzato"), anyMap());
+    }
+
+    @Test
     void persistsInAppReminderWhenFirebaseHasNoActiveDeviceToken() {
         FirebaseService firebase = mock(FirebaseService.class);
         NotificationRepository notifications = mock(NotificationRepository.class);
