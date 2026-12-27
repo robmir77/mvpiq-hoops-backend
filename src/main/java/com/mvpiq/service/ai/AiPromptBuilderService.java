@@ -1,5 +1,6 @@
 package com.mvpiq.service.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.Exercise;
@@ -115,8 +116,10 @@ public class AiPromptBuilderService {
                         .append(" | completed minutes: ").append(session.getActualDurationMinutes() == null ? "N/A" : session.getActualDurationMinutes())
                         .append(" | perceived effort: ").append(session.getPerceivedEffort() == null ? "N/A" : session.getPerceivedEffort())
                         .append(" | exercises checked: ");
-                Object progress = session.getCompletedExerciseIds();
-                prompt.append(progress instanceof List<?> list ? list.size() : 0)
+                JsonNode progress = session.getCompletedExerciseIds();
+                prompt.append(progress != null && progress.isArray() ? progress.size() : 0)
+                        .append(" | completed exercise IDs: ")
+                        .append(progress == null ? "[]" : progress.toString())
                         .append(" | athlete note: ");
                 String note = session.getAthleteNotes();
                 if (note == null || note.isBlank()) prompt.append("N/A");
