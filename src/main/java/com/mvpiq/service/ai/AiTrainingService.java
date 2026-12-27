@@ -2,9 +2,10 @@ package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.mvpiq.client.OllamaClient;
-import com.mvpiq.dto.ai.OllamaRequestDTO;
-import com.mvpiq.dto.ai.OllamaResponseDTO;
+import com.mvpiq.client.GroqClient;
+import com.mvpiq.dto.ai.GroqChatCompletionRequestDTO;
+import com.mvpiq.dto.ai.GroqChatCompletionResponseDTO;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.dto.ai.TrainingProgramDTO;
 import com.mvpiq.enums.GenerationStatus;
@@ -29,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Collections;
 
 @ApplicationScoped
 @Slf4j
@@ -36,7 +38,13 @@ public class AiTrainingService {
     
     @Inject
     @RestClient
-    OllamaClient ollamaClient;
+    GroqClient groqClient;
+
+    @ConfigProperty(name = "groq.api.key", defaultValue = "")
+    String groqApiKey;
+
+    @ConfigProperty(name = "groq.model", defaultValue = "openai/gpt-oss-120b")
+    String groqModel;
     
     @Inject
     AiPromptBuilderService promptBuilderService;
@@ -89,7 +97,7 @@ public class AiTrainingService {
                     .sourceType(SourceType.AI_GENERATED)
                     .goal(goal)
                     .generatedByAi(true)
-                    .aiModel("qwen3:8b")
+                    .aiModel(groqModel)
                     .aiPrompt(prompt)
                     .aiGenerationParameters(request)
                     .generationStatus(GenerationStatus.PENDING)
@@ -103,30 +111,13 @@ public class AiTrainingService {
                 program.setGenerationStatus(GenerationStatus.GENERATING);
                 trainingProgramRepository.persist(program);
                 
-                // Call Ollama API
-                OllamaRequestDTO ollamaRequest = OllamaRequestDTO.builder()
-                        .model("qwen3:8b")
-                        .prompt(prompt)
-                        .options(OllamaRequestDTO.OllamaOptionsDTO.builder()
-                                .temperature(0.7)
-                                .top_p(90)
-                                .max_tokens(2000)
-                                .build())
-                        .build();
-                
-                OllamaResponseDTO response = ollamaClient.generate(ollamaRequest);
-                
-                if (response != null && response.getResponse() != null) {
-                    // Parse AI response
-                    TrainingProgramDTO aiProgram = validateGeneratedProgram(parseAiResponse(response.getResponse()), request);
-                    
-                    // Update program with AI-generated content
-                    program.setProgramJson(aiProgram);
-                    program.setGenerationStatus(GenerationStatus.COMPLETED);
-                    program.setGeneratedAt(OffsetDateTime.now());
-                } else {
-                    program.setGenerationStatus(GenerationStatus.FAILED);
-                }
+                // Generate a schema-constrained JSON response through Groq.
+                String aiContent = generateWithGroq(prompt, 0.7);
+                TrainingProgramDTO aiProgram = validateGeneratedProgram(parseAiResponse(aiContent), request);
+
+                program.setProgramJson(aiProgram);
+                program.setGenerationStatus(GenerationStatus.COMPLETED);
+                program.setGeneratedAt(OffsetDateTime.now());
                 
             } catch (Exception e) {
                 log.error("Error generating AI training program", e);
@@ -158,6 +149,85 @@ public class AiTrainingService {
         }
     }
     
+    private String generateWithGroq(String prompt, double temperature) {
+        if (groqApiKey == null || groqApiKey.isBlank()) {
+            throw new IllegalStateException("GROQ_API_KEY is not configured");
+        }
+
+        GroqChatCompletionRequestDTO request = GroqChatCompletionRequestDTO.builder()
+                .model(groqModel)
+                .messages(List.of(
+                        GroqChatCompletionRequestDTO.Message.builder()
+                                .role("system")
+                                .content("Generate a basketball training program. Follow the user prompt and return only the requested JSON object.")
+                                .build(),
+                        GroqChatCompletionRequestDTO.Message.builder()
+                                .role("user")
+                                .content(prompt)
+                                .build()))
+                .temperature(temperature)
+                .topP(0.95)
+                .maxCompletionTokens(4000)
+                .reasoningEffort("low")
+                .responseFormat(Map.of(
+                        "type", "json_schema",
+                        "json_schema", Map.of(
+                                "name", "training_program",
+                                "strict", true,
+                                "schema", trainingProgramSchema())))
+                .build();
+
+        GroqChatCompletionResponseDTO response = groqClient.createChatCompletion(
+                "Bearer " + groqApiKey, request);
+        if (response == null || response.getChoices() == null || response.getChoices().isEmpty()
+                || response.getChoices().get(0).getMessage() == null
+                || response.getChoices().get(0).getMessage().getContent() == null
+                || response.getChoices().get(0).getMessage().getContent().isBlank()) {
+            throw new IllegalStateException("Groq returned an empty AI response");
+        }
+        return response.getChoices().get(0).getMessage().getContent();
+    }
+
+    private Map<String, Object> trainingProgramSchema() {
+        Map<String, Object> exercise = Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties", Map.of(
+                        "exerciseId", Map.of("type", "string"),
+                        "name", Map.of("type", "string"),
+                        "durationMinutes", Map.of("type", "integer"),
+                        "sets", Map.of("type", "integer"),
+                        "repetitions", Map.of("type", "integer"),
+                        "notes", Map.of("type", "string")),
+                "required", List.of("exerciseId", "name", "durationMinutes", "sets", "repetitions", "notes"));
+
+        Map<String, Object> day = Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties", Map.of(
+                        "day", Map.of("type", "integer"),
+                        "title", Map.of("type", "string"),
+                        "exercises", Map.of("type", "array", "items", exercise)),
+                "required", List.of("day", "title", "exercises"));
+
+        Map<String, Object> week = Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties", Map.of(
+                        "week", Map.of("type", "integer"),
+                        "progressionNote", Map.of("type", "string"),
+                        "days", Map.of("type", "array", "items", day)),
+                "required", List.of("week", "progressionNote", "days"));
+
+        return Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties", Map.of(
+                        "title", Map.of("type", "string"),
+                        "weeks", Map.of("type", "array", "items", week)),
+                "required", List.of("title", "weeks"));
+    }
+
     private boolean isFallbackEligible(Exception exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof JsonProcessingException || cause instanceof IllegalArgumentException) return true;
@@ -166,7 +236,11 @@ public class AiTrainingService {
             String normalized = message.toLowerCase();
             if (normalized.contains("connection") || normalized.contains("network")
                     || normalized.contains("refused") || normalized.contains("timeout")
-                    || normalized.contains("no valid json") || normalized.contains("invalid ai response")) {
+                    || normalized.contains("no valid json") || normalized.contains("invalid ai response")
+                    || normalized.contains("not configured") || normalized.contains("unauthorized")
+                    || normalized.contains("rate limit") || normalized.contains("too many requests")
+                    || normalized.contains("http 429") || normalized.contains("http 401")
+                    || normalized.contains("http 502") || normalized.contains("http 503")) {
                 return true;
             }
         }
@@ -347,27 +421,13 @@ public class AiTrainingService {
             newProgram.setGenerationStatus(GenerationStatus.GENERATING);
             trainingProgramRepository.persist(newProgram);
             
-            // Regenerate with same prompt
-            OllamaRequestDTO ollamaRequest = OllamaRequestDTO.builder()
-                    .model(newProgram.getAiModel())
-                    .prompt(newProgram.getAiPrompt())
-                    .options(OllamaRequestDTO.OllamaOptionsDTO.builder()
-                            .temperature(0.8) // Slightly higher temperature for regeneration
-                            .top_p(90)
-                            .max_tokens(2000)
-                            .build())
-                    .build();
-            
-            OllamaResponseDTO response = ollamaClient.generate(ollamaRequest);
-            
-            if (response != null && response.getResponse() != null) {
-                TrainingProgramDTO aiProgram = parseAiResponse(response.getResponse());
-                newProgram.setProgramJson(aiProgram);
-                newProgram.setGenerationStatus(GenerationStatus.COMPLETED);
-                newProgram.setGeneratedAt(OffsetDateTime.now());
-            } else {
-                newProgram.setGenerationStatus(GenerationStatus.FAILED);
-            }
+            // Regenerate with the configured Groq model and the original prompt.
+            newProgram.setAiModel(groqModel);
+            String aiContent = generateWithGroq(newProgram.getAiPrompt(), 0.8);
+            TrainingProgramDTO aiProgram = parseAiResponse(aiContent);
+            newProgram.setProgramJson(aiProgram);
+            newProgram.setGenerationStatus(GenerationStatus.COMPLETED);
+            newProgram.setGeneratedAt(OffsetDateTime.now());
             
         } catch (Exception e) {
             log.error("Error regenerating training program", e);

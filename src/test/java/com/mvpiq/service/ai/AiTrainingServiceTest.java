@@ -1,8 +1,9 @@
 package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.mvpiq.client.OllamaClient;
-import com.mvpiq.dto.ai.OllamaResponseDTO;
+import com.mvpiq.client.GroqClient;
+import com.mvpiq.dto.ai.GroqChatCompletionRequestDTO;
+import com.mvpiq.dto.ai.GroqChatCompletionResponseDTO;
 import com.mvpiq.dto.ai.TrainingGenerationRequestDTO;
 import com.mvpiq.dto.ai.TrainingProgramDTO;
 import com.mvpiq.model.Exercise;
@@ -36,7 +37,7 @@ class AiTrainingServiceTest {
                 .description("Tiro da posizione ravvicinata")
                 .build();
 
-        OllamaClient ollama = mock(OllamaClient.class);
+        GroqClient groq = mock(GroqClient.class);
         AiPromptBuilderService promptBuilder = mock(AiPromptBuilderService.class);
         PlayerRepository players = mock(PlayerRepository.class);
         AthleteGoalsRepository goals = mock(AthleteGoalsRepository.class);
@@ -46,14 +47,18 @@ class AiTrainingServiceTest {
         when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
         when(goals.findByPlayerId(playerId)).thenReturn(List.of());
         when(promptBuilder.buildPrompt(any(), eq(player), isNull(), anyList())).thenReturn("prompt");
-        when(ollama.generate(any())).thenReturn(OllamaResponseDTO.builder().response(
+        when(groq.createChatCompletion(eq("Bearer test-key"), any())).thenReturn(GroqChatCompletionResponseDTO.builder().choices(List.of(
+                GroqChatCompletionResponseDTO.Choice.builder()
+                        .message(GroqChatCompletionResponseDTO.Message.builder().content(
                 String.format("{\"title\":\"Test\",\"weeks\":[{\"week\":1,\"progressionNote\":\"Tecnica\",\"days\":[{\"day\":1,\"title\":\"Sessione\",\"exercises\":[{\"exerciseId\":\"%s\",\"name\":\"Tiro piazzato\",\"durationMinutes\":20}]}]}]}", publicExercise.getId())
-        ).build());
+        ).build()).build()).build()));
         when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
 
         AiTrainingService service = new AiTrainingService();
         service.calendarService = mock(AiTrainingCalendarService.class);
-        service.ollamaClient = ollama;
+        service.groqClient = groq;
+        service.groqApiKey = "test-key";
+        service.groqModel = "openai/gpt-oss-120b";
         service.promptBuilderService = promptBuilder;
         service.playerRepository = players;
         service.athleteGoalsRepository = goals;
@@ -77,6 +82,7 @@ class AiTrainingServiceTest {
         var result = service.generateTrainingProgram(request);
 
         assertEquals("FALLBACK", result.getAiModel());
+        verify(groq).createChatCompletion(eq("Bearer test-key"), any(GroqChatCompletionRequestDTO.class));
         assertTrue(result.getAiPrompt().contains("failed validation"));
         TrainingProgramDTO program = (TrainingProgramDTO) result.getProgramJson();
         assertEquals(publicExercise.getId().toString(),
