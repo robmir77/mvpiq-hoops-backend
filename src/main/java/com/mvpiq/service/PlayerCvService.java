@@ -35,7 +35,7 @@ public class PlayerCvService {
     @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
     String privateVideosBucket = "private-videos";
 
-    @ConfigProperty(name = "app.public.base-url", defaultValue = "")
+    @ConfigProperty(name = "app.public.base-url", defaultValue = "__DISABLED__")
     String publicBaseUrl;
 
     // Share links are permanent until the player revokes them; a positive value
@@ -114,10 +114,16 @@ public class PlayerCvService {
 
     // ─── ENABLE SHARE ─────────────────────────────────────────
     public CvSharingDTO enableSharing(UUID playerId) {
-        if (publicBaseUrl == null || publicBaseUrl.isBlank()) {
+        Player player = requireActivePlayerForShareChange(playerId);
+        if (!hasConfiguredPublicBaseUrl()) {
             throw new BadRequestException("Public CV base URL is not configured");
         }
-        PlayerCv cv = findOrCreateCvForShareChange(playerId);
+        PlayerCv cv = cvRepository.findByPlayerIdNativeQuery(playerId).orElseGet(() -> {
+            PlayerCv newCv = new PlayerCv();
+            newCv.setPlayer(player);
+            cvRepository.persist(newCv);
+            return newCv;
+        });
         // Each activation creates a new capability token; previously shared URLs stay invalid.
         cv.setShareToken(UUID.randomUUID());
         cv.setShareEnabled(true);
@@ -249,6 +255,16 @@ public class PlayerCvService {
     // ─── HELPER PRIVATI ───────────────────────────────────────
 
     private PlayerCv findOrCreateCvForShareChange(UUID playerId) {
+        Player player = requireActivePlayerForShareChange(playerId);
+        return cvRepository.findByPlayerIdNativeQuery(playerId).orElseGet(() -> {
+            PlayerCv newCv = new PlayerCv();
+            newCv.setPlayer(player);
+            cvRepository.persist(newCv);
+            return newCv;
+        });
+    }
+
+    private Player requireActivePlayerForShareChange(UUID playerId) {
         if (playerId == null) throw new BadRequestException("Player is required");
         // Account erasure locks users before disabling the CV share capability.
         // Taking the same lock prevents a concurrent enable operation from
@@ -264,12 +280,12 @@ public class PlayerCvService {
         if (!"ACTIVE".equalsIgnoreCase(player.getStatus()) || player.getDeletedAt() != null) {
             throw new NotFoundException("Active player not found");
         }
-        return cvRepository.findByPlayerIdNativeQuery(playerId).orElseGet(() -> {
-            PlayerCv newCv = new PlayerCv();
-            newCv.setPlayer(player);
-            cvRepository.persist(newCv);
-            return newCv;
-        });
+        return player;
+    }
+
+    private boolean hasConfiguredPublicBaseUrl() {
+        return publicBaseUrl != null && !publicBaseUrl.isBlank()
+                && !"__DISABLED__".equalsIgnoreCase(publicBaseUrl.trim());
     }
 
     private PlayerCv findOrCreateCv(UUID playerId) {
@@ -294,8 +310,8 @@ public class PlayerCvService {
         return CvSharingDTO.builder()
                 .shareToken(token != null ? token.toString() : null)
                 .shareEnabled(enabled)
-                .publicUrl(enabled && token != null && publicBaseUrl != null && !publicBaseUrl.isBlank()
-                        ? publicBaseUrl.replaceAll("/+$", "") + "/public/cv/" + token + "/view"
+                .publicUrl(enabled && token != null && hasConfiguredPublicBaseUrl()
+                        ? publicBaseUrl.trim().replaceAll("/+$", "") + "/public/cv/" + token + "/view"
                         : null)
                 .build();
     }
