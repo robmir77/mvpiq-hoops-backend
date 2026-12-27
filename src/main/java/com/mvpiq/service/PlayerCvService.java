@@ -424,6 +424,20 @@ public class PlayerCvService {
 
     // ─── HTML GENERATOR ───────────────────────────────────────
     private String buildHtml(PlayerCvDTO cv, UUID shareToken) {
+        StringBuilder stats = new StringBuilder();
+        if (cv.getStats() != null) {
+            cv.getStats().entrySet().stream()
+                    .filter(entry -> entry.getKey() != null && entry.getValue() != null)
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> stats.append("<div class='stat-card'>")
+                            .append("<div class='stat-label'>").append(esc(entry.getKey())).append("</div>")
+                            .append("<div class='stat-value'>").append(esc(String.valueOf(entry.getValue()))).append("</div>")
+                            .append("</div>"));
+        }
+        String statsSection = stats.isEmpty() ? ""
+                : "<div class='section'><div class='section-title'>Statistiche</div><div class='stats-grid'>"
+                + stats + "</div></div>";
+
         StringBuilder teams = new StringBuilder();
         if (cv.getTeams() != null) {
             for (var t : cv.getTeams()) {
@@ -476,6 +490,10 @@ public class PlayerCvService {
   .card-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
   .card-meta { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
   .card-note { font-size: 13px; color: #888; margin-top: 6px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .stat-label { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  .stat-value { color: var(--text); font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
   .hl-link { display: inline-block; margin-top: 10px; background: var(--orange); color: #fff; text-decoration: none; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; }
   .hl-link:hover { opacity: 0.85; }
   .empty { color: #555; font-style: italic; font-size: 14px; }
@@ -492,6 +510,7 @@ public class PlayerCvService {
   </div>
 </div>
 <div class="container">
+  %s
   <div class="section">
     <div class="section-title">Carriera</div>
     %s
@@ -509,6 +528,7 @@ public class PlayerCvService {
 """.formatted(
                 esc(cv.getHeadline() != null ? cv.getHeadline() : "CV Sportivo"),
                 cv.getSummary() != null ? "<div class='summary'>" + esc(cv.getSummary()) + "</div>" : "",
+                statsSection,
                 teams,
                 highlights,
                 java.time.LocalDate.now().toString()

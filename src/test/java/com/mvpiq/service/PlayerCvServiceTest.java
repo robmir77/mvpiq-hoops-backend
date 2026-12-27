@@ -376,6 +376,37 @@ class PlayerCvServiceTest {
     }
 
     @Test
+    void publicCvHtmlIncludesPlayerStatsAndEscapesUserProvidedValues() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        Player player = activePlayer(playerId);
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
+                .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now())
+                .stats(java.util.Map.of("Punti", 24, "Nota", "<script>alert(1)</script>"))
+                .build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of());
+
+        String html = service.getPublicCvHtml(token);
+
+        assertTrue(html.contains("Statistiche"));
+        assertTrue(html.contains("Punti"));
+        assertTrue(html.contains("24"));
+        assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assertFalse(html.contains("<script>alert(1)</script>"));
+    }
+
+    @Test
     void publicCvLinkIsUnavailableWhenPlayerAccountIsSuspended() {
         UUID playerId = UUID.randomUUID();
         UUID token = UUID.randomUUID();
