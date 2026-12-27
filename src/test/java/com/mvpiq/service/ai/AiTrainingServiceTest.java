@@ -44,6 +44,11 @@ class AiTrainingServiceTest {
         PlayerRepository players = mock(PlayerRepository.class);
         AthleteGoalsRepository goals = mock(AthleteGoalsRepository.class);
         TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
+        doAnswer(invocation -> {
+            com.mvpiq.model.TrainingProgram persisted = invocation.getArgument(0);
+            if (persisted.getId() == null) persisted.setId(UUID.randomUUID());
+            return null;
+        }).when(programs).persist(any(com.mvpiq.model.TrainingProgram.class));
         ExerciseRepository exercises = mock(ExerciseRepository.class);
 
         when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
