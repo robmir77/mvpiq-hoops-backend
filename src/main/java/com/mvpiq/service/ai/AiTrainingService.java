@@ -40,7 +40,7 @@ public class AiTrainingService {
     @RestClient
     GroqClient groqClient;
 
-    @ConfigProperty(name = "groq.api.key", defaultValue = "")
+    @ConfigProperty(name = "groq.api.key", defaultValue = "__DISABLED__")
     String groqApiKey;
 
     @ConfigProperty(name = "groq.model", defaultValue = "openai/gpt-oss-120b")
@@ -150,7 +150,7 @@ public class AiTrainingService {
     }
     
     private String generateWithGroq(String prompt, double temperature) {
-        if (groqApiKey == null || groqApiKey.isBlank()) {
+        if (groqApiKey == null || groqApiKey.isBlank() || "__DISABLED__".equals(groqApiKey)) {
             throw new IllegalStateException("GROQ_API_KEY is not configured");
         }
 
