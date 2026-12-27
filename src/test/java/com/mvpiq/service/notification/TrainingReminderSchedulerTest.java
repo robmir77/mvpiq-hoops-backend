@@ -29,8 +29,8 @@ class TrainingReminderSchedulerTest {
         TrainingProgram program = TrainingProgram.builder()
                 .id(programId).owner(athlete).title("Percorso tiro")
                 .generatedByAi(true).generationStatus(GenerationStatus.COMPLETED)
-                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
-                        .skillFocus("SHOOTING").timeZoneId("Europe/Rome").build())
+                .aiGenerationParameters(new ObjectMapper().valueToTree(TrainingGenerationRequestDTO.builder()
+                        .skillFocus("SHOOTING").timeZoneId("Europe/Rome").build()))
                 .build();
         OffsetDateTime dueAt = OffsetDateTime.parse("2026-12-28T17:30:00Z");
         AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
@@ -71,7 +71,7 @@ class TrainingReminderSchedulerTest {
         TrainingProgram program = TrainingProgram.builder()
                 .id(programId).owner(athlete).title("Percorso tiro")
                 .generatedByAi(true).generationStatus(GenerationStatus.COMPLETED)
-                .aiGenerationParameters(TrainingGenerationRequestDTO.builder().skillFocus("SHOOTING").build())
+                .aiGenerationParameters(new ObjectMapper().valueToTree(TrainingGenerationRequestDTO.builder().skillFocus("SHOOTING").build()))
                 .build();
         OffsetDateTime dueAt = OffsetDateTime.parse("2026-12-28T17:30:00Z");
         AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
@@ -187,13 +187,13 @@ class TrainingReminderSchedulerTest {
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .generatedAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
-                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
+                .aiGenerationParameters(new ObjectMapper().valueToTree(TrainingGenerationRequestDTO.builder()
                         .skillFocus("SHOOTING")
                         .trainingDaysOfWeek(List.of(1, 3, 5))
                         .preferredTrainingTime("18:30")
                         .timeZoneId("Europe/Rome")
                         .weeks(4)
-                        .build())
+                        .build()))
                 .build();
         TrainingProgram newProgram = TrainingProgram.builder()
                 .id(UUID.randomUUID())
@@ -203,13 +203,13 @@ class TrainingReminderSchedulerTest {
                 .generationStatus(GenerationStatus.COMPLETED)
                 .generatedAt(OffsetDateTime.parse("2026-12-27T10:00:00Z"))
                 .parentProgram(oldProgram)
-                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
+                .aiGenerationParameters(new ObjectMapper().valueToTree(TrainingGenerationRequestDTO.builder()
                         .skillFocus("SHOOTING")
                         .trainingDaysOfWeek(List.of(1, 3, 5))
                         .preferredTrainingTime("18:30")
                         .timeZoneId("Europe/Rome")
                         .weeks(4)
-                        .build())
+                        .build()))
                 .build();
 
         TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
@@ -242,13 +242,13 @@ class TrainingReminderSchedulerTest {
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .generatedAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
-                .aiGenerationParameters(TrainingGenerationRequestDTO.builder()
+                .aiGenerationParameters(new ObjectMapper().valueToTree(TrainingGenerationRequestDTO.builder()
                         .skillFocus("SHOOTING")
                         .trainingDaysOfWeek(List.of(1, 3, 5))
                         .preferredTrainingTime("18:30")
                         .timeZoneId("Europe/Rome")
                         .weeks(4)
-                        .build())
+                        .build()))
                 .build();
 
         TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
