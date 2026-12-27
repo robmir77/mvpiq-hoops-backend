@@ -236,6 +236,8 @@ public class AiTrainingService {
                     || normalized.contains("not configured") || normalized.contains("unauthorized")
                     || normalized.contains("rate limit") || normalized.contains("too many requests")
                     || normalized.contains("http 429") || normalized.contains("http 401")
+                    || normalized.contains("http 400") || normalized.contains("http 403")
+                    || normalized.contains("forbidden")
                     || normalized.contains("http 502") || normalized.contains("http 503")) {
                 return true;
             }

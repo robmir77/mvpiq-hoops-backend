@@ -94,6 +94,8 @@ class AiTrainingServiceTest {
         verify(groq).createChatCompletion(eq("Bearer test-key"), requestCaptor.capture());
         assertEquals("openai/gpt-oss-120b", requestCaptor.getValue().getModel());
         assertEquals("json_schema", requestCaptor.getValue().getResponseFormat().get("type"));
+        assertEquals(Boolean.FALSE, requestCaptor.getValue().getIncludeReasoning());
+        assertEquals(1, requestCaptor.getValue().getMessages().size());
         assertTrue(result.getAiPrompt().contains("failed validation"));
         TrainingProgramDTO program = (TrainingProgramDTO) result.getProgramJson();
         assertEquals(publicExercise.getId().toString(),
