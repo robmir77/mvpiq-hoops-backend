@@ -113,15 +113,24 @@ public class AiTrainingService {
                 trainingProgramRepository.persist(program);
                 
                 // Generate a schema-constrained JSON response through Groq.
+                log.info("AI training generation: calling Groq programId={} model={} weeks={} sessionsPerWeek={} skillFocus={}",
+                        program.getId(), groqModel, request.getWeeks(), request.getSessionsPerWeek(), request.getSkillFocus());
                 String aiContent = generateWithGroq(prompt, 0.7);
-                TrainingProgramDTO aiProgram = validateGeneratedProgram(parseAiResponse(aiContent), request);
+                log.info("AI training generation: Groq response received programId={} contentLength={}",
+                        program.getId(), aiContent.length());
+                TrainingProgramDTO parsedProgram = parseAiResponse(aiContent);
+                log.info("AI training generation: response parsed programId={} weeks={}",
+                        program.getId(), parsedProgram.getWeeks() == null ? 0 : parsedProgram.getWeeks().size());
+                TrainingProgramDTO aiProgram = validateGeneratedProgram(parsedProgram, request);
+                log.info("AI training generation: response validated programId={}", program.getId());
 
                 program.setProgramJson(toJsonObject(aiProgram));
                 program.setGenerationStatus(GenerationStatus.COMPLETED);
                 program.setGeneratedAt(OffsetDateTime.now());
                 
             } catch (Exception e) {
-                log.error("Error generating AI training program", e);
+                log.error("AI training generation failed programId={} exceptionType={} message={}",
+                        program.getId(), e.getClass().getName(), e.getMessage(), e);
                 
                 if (isFallbackEligible(e)) {
                     log.warn("AI generation unavailable or returned an invalid plan; using the public exercise catalog fallback");
@@ -174,15 +183,30 @@ public class AiTrainingService {
                                 "schema", trainingProgramSchema())))
                 .build();
 
-        GroqChatCompletionResponseDTO response = groqClient.createChatCompletion(
-                "Bearer " + groqApiKey, request);
+        log.info("Groq chat completion request: model={} promptLength={} temperature={} responseFormat=json_schema",
+                groqModel, prompt.length(), temperature);
+        final GroqChatCompletionResponseDTO response;
+        try {
+            response = groqClient.createChatCompletion("Bearer " + groqApiKey, request);
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            int status = e.getResponse() == null ? -1 : e.getResponse().getStatus();
+            log.error("Groq API returned HTTP error: model={} status={}", groqModel, status, e);
+            throw e;
+        } catch (Exception e) {
+            log.error("Groq API call failed before a valid response: model={} exceptionType={}",
+                    groqModel, e.getClass().getName(), e);
+            throw e;
+        }
         if (response == null || response.getChoices() == null || response.getChoices().isEmpty()
                 || response.getChoices().get(0).getMessage() == null
                 || response.getChoices().get(0).getMessage().getContent() == null
                 || response.getChoices().get(0).getMessage().getContent().isBlank()) {
             throw new IllegalStateException("Groq returned an empty AI response");
         }
-        return response.getChoices().get(0).getMessage().getContent();
+        String content = response.getChoices().get(0).getMessage().getContent();
+        log.info("Groq API response metadata: model={} finishReason={} contentLength={}",
+                groqModel, response.getChoices().get(0).getFinish_reason(), content.length());
+        return content;
     }
 
     private Map<String, Object> trainingProgramSchema() {
@@ -308,7 +332,8 @@ public class AiTrainingService {
             String jsonContent = extractJsonFromResponse(aiResponse);
             return objectMapper.readValue(jsonContent, TrainingProgramDTO.class);
         } catch (JsonProcessingException e) {
-            log.error("Failed to parse AI response as JSON: {}", aiResponse, e);
+            log.error("Failed to parse Groq response as JSON; responseLength={}",
+                    aiResponse == null ? 0 : aiResponse.length(), e);
             throw new RuntimeException("Invalid AI response format", e);
         }
     }
