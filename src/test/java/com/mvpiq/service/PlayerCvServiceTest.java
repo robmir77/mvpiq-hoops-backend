@@ -376,6 +376,42 @@ class PlayerCvServiceTest {
     }
 
     @Test
+    void publicCvHidesPrivateExternalMediaUntilConsentIsActive() {
+        UUID playerId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        UUID token = UUID.randomUUID();
+        Player player = activePlayer(playerId);
+        MediaAsset privateMedia = MediaAsset.builder()
+                .id(UUID.randomUUID())
+                .ownerId(playerId)
+                .externalUrl("https://video.example.test/highlight")
+                .visibility("PRIVATE")
+                .build();
+        PlayerCvHighlight highlight = PlayerCvHighlight.builder()
+                .id(UUID.randomUUID())
+                .title("Private highlight")
+                .media(privateMedia)
+                .build();
+        PlayerCv cv = PlayerCv.builder().id(cvId).player(player).shareEnabled(true)
+                .shareToken(token).publicUpdatedAt(java.time.OffsetDateTime.now()).build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvTeamRepository teams = mock(PlayerCvTeamRepository.class);
+        PlayerCvHighlightRepository highlights = mock(PlayerCvHighlightRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.teamRepository = teams;
+        service.highlightRepository = highlights;
+
+        when(cvs.findByShareTokenAndEnabled(token)).thenReturn(Optional.of(cv));
+        when(teams.findByPlayerIdColumn(playerId)).thenReturn(java.util.List.of());
+        when(highlights.findByCvId(cvId)).thenReturn(java.util.List.of(highlight));
+
+        PlayerCvDTO publicCv = service.getPublicCv(token);
+
+        assertTrue(publicCv.getHighlights().isEmpty());
+    }
+
+    @Test
     void publicCvHtmlIncludesPlayerStatsAndEscapesUserProvidedValues() {
         UUID playerId = UUID.randomUUID();
         UUID cvId = UUID.randomUUID();
