@@ -173,6 +173,20 @@ class AiTrainingCalendarServiceTest {
         assertEquals("Buona qualità tecnica", completed.getAthleteNotes());
     }
 
+    @Test
+    void delegatesCancellationOfOnlyPlannedSessionsFromPreviousPrograms() {
+        UUID athleteId = UUID.randomUUID();
+        UUID activeProgramId = UUID.randomUUID();
+        AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
+        when(repository.cancelPlannedForOtherPrograms(athleteId, activeProgramId)).thenReturn(3L);
+        AiTrainingCalendarService service = new AiTrainingCalendarService();
+        service.sessions = repository;
+
+        service.cancelPlannedSessionsForOtherPrograms(athleteId, activeProgramId);
+
+        verify(repository).cancelPlannedForOtherPrograms(athleteId, activeProgramId);
+    }
+
     private TrainingProgramDTO.TrainingWeekDTO week(int number) {
         return TrainingProgramDTO.TrainingWeekDTO.builder()
                 .week(number)

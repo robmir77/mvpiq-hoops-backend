@@ -19,6 +19,46 @@ import static org.mockito.Mockito.*;
 
 class TrainingReminderSchedulerTest {
 
+    @Test
+    void doesNotSendSessionReminderForAnArchivedProgram() {
+        UUID userId = UUID.randomUUID();
+        UUID programId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        User athlete = User.builder().id(userId).build();
+        TrainingProgram archivedProgram = TrainingProgram.builder()
+                .id(programId).owner(athlete).title("Versione precedente")
+                .generatedByAi(true).isActive(false)
+                .generationStatus(GenerationStatus.COMPLETED)
+                .aiGenerationParameters(new ObjectMapper().valueToTree(TrainingGenerationRequestDTO.builder()
+                        .skillFocus("SHOOTING").timeZoneId("Europe/Rome").build()))
+                .build();
+        OffsetDateTime dueAt = OffsetDateTime.parse("2026-12-28T17:30:00Z");
+        AiTrainingScheduledSession session = AiTrainingScheduledSession.builder()
+                .id(sessionId).athlete(athlete).trainingProgram(archivedProgram)
+                .title("Sessione archiviata").scheduledAt(dueAt).status("PLANNED").build();
+
+        TrainingProgramRepository programs = mock(TrainingProgramRepository.class);
+        NotificationRepository notifications = mock(NotificationRepository.class);
+        AiTrainingScheduledSessionRepository scheduled = mock(AiTrainingScheduledSessionRepository.class);
+        NotificationService service = mock(NotificationService.class);
+        when(scheduled.isTableAvailable()).thenReturn(true);
+        when(scheduled.findDueBetween(any(), any())).thenReturn(List.of(session));
+        when(programs.findCompletedAiProgramsForReminders()).thenReturn(List.of());
+
+        TrainingReminderScheduler scheduler = new TrainingReminderScheduler();
+        scheduler.trainingProgramRepository = programs;
+        scheduler.notificationRepository = notifications;
+        scheduler.scheduledSessionRepository = scheduled;
+        scheduler.notificationService = service;
+        scheduler.objectMapper = new ObjectMapper();
+
+        scheduler.dispatchDueTrainingRemindersAt(dueAt);
+
+        verifyNoInteractions(notifications, service);
+    }
+
+
+
 
     @Test
     void sendsSessionSpecificReminderWithStableOccurrenceKey() {

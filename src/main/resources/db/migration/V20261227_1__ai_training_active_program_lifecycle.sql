@@ -1,6 +1,11 @@
 ALTER TABLE training_programs
     ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 
+-- Incomplete/failed generation records must never reserve the active slot.
+UPDATE training_programs
+SET is_active = FALSE
+WHERE generated_by_ai = TRUE AND generation_status <> 'COMPLETED';
+
 -- Keep only the newest completed AI plan active for each athlete when upgrading existing data.
 WITH ranked_programs AS (
     SELECT id,
