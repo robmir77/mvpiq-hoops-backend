@@ -1,7 +1,13 @@
 package com.mvpiq.service.notification;
 
 import com.mvpiq.repositories.NotificationRepository;
+import com.mvpiq.model.Notification;
+import com.mvpiq.enums.NotificationType;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 
@@ -30,7 +36,11 @@ class NotificationServiceScheduledReminderTest {
         );
 
         verify(firebase).hasActiveDeviceTokens(any());
-        verifyNoInteractions(notifications);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notifications).persist(captor.capture());
+        assertEquals(NotificationType.TRAINING_REMINDER, captor.getValue().getType());
+        assertEquals("program:2026-12-28T18:30+01:00", captor.getValue().getData().get("scheduleKey"));
+        assertTrue(captor.getValue().getMessage().contains("Programma tiro"));
     }
 
     @Test
@@ -53,6 +63,9 @@ class NotificationServiceScheduledReminderTest {
         );
 
         verify(firebase, never()).hasActiveDeviceTokens(any());
-        verifyNoInteractions(notifications);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notifications).persist(captor.capture());
+        assertEquals(NotificationType.TRAINING_REMINDER, captor.getValue().getType());
+        assertEquals("program:2026-12-28T18:30+01:00", captor.getValue().getData().get("scheduleKey"));
     }
 }

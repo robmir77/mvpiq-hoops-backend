@@ -202,14 +202,6 @@ public class NotificationService {
     public void sendScheduledTrainingReminderNotification(UUID userId, UUID programId, UUID sessionId,
                                                            String sessionTitle, String skillFocus,
                                                            String scheduledAt, String scheduleKey) {
-        if (!firebaseService.isInitialized()) {
-            log.warn("Skipping scheduled training push because Firebase is not initialized");
-            return;
-        }
-        if (!firebaseService.hasActiveDeviceTokens(userId)) {
-            log.warn("Skipping scheduled training push because the user has no active device token");
-            return;
-        }
         Map<String, String> data = new java.util.HashMap<>();
         data.put("type", "TRAINING_REMINDER");
         data.put("action", "OPEN_TRAINING_SESSION");
@@ -218,13 +210,20 @@ public class NotificationService {
         data.put("skillFocus", skillFocus == null ? "GENERAL" : skillFocus);
         data.put("scheduledAt", scheduledAt);
         data.put("scheduleKey", scheduleKey);
-        createNotification(
-                userId,
-                "È ora di allenarti",
-                "È il momento della sessione: " + sessionTitle,
-                NotificationType.TRAINING_REMINDER,
-                data
-        );
+
+        String title = "È ora di allenarti";
+        String message = "È il momento della sessione: " + sessionTitle;
+        if (!firebaseService.isInitialized()) {
+            log.warn("Firebase is not initialized; storing the training reminder in the in-app inbox without push");
+            createNotificationWithoutPush(userId, title, message, NotificationType.TRAINING_REMINDER, data);
+            return;
+        }
+        if (!firebaseService.hasActiveDeviceTokens(userId)) {
+            log.warn("User has no active device token; storing the training reminder in the in-app inbox without push");
+            createNotificationWithoutPush(userId, title, message, NotificationType.TRAINING_REMINDER, data);
+            return;
+        }
+        createNotification(userId, title, message, NotificationType.TRAINING_REMINDER, data);
     }
 
     @Transactional
