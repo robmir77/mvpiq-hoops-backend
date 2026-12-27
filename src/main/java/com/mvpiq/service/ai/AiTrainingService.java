@@ -3,6 +3,7 @@ package com.mvpiq.service.ai;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.mvpiq.client.GroqClient;
 import com.mvpiq.dto.ai.GroqChatCompletionRequestDTO;
 import com.mvpiq.dto.ai.GroqChatCompletionResponseDTO;
@@ -250,8 +251,8 @@ public class AiTrainingService {
     }
 
     /** Convert DTOs to plain JSON maps before binding them to Hibernate JSON columns. */
-    private Map<String, Object> toJsonObject(Object value) {
-        return objectMapper.convertValue(value, new TypeReference<Map<String, Object>>() {});
+    private JsonNode toJsonObject(Object value) {
+        return objectMapper.valueToTree(value);
     }
 
     private boolean isFallbackEligible(Exception exception) {
