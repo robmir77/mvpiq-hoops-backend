@@ -42,8 +42,8 @@ class AiTrainingCalendarServiceTest {
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .generatedAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
-                .aiGenerationParameters(schedule)
-                .programJson(content)
+                .aiGenerationParameters(new ObjectMapper().valueToTree(schedule))
+                .programJson(new ObjectMapper().valueToTree(content))
                 .build();
 
         AiTrainingScheduledSessionRepository repository = mock(AiTrainingScheduledSessionRepository.class);
@@ -71,7 +71,7 @@ class AiTrainingCalendarServiceTest {
         TrainingProgram program = TrainingProgram.builder()
                 .id(UUID.randomUUID())
                 .owner(User.builder().id(UUID.randomUUID()).build())
-                .programJson(new Object())
+                .programJson(new ObjectMapper().createObjectNode())
                 .generatedByAi(true)
                 .generationStatus(GenerationStatus.COMPLETED)
                 .build();
