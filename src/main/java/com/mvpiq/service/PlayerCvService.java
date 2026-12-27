@@ -35,7 +35,7 @@ public class PlayerCvService {
     @ConfigProperty(name = "supabase.bucket.private-videos", defaultValue = "private-videos")
     String privateVideosBucket = "private-videos";
 
-    @ConfigProperty(name = "app.public.base-url", defaultValue = "https://app.mvpiq-hoops.com")
+    @ConfigProperty(name = "app.public.base-url", defaultValue = "")
     String publicBaseUrl;
 
     // Share links are permanent until the player revokes them; a positive value
@@ -291,8 +291,8 @@ public class PlayerCvService {
         return CvSharingDTO.builder()
                 .shareToken(token != null ? token.toString() : null)
                 .shareEnabled(enabled)
-                .publicUrl(enabled && token != null
-                        ? publicBaseUrl + "/public/cv/" + token + "/view"
+                .publicUrl(enabled && token != null && publicBaseUrl != null && !publicBaseUrl.isBlank()
+                        ? publicBaseUrl.replaceAll("/+$", "") + "/public/cv/" + token + "/view"
                         : null)
                 .build();
     }
