@@ -5,6 +5,7 @@ import com.mvpiq.model.Exercise;
 import com.mvpiq.model.AiTrainingScheduledSession;
 import com.mvpiq.model.Player;
 import com.mvpiq.model.PositionMetadata;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mvpiq.repositories.ExerciseRepository;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +26,7 @@ class AiPromptBuilderServiceTest {
                 .title("Tiro e meccanica")
                 .actualDurationMinutes(35)
                 .perceivedEffort((short) 8)
-                .completedExerciseIds(List.of("exercise-1"))
+                .completedExerciseIds(new ObjectMapper().valueToTree(List.of("exercise-1")))
                 .athleteNotes("Molto faticoso, mantenere la qualità del gesto")
                 .build();
         AiPromptBuilderService service = new AiPromptBuilderService();
