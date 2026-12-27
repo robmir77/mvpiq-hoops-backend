@@ -116,6 +116,26 @@ class PlayerCvServiceTest {
     }
 
     @Test
+    void publicShareUrlTargetsTheBrowserViewRatherThanTheJsonEndpoint() {
+        UUID playerId = UUID.randomUUID();
+        PlayerCv cv = PlayerCv.builder().id(UUID.randomUUID()).shareEnabled(false).build();
+        PlayerCvRepository cvs = mock(PlayerCvRepository.class);
+        PlayerCvService service = new PlayerCvService();
+        service.cvRepository = cvs;
+        service.publicBaseUrl = "https://cv.example.test";
+        PlayerRepository players = mock(PlayerRepository.class);
+        when(players.findByIdOptional(playerId)).thenReturn(Optional.of(activePlayer(playerId)));
+        service.playerRepository = players;
+        configureShareChangeLock(service, playerId);
+        when(cvs.findByPlayerIdNativeQuery(playerId)).thenReturn(Optional.of(cv));
+
+        var sharing = service.enableSharing(playerId);
+
+        assertTrue(sharing.isShareEnabled());
+        assertEquals("https://cv.example.test/public/cv/" + sharing.getShareToken() + "/view", sharing.getPublicUrl());
+    }
+
+    @Test
     void disablingSharingRotatesTheTokenAndRevokesThePreviousLink() {
         UUID playerId = UUID.randomUUID();
         UUID previousToken = UUID.randomUUID();

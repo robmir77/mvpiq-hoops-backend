@@ -292,7 +292,7 @@ public class PlayerCvService {
                 .shareToken(token != null ? token.toString() : null)
                 .shareEnabled(enabled)
                 .publicUrl(enabled && token != null
-                        ? publicBaseUrl + "/public/cv/" + token
+                        ? publicBaseUrl + "/public/cv/" + token + "/view"
                         : null)
                 .build();
     }
