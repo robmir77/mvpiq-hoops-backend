@@ -1,6 +1,7 @@
 package com.mvpiq.service.ai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mvpiq.client.GroqClient;
 import com.mvpiq.dto.ai.GroqChatCompletionRequestDTO;
@@ -99,7 +100,7 @@ public class AiTrainingService {
                     .generatedByAi(true)
                     .aiModel(groqModel)
                     .aiPrompt(prompt)
-                    .aiGenerationParameters(request)
+                    .aiGenerationParameters(toJsonObject(request))
                     .generationStatus(GenerationStatus.PENDING)
                     .isPublic(false)
                     .build();
@@ -115,7 +116,7 @@ public class AiTrainingService {
                 String aiContent = generateWithGroq(prompt, 0.7);
                 TrainingProgramDTO aiProgram = validateGeneratedProgram(parseAiResponse(aiContent), request);
 
-                program.setProgramJson(aiProgram);
+                program.setProgramJson(toJsonObject(aiProgram));
                 program.setGenerationStatus(GenerationStatus.COMPLETED);
                 program.setGeneratedAt(OffsetDateTime.now());
                 
@@ -125,7 +126,7 @@ public class AiTrainingService {
                 if (isFallbackEligible(e)) {
                     log.warn("AI generation unavailable or returned an invalid plan; using the public exercise catalog fallback");
                     TrainingProgramDTO fallbackProgram = generateFallbackProgram(request);
-                    program.setProgramJson(fallbackProgram);
+                    program.setProgramJson(toJsonObject(fallbackProgram));
                     program.setGenerationStatus(GenerationStatus.COMPLETED);
                     program.setGeneratedAt(OffsetDateTime.now());
                     program.setAiModel("FALLBACK");
@@ -222,6 +223,11 @@ public class AiTrainingService {
                         "title", Map.of("type", "string"),
                         "weeks", Map.of("type", "array", "items", week)),
                 "required", List.of("title", "weeks"));
+    }
+
+    /** Convert DTOs to plain JSON maps before binding them to Hibernate JSON columns. */
+    private Map<String, Object> toJsonObject(Object value) {
+        return objectMapper.convertValue(value, new TypeReference<Map<String, Object>>() {});
     }
 
     private boolean isFallbackEligible(Exception exception) {
@@ -423,7 +429,7 @@ public class AiTrainingService {
             newProgram.setAiModel(groqModel);
             String aiContent = generateWithGroq(newProgram.getAiPrompt(), 0.8);
             TrainingProgramDTO aiProgram = parseAiResponse(aiContent);
-            newProgram.setProgramJson(aiProgram);
+            newProgram.setProgramJson(toJsonObject(aiProgram));
             newProgram.setGenerationStatus(GenerationStatus.COMPLETED);
             newProgram.setGeneratedAt(OffsetDateTime.now());
             

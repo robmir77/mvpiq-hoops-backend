@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,7 +72,8 @@ class AiTrainingServiceTest {
         service.athleteGoalsRepository = goals;
         service.trainingProgramRepository = programs;
         service.exerciseRepository = exercises;
-        service.objectMapper = new ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
+        service.objectMapper = mapper;
 
         TrainingGenerationRequestDTO request = TrainingGenerationRequestDTO.builder()
                 .athleteId(playerId)
@@ -97,7 +99,11 @@ class AiTrainingServiceTest {
         assertEquals(Boolean.FALSE, requestCaptor.getValue().getIncludeReasoning());
         assertEquals(1, requestCaptor.getValue().getMessages().size());
         assertTrue(result.getAiPrompt().contains("failed validation"));
-        TrainingProgramDTO program = (TrainingProgramDTO) result.getProgramJson();
+        assertTrue(result.getAiGenerationParameters() instanceof Map<?, ?>);
+        Map<?, ?> generationParameters = (Map<?, ?>) result.getAiGenerationParameters();
+        assertEquals("Migliorare il tiro", generationParameters.get("goal"));
+        assertTrue(result.getProgramJson() instanceof Map<?, ?>);
+        TrainingProgramDTO program = mapper.convertValue(result.getProgramJson(), TrainingProgramDTO.class);
         assertEquals(publicExercise.getId().toString(),
                 program.getWeeks().get(0).getDays().get(0).getExercises().get(0).getExerciseId());
         assertEquals("Tiro piazzato",
