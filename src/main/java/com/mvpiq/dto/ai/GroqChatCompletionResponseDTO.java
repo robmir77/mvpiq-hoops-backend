@@ -1,5 +1,6 @@
 package com.mvpiq.dto.ai;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -7,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 @Data
 @Builder
 @NoArgsConstructor
@@ -14,6 +16,7 @@ import java.util.List;
 public class GroqChatCompletionResponseDTO {
     private List<Choice> choices;
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     @Data
     @Builder
     @NoArgsConstructor
