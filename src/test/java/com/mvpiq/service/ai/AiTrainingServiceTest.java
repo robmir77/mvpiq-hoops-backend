@@ -48,11 +48,17 @@ class AiTrainingServiceTest {
         when(players.findByIdOptional(playerId)).thenReturn(Optional.of(player));
         when(goals.findByPlayerId(playerId)).thenReturn(List.of());
         when(promptBuilder.buildPrompt(any(), eq(player), isNull(), anyList())).thenReturn("prompt");
-        when(groq.createChatCompletion(eq("Bearer test-key"), any())).thenReturn(GroqChatCompletionResponseDTO.builder().choices(List.of(
-                GroqChatCompletionResponseDTO.Choice.builder()
-                        .message(GroqChatCompletionResponseDTO.Message.builder().content(
-                String.format("{\"title\":\"Test\",\"weeks\":[{\"week\":1,\"progressionNote\":\"Tecnica\",\"days\":[{\"day\":1,\"title\":\"Sessione\",\"exercises\":[{\"exerciseId\":\"%s\",\"name\":\"Tiro piazzato\",\"durationMinutes\":20}]}]}]}", publicExercise.getId())
-        ).build()).build()).build()));
+        String invalidProgramJson = String.format(
+                "{\"title\":\"Test\",\"weeks\":[{\"week\":1,\"progressionNote\":\"Tecnica\",\"days\":[{\"day\":1,\"title\":\"Sessione\",\"exercises\":[{\"exerciseId\":\"%s\",\"name\":\"Tiro piazzato\",\"durationMinutes\":20}]}]}]}",
+                publicExercise.getId());
+        GroqChatCompletionResponseDTO groqResponse = GroqChatCompletionResponseDTO.builder()
+                .choices(List.of(GroqChatCompletionResponseDTO.Choice.builder()
+                        .message(GroqChatCompletionResponseDTO.Message.builder()
+                                .content(invalidProgramJson)
+                                .build())
+                        .build()))
+                .build();
+        when(groq.createChatCompletion(eq("Bearer test-key"), any())).thenReturn(groqResponse);
         when(exercises.findPublicExercises()).thenReturn(List.of(publicExercise));
 
         AiTrainingService service = new AiTrainingService();
