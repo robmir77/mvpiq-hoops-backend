@@ -1,6 +1,8 @@
 package com.mvpiq.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -45,14 +47,14 @@ public class AiTrainingScheduledSession {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "exercises", columnDefinition = "jsonb", nullable = false)
-    private Object exercises;
+    private JsonNode exercises;
 
     @Column(name = "planned_duration_minutes")
     private Integer plannedDurationMinutes;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "completed_exercise_ids", columnDefinition = "jsonb", nullable = false)
-    @Builder.Default private Object completedExerciseIds = java.util.List.of();
+    @Builder.Default private JsonNode completedExerciseIds = JsonNodeFactory.instance.arrayNode();
 
     @Column(name = "scheduled_at", nullable = false)
     private OffsetDateTime scheduledAt;
