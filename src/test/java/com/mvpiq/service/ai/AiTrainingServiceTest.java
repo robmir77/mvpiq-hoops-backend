@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,7 +27,7 @@ import static org.mockito.Mockito.*;
 
 class AiTrainingServiceTest {
     @Test
-    void replacesAnInvalidAiExerciseWithARealPublicCatalogFallback() {
+    void replacesAnInvalidAiExerciseWithARealPublicCatalogFallback() throws Exception {
         UUID playerId = UUID.randomUUID();
         Player player = new Player();
         player.setId(playerId);
