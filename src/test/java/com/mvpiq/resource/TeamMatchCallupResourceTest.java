@@ -8,6 +8,7 @@ import com.mvpiq.security.RoleBasedSecurityService;
 import com.mvpiq.service.notification.NotificationService;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
@@ -156,6 +157,32 @@ class TeamMatchCallupResourceTest {
                 "players", List.of(Map.of("membershipId", membershipId.toString(), "lineupRole", "STARTER"))
         )));
         verify(resource.players, never()).persist(any(TeamMatchCallupPlayer.class));
+    }
+
+    @Test
+    void refusesTrainerResponseToPlayerCallup() {
+        TeamMatchCallupResource resource = resource();
+        UUID teamId = UUID.randomUUID();
+        UUID matchId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        Team team = team(teamId);
+        TeamMatchCallup callup = TeamMatchCallup.builder()
+                .id(UUID.randomUUID()).team(team).teamMatch(match(matchId, team)).status("PUBLISHED").build();
+        TeamMembership trainerMembership = TeamMembership.builder()
+                .id(UUID.randomUUID()).team(team).user(user(actorId, "trainer"))
+                .membershipRole("TRAINER").status("ACTIVE").build();
+
+        authorizeAdmin(resource, team, actorId);
+        PanacheQuery<TeamMatchCallup> callupQuery = mock(PanacheQuery.class);
+        doReturn(callupQuery).when(resource.callups).find(anyString(), any(Object[].class));
+        when(callupQuery.firstResult()).thenReturn(callup);
+        PanacheQuery<TeamMembership> membershipQuery = mock(PanacheQuery.class);
+        doReturn(membershipQuery).when(resource.teamMemberships).find(anyString(), any(Object[].class));
+        when(membershipQuery.firstResult()).thenReturn(trainerMembership);
+
+        assertThrows(ForbiddenException.class, () -> resource.respond(teamId, matchId,
+                Map.of("responseStatus", "AVAILABLE")));
+        verify(resource.players, never()).find(anyString(), any(Object[].class));
     }
 
     private TeamMatchCallupResource resource() {
