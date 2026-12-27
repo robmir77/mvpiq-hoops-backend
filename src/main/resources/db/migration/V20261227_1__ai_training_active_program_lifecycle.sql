@@ -34,5 +34,14 @@ ALTER TABLE ai_training_scheduled_sessions
     ADD CONSTRAINT ai_training_scheduled_sessions_status_check
     CHECK (status IN ('PLANNED', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED', 'CANCELLED'));
 
+-- Remove stale future occurrences from legacy plans that are no longer the active version.
+UPDATE ai_training_scheduled_sessions session
+SET status = 'CANCELLED'
+FROM training_programs program
+WHERE session.training_program_id = program.id
+  AND program.generated_by_ai = TRUE
+  AND program.is_active = FALSE
+  AND session.status = 'PLANNED';
+
 CREATE INDEX IF NOT EXISTS idx_ai_training_sessions_active_program
     ON ai_training_scheduled_sessions (training_program_id, status);
