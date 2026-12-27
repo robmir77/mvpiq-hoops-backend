@@ -13,6 +13,7 @@ import com.mvpiq.repositories.ExerciseRepository;
 import com.mvpiq.repositories.PlayerRepository;
 import com.mvpiq.repositories.TrainingProgramRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
@@ -82,7 +83,11 @@ class AiTrainingServiceTest {
         var result = service.generateTrainingProgram(request);
 
         assertEquals("FALLBACK", result.getAiModel());
-        verify(groq).createChatCompletion(eq("Bearer test-key"), any(GroqChatCompletionRequestDTO.class));
+        ArgumentCaptor<GroqChatCompletionRequestDTO> requestCaptor =
+                ArgumentCaptor.forClass(GroqChatCompletionRequestDTO.class);
+        verify(groq).createChatCompletion(eq("Bearer test-key"), requestCaptor.capture());
+        assertEquals("openai/gpt-oss-120b", requestCaptor.getValue().getModel());
+        assertEquals("json_schema", requestCaptor.getValue().getResponseFormat().get("type"));
         assertTrue(result.getAiPrompt().contains("failed validation"));
         TrainingProgramDTO program = (TrainingProgramDTO) result.getProgramJson();
         assertEquals(publicExercise.getId().toString(),
