@@ -75,7 +75,10 @@ class TeamMatchReportResourceTest {
         assertEquals("COMPLETED", f.match.getStatus());
         assertNotNull(report.getSubmittedAt());
         assertNotNull(report.getSubmittedBy());
-        verify(f.resource.reportEvents).persist(argThat(event -> "SUBMITTED".equals(event.getEventType())));
+        org.mockito.ArgumentCaptor<TeamMatchReportEvent> eventCaptor =
+                org.mockito.ArgumentCaptor.forClass(TeamMatchReportEvent.class);
+        verify(f.resource.reportEvents).persist(eventCaptor.capture());
+        assertEquals("SUBMITTED", eventCaptor.getValue().getEventType());
     }
 
     @Test
