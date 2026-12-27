@@ -1,6 +1,7 @@
 package com.mvpiq.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.mvpiq.enums.GenerationStatus;
 import com.mvpiq.enums.SourceType;
 import jakarta.persistence.*;
@@ -44,7 +45,7 @@ public class TrainingProgram {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "program_json", columnDefinition = "jsonb")
     @JsonProperty("program_json")
-    private Object programJson;
+    private JsonNode programJson;
 
     @Column(name = "is_public")
     @JsonProperty("is_public")
@@ -69,7 +70,7 @@ public class TrainingProgram {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "tags", columnDefinition = "jsonb")
     @JsonProperty("tags")
-    private Object tags;
+    private JsonNode tags;
 
     @Column(name = "published_at")
     @JsonProperty("published_at")
@@ -101,7 +102,7 @@ public class TrainingProgram {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "ai_generation_parameters", columnDefinition = "jsonb")
     @JsonProperty("ai_generation_parameters")
-    private Object aiGenerationParameters;
+    private JsonNode aiGenerationParameters;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "generation_status", nullable = false, length = 20)
