@@ -122,6 +122,10 @@ class TeamMatchReportResourceTest {
         when(resource.security.hasRole(UserRole.ADMIN)).thenReturn(true);
         when(resource.teams.findById(teamId)).thenReturn(team);
         when(resource.users.findById(actorId)).thenReturn(actor);
+        if (existingReport != null) {
+            existingReport.setTeam(team);
+            existingReport.setTeamMatch(match);
+        }
 
         PanacheQuery<TeamMatch> matchQuery = mock(PanacheQuery.class);
         doReturn(matchQuery).when(resource.matches).find(anyString(), any(Object[].class));
