@@ -132,6 +132,32 @@ class TeamMatchCallupResourceTest {
         verify(resource.audits).persist(any(TeamMatchCallupAudit.class));
     }
 
+    @Test
+    void refusesTrainerMembershipInPlayerCallup() {
+        TeamMatchCallupResource resource = resource();
+        UUID teamId = UUID.randomUUID();
+        UUID matchId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID membershipId = UUID.randomUUID();
+        Team team = team(teamId);
+        TeamMatchCallup callup = TeamMatchCallup.builder()
+                .id(UUID.randomUUID()).team(team).teamMatch(match(matchId, team)).status("DRAFT").build();
+        TeamMembership trainerMembership = TeamMembership.builder()
+                .id(membershipId).team(team).user(user(UUID.randomUUID(), "trainer"))
+                .membershipRole("TRAINER").status("ACTIVE").build();
+
+        authorizeAdmin(resource, team, actorId);
+        PanacheQuery<TeamMatchCallup> callupQuery = mock(PanacheQuery.class);
+        doReturn(callupQuery).when(resource.callups).find(anyString(), any(Object[].class));
+        when(callupQuery.firstResult()).thenReturn(callup);
+        when(resource.teamMemberships.findById(membershipId)).thenReturn(trainerMembership);
+
+        assertThrows(BadRequestException.class, () -> resource.updateDraft(teamId, matchId, Map.of(
+                "players", List.of(Map.of("membershipId", membershipId.toString(), "lineupRole", "STARTER"))
+        )));
+        verify(resource.players, never()).persist(any(TeamMatchCallupPlayer.class));
+    }
+
     private TeamMatchCallupResource resource() {
         TeamMatchCallupResource resource = new TeamMatchCallupResource();
         resource.teams = mock(TeamRepository.class);
